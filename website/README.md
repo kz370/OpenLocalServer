@@ -9,9 +9,25 @@ index.html              the site (asset paths point into website/assets/)
 website/assets/css/     site.css
 website/assets/js/      site.js
 website/assets/img/     the app's own screenshots, logo and favicon
+website/assets/more-projects/  reusable "Check my other projects" section (see below)
 website/index.html      redirect to ../index.html, so the old URL still works
 website/README.md       this file
 ```
+
+## "Check my other projects" section (reusable)
+
+`website/assets/more-projects/` is self-contained: one script, three icons. It
+injects its own styles and reads the host site's CSS variables with dark fallbacks.
+
+To use it on another site (e.g. Open Local Dictation):
+
+1. Copy the `more-projects/` folder into that site.
+2. Add `<div data-more-projects data-current="OpenLocalDictation"></div>` where it should appear.
+3. Add `<script src="path/to/more-projects/more-projects.js" defer></script>`.
+
+`data-current` is the repo name of the site it sits on; that project is hidden.
+To list a new project, add an entry to `PROJECTS` in `more-projects.js` and drop
+its `.webp` icon in the same folder.
 
 ## Publish it
 
