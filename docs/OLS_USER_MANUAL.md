@@ -1,6 +1,6 @@
 # OpenLocalServer (OLS) — Comprehensive User Manual & Operations Guide
 
-> **Version:** 2.13.0
+> **Version:** 2.12.1
 > **Platform:** Windows 10 / Windows 11 (64-bit)  
 > **License:** GPL-3.0-only  
 > **CLI Binary:** `olsc`  
@@ -26,7 +26,7 @@
 14. [AI Assistant & Model Context Protocol (MCP)](#14-ai-assistant--model-context-protocol-mcp)
 15. [Command Line Interface (CLI — `olsc`)](#15-command-line-interface-cli--olsc)
 16. [Keyboard Shortcuts, Settings, Themes & Documentation](#16-keyboard-shortcuts-settings-themes--documentation)
-17. [Version 2.13.0 Specific Notes & What's New](#17-version-2130-specific-notes--whats-new)
+17. [Version 2.12.1 Specific Notes & What's New](#17-version-2121-specific-notes--whats-new)
 
 ---
 
@@ -427,10 +427,7 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 
 ---
 
-## 17. Version 2.13.0 Specific Notes & What's New
-
-### What's New in v2.13.0
-- **Protect install folder:** a new switch in Settings → Windows integration, support and privacy (**Lock folder** / **Unlock**) stops the folder OLS is installed in from being deleted, renamed or moved by accident, for example with the Delete key or a recursive delete in a terminal. It adds one Windows permission rule on that folder only, so OLS and your sites keep working inside it. While it is locked, Explorer cannot list that folder (it shows access denied), and anything inside still opens by its full path. Locking and unlocking ask for administrator approval once. The installer and the uninstaller lift the lock and put it back for you. From a terminal: `olsc install-lock on`, `off` or `status`. It does not stop a tool that deletes files one by one, an administrator can remove it, and it is not a backup. It is offered only when the data folder sits inside the install folder (the portable layout).
+## 17. Version 2.12.1 Specific Notes & What's New
 
 ### What's New in v2.12.1
 - **Fixed:** proxy sites no longer offer **Safe delete**. A proxy only forwards requests and manages no files, so its menu now has Hide and Remove from list. Open in your editor and Open folder still work when a folder is linked.

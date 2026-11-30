@@ -427,12 +427,6 @@ impl Core {
                 C::RemoveShellMenu => Ok(R::ShellMenu {
                     status: i.remove_shell_menu()?,
                 }),
-                C::GetInstallGuard => Ok(R::InstallGuard {
-                    status: i.install_guard_status(),
-                }),
-                C::SetInstallGuard { enabled } => Ok(R::InstallGuard {
-                    status: i.set_install_guard(enabled)?,
-                }),
                 C::CheckNetwork { force } => Ok(R::Network {
                     status: Box::new(i.network_status(force)),
                 }),

@@ -114,7 +114,6 @@ const SETTING_ENTRIES: SearchEntry[] = [
   { section: 'general', title: 'What the API may do', match: 'What it may do', keywords: 'read only operate permissions local api' },
   { section: 'general', title: 'Windows integration, support and privacy', keywords: 'system telemetry analytics' },
   { section: 'general', title: 'Explorer right-click menu', keywords: 'context menu shell windows explorer' },
-  { section: 'general', title: 'Protect install folder', keywords: 'lock delete rename protect accident folder' },
   { section: 'general', title: 'Support bundle', keywords: 'bug report logs zip doctor' },
   // Startup & tray
   { section: 'startup', title: 'Start with Windows', keywords: 'boot login autostart startup' },

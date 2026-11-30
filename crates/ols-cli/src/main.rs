@@ -20,20 +20,6 @@ use ctx::Ctx;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    // Before anything else is created: this runs elevated, and must touch only the lock.
-    if let Cmd::InstallLockApply(c) = &cli.cmd {
-        let on = matches!(c, args::InstallLockApplyCmd::On);
-        return match ols_core::install_guard::apply_from_cli(on) {
-            Ok(message) => {
-                println!("{message}");
-                ExitCode::SUCCESS
-            }
-            Err(e) => {
-                eprintln!("error: {e}");
-                ExitCode::FAILURE
-            }
-        };
-    }
     let paths = AppPaths::resolve();
     if let Err(e) = paths.ensure_dirs() {
         eprintln!("error: {e}");

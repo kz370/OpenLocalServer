@@ -1,4 +1,4 @@
-use crate::args::{InstallLockCmd, ShellMenuCmd};
+use crate::args::ShellMenuCmd;
 use crate::ctx::{confirm, table, Ctx, R};
 use ols_core::command::{CoreCommand, CoreResponse};
 use ols_core::control;
@@ -239,35 +239,6 @@ pub fn shell_menu(ctx: &Ctx, m: ShellMenuCmd) -> R<()> {
                     "not installed"
                 }
             );
-        }
-    }
-    Ok(())
-}
-
-pub fn install_lock(ctx: &Ctx, c: InstallLockCmd) -> R<()> {
-    let r = ctx.call(match c {
-        InstallLockCmd::Status => CoreCommand::GetInstallGuard,
-        InstallLockCmd::On => CoreCommand::SetInstallGuard { enabled: true },
-        InstallLockCmd::Off => CoreCommand::SetInstallGuard { enabled: false },
-    })?;
-    if !ctx.print_json(&r) {
-        if let CoreResponse::InstallGuard { status } = r {
-            if !status.supported {
-                println!(
-                    "The install folder cannot be locked: {}",
-                    status.reason.unwrap_or_default()
-                );
-            } else {
-                println!(
-                    "The install folder {} is {}.",
-                    status.folder.unwrap_or_default(),
-                    if status.locked {
-                        "locked"
-                    } else {
-                        "not locked"
-                    }
-                );
-            }
         }
     }
     Ok(())

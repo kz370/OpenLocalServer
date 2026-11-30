@@ -1,5 +1,5 @@
 import { save } from '@tauri-apps/plugin-dialog'
-import { ArrowDownToLine, BookOpen, CheckCircle, Copy, Download, ExternalLink, FileText, KeyRound, Lock, RefreshCw, Rocket, Settings2, ShieldCheck, TerminalSquare, Wifi } from 'lucide-react'
+import { ArrowDownToLine, BookOpen, CheckCircle, Copy, Download, ExternalLink, FileText, KeyRound, RefreshCw, Rocket, Settings2, ShieldCheck, TerminalSquare, Wifi } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { ErrorCard } from '@/components/ErrorCard'
@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, Select } from '@/components/ui/form'
 import { Input, NumberInput } from '@/components/ui/input'
 import { Markdown } from '@/components/ui/Markdown'
-import { type ApiStatus, type InstallGuardStatus, type NetworkStatus, type ShellMenuStatus, type UpdateInfo, type UpdaterStatus, runCommand } from '@/core'
+import { type ApiStatus, type NetworkStatus, type ShellMenuStatus, type UpdateInfo, type UpdaterStatus, runCommand } from '@/core'
 import { confirmAction } from '@/lib/confirm'
 import { useAction } from '@/lib/hooks'
 import { notify } from '@/lib/notify'
@@ -456,27 +456,12 @@ export function UpdatesCard() {
 
 
 let cachedShellMenu: ShellMenuStatus | null = null
-let cachedInstallGuard: InstallGuardStatus | null = null
 
 /** §124 (Explorer menu) and the support bundle, plus what "privacy" means here. */
 export function SystemCard() {
   const [menu, setMenu] = useState<ShellMenuStatus | null>(cachedShellMenu)
   const [bundle, setBundle] = useState<string | null>(null)
-  const [guard, setGuard] = useState<InstallGuardStatus | null>(cachedInstallGuard)
   const { busy, error, setError, run } = useAction()
-  const changeInstallGuard = (enabled: boolean) => run('guard', async () => {
-    const r = await runCommand({ type: 'set_install_guard', enabled })
-    if (r.type !== 'install_guard') {
-      throw {
-        problem: 'The install folder lock could not be confirmed.',
-        cause: 'OLS received an unexpected response while changing the lock.',
-        fix: 'Restart OLS and try again. If this keeps happening, repair or reinstall OLS.',
-      }
-    }
-    setGuard(r.status)
-    cachedInstallGuard = r.status
-    notify.success(enabled ? 'Install folder locked. It cannot be deleted or renamed until you turn this off.' : 'Install folder unlocked.')
-  })
   const changeShellMenu = (action: 'install_shell_menu' | 'remove_shell_menu') => run('menu', async () => {
     const r = await runCommand({ type: action })
     if (r.type !== 'shell_menu') {
@@ -504,14 +489,6 @@ export function SystemCard() {
       if (r.type === 'shell_menu') {
         setMenu(r.status)
         cachedShellMenu = r.status
-      }
-    })
-  }, [])
-  useEffect(() => {
-    runCommand({ type: 'get_install_guard' }).then((r) => {
-      if (r.type === 'install_guard') {
-        setGuard(r.status)
-        cachedInstallGuard = r.status
       }
     })
   }, [])
@@ -543,22 +520,6 @@ export function SystemCard() {
                 </Button>
               )}
             </div>
-          </div>
-        )}
-        {guard?.supported && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-sm">
-              <div className="flex items-center gap-2 font-medium">
-                <Lock className="size-4" /> Protect install folder {guard.locked ? <Badge variant="success">locked</Badge> : <Badge variant="outline">off</Badge>}
-              </div>
-              <p className="text-muted-foreground">Stops <span className="font-mono">{guard.folder}</span> from being deleted, renamed or moved by accident (the Delete key, a recursive delete in a terminal). OLS and your sites keep working inside it. Updates and the uninstaller lift the lock and put it back for you.</p>
-              <p className="text-muted-foreground">While it is locked, Explorer cannot list that folder and shows “access denied”; anything inside still opens by its full path. Locking and unlocking ask for administrator approval once, because an administrator installed the folder.</p>
-              <p className="text-muted-foreground">It does not stop a tool that deletes files one by one, an administrator can remove it, and it is not a backup.</p>
-              {guard.wanted && !guard.locked && <p className="mt-1 text-warning">The lock was asked for but is not active (an update or a permission change removed it). Turn it on again here.</p>}
-            </div>
-            <Button variant="secondary" disabled={busy !== null} onClick={() => { void changeInstallGuard(!guard.locked) }}>
-              {busy === 'guard' ? <Spinner /> : <Lock />} {guard.locked ? 'Unlock' : 'Lock folder'}
-            </Button>
           </div>
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">

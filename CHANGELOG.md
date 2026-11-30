@@ -5,13 +5,6 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [2.13.0] — 2026-11-30
-
-Feature release. Full notes: [`release-notes/v2.13.0.md`](./release-notes/v2.13.0.md).
-
-### Added
-- **Protect install folder:** a new switch in Settings → Windows integration, support and privacy (**Lock folder** / **Unlock**) stops the folder OLS is installed in from being deleted, renamed or moved by accident, for example with the Delete key or a recursive delete in a terminal. It adds one Windows permission rule on that folder only, so OLS and your sites keep working inside it. While it is locked, Explorer cannot list that folder (it shows access denied), and anything inside still opens by its full path. Locking and unlocking ask for administrator approval once. The installer and the uninstaller lift the lock and put it back for you. From a terminal: `olsc install-lock on`, `off` or `status`. It does not stop a tool that deletes files one by one, an administrator can remove it, and it is not a backup. It is offered only when the data folder sits inside the install folder (the portable layout).
-
 ## [2.12.1] — 2026-11-20
 
 Patch release. Full notes: [`release-notes/v2.12.1.md`](./release-notes/v2.12.1.md).

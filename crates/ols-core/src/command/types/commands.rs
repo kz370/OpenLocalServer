@@ -1451,10 +1451,6 @@ pub enum CoreCommand {
     GetShellMenu,
     InstallShellMenu,
     RemoveShellMenu,
-    GetInstallGuard,
-    SetInstallGuard {
-        enabled: bool,
-    },
     CheckNetwork {
         force: bool,
     },
