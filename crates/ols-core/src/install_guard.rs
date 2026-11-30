@@ -96,6 +96,11 @@ pub(crate) fn locate(root: &Path, exe: &Path) -> Result<PathBuf, String> {
     // already absolute. The data folder is inside it, so it can be, and is compared as text.
     let root = std::fs::canonicalize(root)
         .map_err(|e| format!("The data folder could not be read: {e}."))?;
+    // The data folder's path was expanded (short 8.3 names like `RUNNER~1` become long), so
+    // the install folder's must be too, or the same place compares unequal. That is done by
+    // looking the name up in the parent (never locked), not by opening the folder.
+    let dir = long_path(dir);
+    let dir = dir.as_path();
     let folder = same_place_key(dir);
     let data = same_place_key(&root);
     if data != folder && !data.starts_with(&format!("{folder}\\")) {
@@ -105,6 +110,34 @@ pub(crate) fn locate(root: &Path, exe: &Path) -> Result<PathBuf, String> {
         );
     }
     Ok(dir.to_path_buf())
+}
+
+/// The path with short 8.3 names expanded, without opening the final folder (the lookup reads
+/// the parent's listing), so it works for a locked folder. Unchanged when it cannot be done.
+#[cfg(windows)]
+fn long_path(path: &Path) -> PathBuf {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+
+    use windows_sys::Win32::Storage::FileSystem::GetLongPathNameW;
+
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    // SAFETY: `wide` is NUL-terminated; the first call only asks how much room is needed.
+    let needed = unsafe { GetLongPathNameW(wide.as_ptr(), std::ptr::null_mut(), 0) };
+    if needed == 0 {
+        return path.to_path_buf();
+    }
+    let mut buffer = vec![0u16; needed as usize];
+    // SAFETY: `buffer` has the `needed` units the first call reported.
+    let written = unsafe { GetLongPathNameW(wide.as_ptr(), buffer.as_mut_ptr(), needed) };
+    if written == 0 || written >= needed {
+        return path.to_path_buf();
+    }
+    PathBuf::from(std::ffi::OsString::from_wide(&buffer[..written as usize]))
+}
+
+#[cfg(not(windows))]
+fn long_path(path: &Path) -> PathBuf {
+    path.to_path_buf()
 }
 
 /// A path as text for comparing two spellings of the same place: no `\\?\` prefix, one kind
@@ -635,7 +668,10 @@ mod tests {
         std::fs::create_dir_all(&data).unwrap();
         let exe = dir.path().join("app").join("OLS.exe");
         let found = locate(&data, &exe).unwrap();
-        assert_eq!(found, dir.path().join("app"));
+        assert_eq!(
+            same_place_key(&found),
+            same_place_key(&std::fs::canonicalize(dir.path().join("app")).unwrap())
+        );
     }
 
     #[test]
@@ -656,6 +692,30 @@ mod tests {
         std::fs::create_dir_all(&app).unwrap();
         let reason = locate(&dir.path().join("gone"), &app.join("OLS.exe")).unwrap_err();
         assert!(reason.contains("could not be read"));
+    }
+
+    /// Started through its short 8.3 path (as Windows can hand it over), the install folder is
+    /// still the same place as its data folder's expanded path.
+    #[cfg(windows)]
+    #[test]
+    fn a_short_path_to_the_install_folder_is_the_same_place() {
+        use std::os::windows::ffi::{OsStrExt, OsStringExt};
+        use windows_sys::Win32::Storage::FileSystem::GetShortPathNameW;
+
+        let base = tempfile::tempdir().unwrap();
+        let app = base.path().join("A Long Install Folder Name");
+        let data = app.join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        let wide: Vec<u16> = app.as_os_str().encode_wide().chain(Some(0)).collect();
+        let mut buffer = vec![0u16; 1024];
+        // SAFETY: `wide` is NUL-terminated and `buffer` is as long as the length passed.
+        let n = unsafe { GetShortPathNameW(wide.as_ptr(), buffer.as_mut_ptr(), 1024) } as usize;
+        let short = std::path::PathBuf::from(std::ffi::OsString::from_wide(&buffer[..n]));
+        if n == 0 || short == app {
+            return; // this volume has 8.3 names turned off, so there is nothing to test
+        }
+        let found = locate(&data, &short.join("OLS.exe")).unwrap();
+        assert_eq!(same_place_key(&found), same_place_key(&app));
     }
 
     #[test]
@@ -708,11 +768,9 @@ mod tests {
                 .unwrap();
             String::from_utf8_lossy(&out.stdout).to_string()
         };
+        // How many entries the folder inherits depends on where the temp folder is (a CI
+        // runner's differs from a desktop's); what matters is that the count does not change.
         let inherited_before = listing(&dir).matches("(I)").count();
-        assert!(
-            inherited_before > 0,
-            "the test folder must inherit permissions"
-        );
 
         apply_native(&dir, true).unwrap();
         assert!(is_locked(&dir));
@@ -725,8 +783,8 @@ mod tests {
         // A locked folder must still be locatable, or it could never be unlocked: finding it
         // must not need to open it.
         assert_eq!(
-            locate(&dir.join("data"), &dir.join("OLS.exe")).unwrap(),
-            dir
+            same_place_key(&locate(&dir.join("data"), &dir.join("OLS.exe")).unwrap()),
+            same_place_key(&dir)
         );
 
         let renamed = base.path().join("OLS2");
