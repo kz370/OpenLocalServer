@@ -640,25 +640,86 @@ end;
      already been removed, so aborting there does not cancel the install, it
      leaves a machine with the old files gone and the new ones never written.
      Verified by running it: an aborted upgrade reduced the install to one exe. }
-{ Takes off the "Protect install folder" lock (a deny-delete rule on the install
-  folder itself, see crates/ols-core/src/install_guard.rs) so Setup can replace
-  and prune the files directly inside it, and so the uninstaller can remove the
-  folder. Harmless when the rule is not there. The app puts the lock back by
-  itself the next time it starts, because its setting is kept in data\. }
+{ Whether the install folder has the "Protect install folder" lock: a deny rule on
+  the folder itself, see crates/ols-core/src/install_guard.rs. This only reads the
+  folder's permissions, which is instant, unlike changing them (below). }
+function InstallFolderLocked(const Dir: String): Boolean;
+var
+  Tmp: String;
+  Content: AnsiString;
+  ResultCode: Integer;
+begin
+  Result := False;
+  Tmp := ExpandConstant('{tmp}\ols-icacls.txt');
+  DeleteFile(Tmp);
+  Exec(ExpandConstant('{cmd}'),
+       '/C ""' + ExpandConstant('{sys}\icacls.exe') + '" "' + Dir + '" > "' +
+       Tmp + '" 2>NUL"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if LoadStringFromFile(Tmp, Content) then
+    Result := Pos('(DENY)(D', String(Content)) > 0;
+end;
+
+var
+  InstallFolderWasLocked: Boolean;
+
+{ Takes the lock off so Setup can replace and prune the files directly inside the
+  folder, and so the uninstaller can remove it. Does nothing, and costs one
+  instant read, when the folder is not locked.
+
+  How it is taken off matters. icacls, like every other way of changing a folder's
+  permissions by path, re-checks inheritance on EVERY file below the folder even
+  when nothing below can change: about 8.5 seconds per 40,000 files measured, so
+  minutes on a real install, with Setup frozen on "Preparing to Install". That
+  is what an earlier version of this did. olsc.exe changes only the folder itself
+  (a kernel call on an open handle) and takes milliseconds, so it goes first;
+  icacls is only the fallback for a folder with no usable olsc.exe. }
 procedure LiftInstallFolderLock;
 var
   Dir: String;
+  Cli: String;
   ResultCode: Integer;
 begin
   Dir := ExpandConstant('{app}');
   if not DirExists(Dir) then
     Exit;
-  if Exec(ExpandConstant('{sys}\icacls.exe'),
-          '"' + Dir + '" /remove:d *S-1-1-0', '', SW_HIDE,
-          ewWaitUntilTerminated, ResultCode) then
-    Log('ols: install folder lock lifted (icacls exit ' + IntToStr(ResultCode) + ')')
+  if not InstallFolderLocked(Dir) then
+    Exit;
+  InstallFolderWasLocked := True;
+  Cli := AddBackslash(Dir) + 'olsc.exe';
+  if FileExists(Cli) then
+  begin
+    Exec(Cli, 'install-lock-apply off', Dir, SW_HIDE, ewWaitUntilTerminated,
+         ResultCode);
+    Log('ols: olsc install-lock-apply off, exit ' + IntToStr(ResultCode));
+  end;
+  if InstallFolderLocked(Dir) then
+  begin
+    Log('ols: install folder still locked; falling back to icacls (slow on a large folder)');
+    Exec(ExpandConstant('{sys}\icacls.exe'),
+         '"' + Dir + '" /remove:d *S-1-1-0', '', SW_HIDE,
+         ewWaitUntilTerminated, ResultCode);
+    Log('ols: icacls exit ' + IntToStr(ResultCode));
+  end;
+end;
+
+{ Puts the lock back after the new files are in place, when this run took it off.
+  The new olsc.exe does it, so the folder is locked again before the app starts. }
+procedure RestoreInstallFolderLock;
+var
+  Cli: String;
+  ResultCode: Integer;
+begin
+  if not InstallFolderWasLocked then
+    Exit;
+  Cli := AddBackslash(ExpandConstant('{app}')) + 'olsc.exe';
+  if FileExists(Cli) then
+  begin
+    Exec(Cli, 'install-lock-apply on', ExpandConstant('{app}'), SW_HIDE,
+         ewWaitUntilTerminated, ResultCode);
+    Log('ols: olsc install-lock-apply on, exit ' + IntToStr(ResultCode));
+  end
   else
-    Log('ols: could not run icacls to lift the install folder lock');
+    Log('ols: olsc.exe is missing, so the install folder lock was not restored');
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -852,6 +913,7 @@ begin
   begin
     PruneUnshippedFiles;
     MigrateLegacyStartMenuGroup;
+    RestoreInstallFolderLock;
     { The [Run] entry below is skipped on a silent install, and the in-app
       update is exactly that case -- updater::install_update spawns the setup
       with no wizard at all -- so nothing would bring the app back. Doing it

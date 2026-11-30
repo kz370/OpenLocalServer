@@ -551,9 +551,10 @@ export function SystemCard() {
               <div className="flex items-center gap-2 font-medium">
                 <Lock className="size-4" /> Protect install folder {guard.locked ? <Badge variant="success">locked</Badge> : <Badge variant="outline">off</Badge>}
               </div>
-              <p className="text-muted-foreground">Stops <span className="font-mono">{guard.folder}</span> from being deleted, renamed or moved by accident (the Delete key, a recursive delete in a terminal). OLS keeps working inside it. Updates and the uninstaller lift the lock for you, and OLS puts it back on the next start.</p>
+              <p className="text-muted-foreground">Stops <span className="font-mono">{guard.folder}</span> from being deleted, renamed or moved by accident (the Delete key, a recursive delete in a terminal). OLS and your sites keep working inside it. Updates and the uninstaller lift the lock and put it back for you.</p>
+              <p className="text-muted-foreground">While it is locked, Explorer cannot list that folder and shows “access denied”; anything inside still opens by its full path. Locking and unlocking ask for administrator approval once, because an administrator installed the folder.</p>
               <p className="text-muted-foreground">It does not stop a tool that deletes files one by one, an administrator can remove it, and it is not a backup.</p>
-              {guard.wanted && !guard.locked && <p className="mt-1 text-warning">The lock was asked for but is not active. It will be put back the next time OLS starts, or turn it on again here.</p>}
+              {guard.wanted && !guard.locked && <p className="mt-1 text-warning">The lock was asked for but is not active (an update or a permission change removed it). Turn it on again here.</p>}
             </div>
             <Button variant="secondary" disabled={busy !== null} onClick={() => { void changeInstallGuard(!guard.locked) }}>
               {busy === 'guard' ? <Spinner /> : <Lock />} {guard.locked ? 'Unlock' : 'Lock folder'}

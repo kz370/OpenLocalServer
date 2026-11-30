@@ -453,9 +453,9 @@ SettingsPage (Editors → Refresh) -> runCommand list_editors -> editors::list_a
 editors::detect -> registered_install_dirs (windows-sys Win32_System_Registry) ; editors::detect -> web::manager::find_executable (PATH shims)
 SecuritySummaryCard, SecurityPanel -> useIgnoredSecurity -> runCommand get_setting/set_setting (`security.ignored`)
 SecuritySummaryCard -> SecurityDetailsDialog (list_audit_results, get_eol_report, list_projects for names, useIgnoredSecurity)
-Inner::install_update | calls | Inner::lift_install_guard_for_update -> install_guard::unlock (before the installer starts)
-Core::new | calls | Inner::restore_install_guard -> install_guard::lock (when the wish is saved and the lock is gone)
-dispatch::SetInstallGuard | calls | Inner::set_install_guard -> install_guard::lock / unlock -> exec::run_capture(icacls)
-installer::PrepareToInstall | calls | LiftInstallFolderLock -> icacls /remove:d *S-1-1-0 (install folder), after StopAppImage and AskAboutExistingInstall succeed
+Core::new | calls | Inner::restore_install_guard -> install_guard::apply_native (when the wish is saved and the lock is gone; never prompts)
+dispatch::SetInstallGuard | calls | Inner::set_install_guard -> install_guard::apply_native (acl::set_locked via NtSetSecurityObject); on access denied -> elevate::run_elevated_command(olsc.exe install-lock-apply on|off) -> install_guard::apply_from_cli
+installer::PrepareToInstall | calls | LiftInstallFolderLock -> InstallFolderLocked (icacls read) then olsc.exe install-lock-apply off (icacls /remove:d only as fallback), after StopAppImage and AskAboutExistingInstall succeed
+installer::CurStepChanged(ssPostInstall) | calls | RestoreInstallFolderLock -> olsc.exe install-lock-apply on (only when the lock was lifted)
 installer::CurUninstallStepChanged | calls | LiftInstallFolderLock (usUninstall)
 olsc::install_lock | dispatches | CoreCommand::GetInstallGuard / SetInstallGuard

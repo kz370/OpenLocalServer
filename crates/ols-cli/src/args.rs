@@ -83,6 +83,10 @@ pub enum Cmd {
     /// The Explorer right-click menu (§124).
     #[command(subcommand, name = "shell-menu")]
     ShellMenu(ShellMenuCmd),
+    /// Used by OLS and its installer, which run it with administrator rights: lock or unlock
+    /// the folder this program sits in. Not meant to be typed.
+    #[command(subcommand, name = "install-lock-apply", hide = true)]
+    InstallLockApply(InstallLockApplyCmd),
     /// Lock the install folder against accidental deletion (Windows).
     #[command(subcommand, name = "install-lock")]
     InstallLock(InstallLockCmd),
@@ -359,6 +363,12 @@ pub enum InstallLockCmd {
     /// Lock it: it cannot be deleted, renamed or moved until you run `off`.
     On,
     /// Unlock it. Do this before uninstalling.
+    Off,
+}
+
+#[derive(Subcommand)]
+pub enum InstallLockApplyCmd {
+    On,
     Off,
 }
 
