@@ -181,7 +181,8 @@ mod acl {
     use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_FILE_OBJECT};
     use windows_sys::Win32::Security::{
         AclSizeInformation, AddAccessDeniedAce, AddAce, EqualSid, GetAce, GetAclInformation,
-        InitializeAcl, InitializeSecurityDescriptor, SetSecurityDescriptorDacl, ACL, ACL_REVISION,
+        GetSecurityDescriptorControl, InitializeAcl, InitializeSecurityDescriptor,
+        SetSecurityDescriptorControl, SetSecurityDescriptorDacl, ACL, ACL_REVISION,
         ACL_SIZE_INFORMATION, DACL_SECURITY_INFORMATION, SECURITY_DESCRIPTOR,
     };
     use windows_sys::Win32::Storage::FileSystem::{
@@ -201,6 +202,10 @@ mod acl {
     /// its full path is unaffected.
     const DENIED: u32 = DELETE | SYNCHRONIZE;
     const SECURITY_DESCRIPTOR_REVISION: u32 = 1;
+    /// Control bits of a security descriptor, and the matching flags for "set it protected".
+    const SE_DACL_PROTECTED: u16 = 0x1000;
+    const PROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x8000_0000;
+    const UNPROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x2000_0000;
     /// `STATUS_ACCESS_DENIED`, which `NtSetSecurityObject` returns instead of a Win32 code.
     const STATUS_ACCESS_DENIED: i32 = 0xC000_0022_u32 as i32;
 
@@ -296,6 +301,10 @@ mod acl {
     struct Dacl {
         acl: *mut ACL,
         descriptor: *mut c_void,
+        /// The descriptor's control bits, so a write can keep "protected" as it was. Without
+        /// it the kernel treats the new list as a fresh one: a folder whose permissions were
+        /// protected from its parent starts inheriting from it.
+        control: u16,
     }
 
     impl Drop for Dacl {
@@ -324,7 +333,19 @@ mod acl {
         if rc != ERROR_SUCCESS {
             return Err(os_error(rc));
         }
-        Ok(Dacl { acl, descriptor })
+        let mut control: u16 = 0;
+        let mut revision: u32 = 0;
+        // SAFETY: `descriptor` was just returned by GetSecurityInfo.
+        if unsafe { GetSecurityDescriptorControl(descriptor, &mut control, &mut revision) } == 0 {
+            // SAFETY: freeing what GetSecurityInfo allocated, once, on the way out.
+            unsafe { LocalFree(descriptor) };
+            return Err(last_error());
+        }
+        Ok(Dacl {
+            acl,
+            descriptor,
+            control,
+        })
     }
 
     /// Pointers to each entry of the list, in order, and how many bytes the list uses.
@@ -441,7 +462,20 @@ mod acl {
             {
                 return Err(last_error());
             }
-            let status = NtSetSecurityObject(h.0, DACL_SECURITY_INFORMATION, psd);
+            // Say whether the list is protected, exactly as it was: left unsaid, a protected
+            // list silently becomes an inheriting one.
+            // The kernel call does not carry over the cosmetic "auto-inherited" bookkeeping
+            // flag (`AI` in SDDL); protection and every entry are kept, which is what matters.
+            let keep = dacl.control & SE_DACL_PROTECTED;
+            if SetSecurityDescriptorControl(psd, SE_DACL_PROTECTED, keep) == 0 {
+                return Err(last_error());
+            }
+            let protection = if dacl.control & SE_DACL_PROTECTED != 0 {
+                PROTECTED_DACL_SECURITY_INFORMATION
+            } else {
+                UNPROTECTED_DACL_SECURITY_INFORMATION
+            };
+            let status = NtSetSecurityObject(h.0, DACL_SECURITY_INFORMATION | protection, psd);
             if status < 0 {
                 return Err(nt_error(status));
             }
@@ -715,7 +749,10 @@ mod tests {
             return; // this volume has 8.3 names turned off, so there is nothing to test
         }
         let found = locate(&data, &short.join("OLS.exe")).unwrap();
-        assert_eq!(same_place_key(&found), same_place_key(&app));
+        assert_eq!(
+            same_place_key(&found),
+            same_place_key(&std::fs::canonicalize(&app).unwrap())
+        );
     }
 
     #[test]
@@ -812,6 +849,57 @@ mod tests {
         apply_native(&dir, false).unwrap();
         assert_eq!(listing(&dir).matches("(I)").count(), inherited_before);
         std::fs::rename(&dir, &renamed).unwrap();
+    }
+
+    /// A folder whose permissions are protected from its parent (explicit entries only) must
+    /// come out of a lock and an unlock exactly as it went in, apart from the one rule.
+    /// Written wrongly, the write drops the protection and the folder starts inheriting from
+    /// its parent, which can grant access the folder never had.
+    #[cfg(windows)]
+    #[test]
+    fn a_protected_folder_stays_protected_and_otherwise_unchanged() {
+        let base = tempfile::tempdir().unwrap();
+        let dir = base.path().join("OLS");
+        std::fs::create_dir_all(&dir).unwrap();
+        // Entries other than the lock, with the folder's own path (first line) removed.
+        let entries = |d: &Path| -> Vec<String> {
+            let out = std::process::Command::new("icacls")
+                .arg(d)
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&out.stdout).to_string();
+            let own = d.display().to_string();
+            text.lines()
+                .map(|l| l.replace(&own, "").trim().to_string())
+                .filter(|l| !l.is_empty() && !l.contains("DENY") && !l.starts_with("Successfully"))
+                .collect()
+        };
+        let run = |args: &[&str]| {
+            let status = std::process::Command::new("icacls")
+                .arg(&dir)
+                .args(args)
+                .output()
+                .unwrap()
+                .status;
+            assert!(status.success(), "icacls {args:?}");
+        };
+        // Turn the inherited entries into the folder's own and stop inheriting.
+        run(&["/inheritance:d"]);
+        let before = entries(&dir);
+        assert!(
+            !before.is_empty() && !before.iter().any(|l| l.contains("(I)")),
+            "the folder must have explicit entries only: {before:?}"
+        );
+
+        apply_native(&dir, true).unwrap();
+        assert_eq!(
+            entries(&dir),
+            before,
+            "a lock must not change other entries"
+        );
+        apply_native(&dir, false).unwrap();
+        assert_eq!(entries(&dir), before, "an unlock must restore them exactly");
+        assert!(!is_locked(&dir));
     }
 
     /// The reason this is written through a handle: a folder with thousands of files must not
