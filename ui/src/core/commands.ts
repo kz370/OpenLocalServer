@@ -452,6 +452,8 @@ export type CoreCommand =
   | { type: 'get_shell_menu' }
   | { type: 'install_shell_menu' }
   | { type: 'remove_shell_menu' }
+  | { type: 'get_install_guard' }
+  | { type: 'set_install_guard'; enabled: boolean }
   | { type: 'check_network'; force: boolean }
   | { type: 'export_support_bundle'; dest: string }
   | { type: 'load_overview'; project_id: string }

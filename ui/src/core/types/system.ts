@@ -219,6 +219,14 @@ export interface ShellMenuStatus {
   supported: boolean
 }
 
+export interface InstallGuardStatus {
+  supported: boolean
+  locked: boolean
+  wanted: boolean
+  folder: string | null
+  reason: string | null
+}
+
 export interface NetworkStatus {
   online: boolean
   probes: { name: string; ok: boolean; ms: number | null }[]

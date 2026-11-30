@@ -5,6 +5,13 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.13.0] — Unreleased
+
+Feature release. Full notes: [`release-notes/v2.13.0.md`](./release-notes/v2.13.0.md).
+
+### Added
+- **Protect install folder:** a new switch in Settings → Windows integration, support and privacy (**Lock folder** / **Unlock**) stops the folder OLS is installed in from being deleted, renamed or moved by accident, for example with the Delete key or a recursive delete in a terminal. It adds one Windows "deny delete" rule on that folder only, so OLS keeps working inside it. Updates lift the lock and OLS puts it back on the next start. Turn it off before you uninstall OLS. It does not stop a tool that deletes files one by one, an administrator can remove it, and it is not a backup. It is offered only when the data folder sits inside the install folder (the portable layout).
+
 ## [2.12.1] — 2026-11-20
 
 Patch release. Full notes: [`release-notes/v2.12.1.md`](./release-notes/v2.12.1.md).

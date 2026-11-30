@@ -1,6 +1,6 @@
 # OpenLocalServer (OLS) — Comprehensive User Manual & Operations Guide
 
-> **Version:** 2.12.1
+> **Version:** 2.13.0
 > **Platform:** Windows 10 / Windows 11 (64-bit)  
 > **License:** GPL-3.0-only  
 > **CLI Binary:** `olsc`  
@@ -26,7 +26,7 @@
 14. [AI Assistant & Model Context Protocol (MCP)](#14-ai-assistant--model-context-protocol-mcp)
 15. [Command Line Interface (CLI — `olsc`)](#15-command-line-interface-cli--olsc)
 16. [Keyboard Shortcuts, Settings, Themes & Documentation](#16-keyboard-shortcuts-settings-themes--documentation)
-17. [Version 2.12.1 Specific Notes & What's New](#17-version-2121-specific-notes--whats-new)
+17. [Version 2.13.0 Specific Notes & What's New](#17-version-2130-specific-notes--whats-new)
 
 ---
 
@@ -427,7 +427,10 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 
 ---
 
-## 17. Version 2.12.1 Specific Notes & What's New
+## 17. Version 2.13.0 Specific Notes & What's New
+
+### What's New in v2.13.0 (in development)
+- **Protect install folder:** a new switch in Settings → Windows integration, support and privacy (**Lock folder** / **Unlock**) stops the folder OLS is installed in from being deleted, renamed or moved by accident, for example with the Delete key or a recursive delete in a terminal. It adds one Windows "deny delete" rule on that folder only, so OLS keeps working inside it. Updates lift the lock and OLS puts it back on the next start. Turn it off before you uninstall OLS. It does not stop a tool that deletes files one by one, an administrator can remove it, and it is not a backup. It is offered only when the data folder sits inside the install folder (the portable layout).
 
 ### What's New in v2.12.1
 - **Fixed:** proxy sites no longer offer **Safe delete**. A proxy only forwards requests and manages no files, so its menu now has Hide and Remove from list. Open in your editor and Open folder still work when a folder is linked.

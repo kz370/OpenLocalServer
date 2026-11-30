@@ -3,7 +3,7 @@ import type { AiDetected, AiJobView, AiModel, AiPrompt, AiState, AiTestResult } 
 import type { DashboardData, HealthItem, HistoryEntry, LogSource, QuickCommand, QuickEntryDetail, QuickEntryView, QuickPlanResult, RunView, StartupSettings } from './types/apps'
 import type { CatalogEntry, CommandHistoryEntry, CustomInstall, CustomServiceDef, DbBackup, DefenderState, AuditResult, BranchDbInfo, IdleSettings, LanInfo, EolItem, RemoteDb, DevDriveInfo, DumpStatus, XdebugProfile, XdebugProfileFile, GuardSnapshot, PhpUpgradeReport, SiteImportCandidate, ReclaimReport, DbTool, DeletedItem, EnvironmentManifest, PortStatus, ProcessId, ProcessInfo, Project, ProjectDetail, ProjectTypePreset, CustomProjectType, ProjectFolderInspection, ServiceAggregate, ServiceStatus, Shortcut, WpProject } from './types/base'
 import type { CommandSource, ComposerInfo, EditorInfo, EnvDiffRow, EnvFileInfo, EnvFileView, EnvironmentPlan, Finding, MailCheck, MailEnvPlan, ManifestInfo, MigratedDb, MigrationProgress, MigrationSource, Operation, PackageManagerInfo, PhpExtensions, SetupReport, SiteFolderInspection, SystemStats, VenvInfo, XdebugReport } from './types/environment'
-import type { ApiStatus, CatalogView, DoctorReport, GitBranch, GitCommit, GitStatus, LoadOverview, LoadProfile, LoadRun, NetworkStatus, PluginDetection, PluginInfo, RecordedRequest, RepairPlan, RepairReport, SearchHit, ShellMenuStatus, UpdateInfo, UpdaterStatus } from './types/system'
+import type { ApiStatus, CatalogView, DoctorReport, GitBranch, GitCommit, GitStatus, InstallGuardStatus, LoadOverview, LoadProfile, LoadRun, NetworkStatus, PluginDetection, PluginInfo, RecordedRequest, RepairPlan, RepairReport, SearchHit, ShellMenuStatus, UpdateInfo, UpdaterStatus } from './types/system'
 import type { AutoBackupRun, AutoBackupStatus, BundleImportResult, BundlePreview, CloneResult, CpuCapStatus, ImportPreview, ModeResult, ModesView, Profile, ResourceLimits, RestoreResult, SettingsBackup, SnapshotInfo, TaskRun, TaskStatus, TaskView, TunnelProvider, TunnelStatus, WorkerPreset, WorkerStatus } from './types/tasks'
 import type { ApplyReport, CaInfo, CertInfo, ConfigFile, ConfigVersion, ConnectionInfo, DbUser, DdnsSyncResult, Domain, DomainSummary, ExternalTool, HealthReport, IntegrityResult, ProcfilePreview, SqliteInfo, WebConfig, WebStatus } from './types/web'
 
@@ -189,6 +189,7 @@ export type CoreResponse =
   | { type: 'updater_status'; status: UpdaterStatus }
   | { type: 'update'; update: UpdateInfo }
   | { type: 'shell_menu'; status: ShellMenuStatus }
+  | { type: 'install_guard'; status: InstallGuardStatus }
   | { type: 'network'; status: NetworkStatus }
   | { type: 'load_overview'; overview: LoadOverview }
   | { type: 'load_run'; run: LoadRun }

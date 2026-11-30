@@ -307,6 +307,7 @@ olsc db (crates/ols-cli/src/commands/db.rs) | `db guard list [project]`, `db gua
 announceGuardCopy (ui/src/lib/migrationGuard.ts) | Toast with Rewind after a project command saved a database copy.
 GuardSection / MigrationGuardSettings (ui/src/components/project/BackupsPanel.tsx) | "Before migrations" list with Rewind and Delete; Settings → Databases switch and size limit.
 reclaim (crates/ols-core/src/reclaim.rs) | §170 Free up space: closed-list rebuildable folders in registered projects; `ReclaimReport`, `ReclaimProject`, `ReclaimCandidate`, `ReclaimItem`, `Inner::scan_reclaim`, `Inner::reclaim_folders`, `delete_candidate`.
+install_guard (crates/ols-core/src/install_guard.rs) | §180 Install folder lock: `InstallGuardStatus`, `deny_delete_present`, `locate`, `lock`, `unlock`, `is_locked`; `Inner::install_guard_status`, `set_install_guard`, `restore_install_guard` (at start), `lift_install_guard_for_update` (called by `install_update`). Opt-in deny-delete ACE on the install folder through `icacls`; portable layout only. Setting key `install_guard`. UI: `SystemCard` in `ui/src/components/ReleaseCards.tsx`.
 ReclaimDialog (ui/src/components/project/ReclaimDialog.tsx) | Free up space dialog opened from the Projects toolbar.
 olsc project reclaim (crates/ols-cli/src/commands/db.rs `reclaim`) | `--days N`, `--delete`, `--yes`.
 php_upgrade (crates/ols-core/src/php_upgrade.rs) | §171 PHP upgrade check: `PhpUpgradeReport`, `UpgradeItem`, parsers, `Inner::check_php_upgrade`.

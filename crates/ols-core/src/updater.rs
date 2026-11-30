@@ -361,6 +361,8 @@ impl Inner {
         if !path.starts_with(self.paths.cache_dir().join("updates")) || !path.is_file() {
             return Err(fail("the downloaded installer is missing"));
         }
+        // A locked install folder would make the installer fail half-way.
+        self.lift_install_guard_for_update()?;
         let mut cmd = if path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("msi"))

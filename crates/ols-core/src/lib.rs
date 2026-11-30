@@ -42,6 +42,7 @@ pub mod health;
 pub mod hosts;
 pub mod idle;
 pub mod inspector;
+pub mod install_guard;
 pub mod journal;
 pub mod lan;
 pub mod lan_share;

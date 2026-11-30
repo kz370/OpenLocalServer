@@ -381,6 +381,7 @@ impl Inner {
             );
         }
         core.recover_pending_migrations();
+        core.restore_install_guard();
         core.apply_plugins();
         // Sharing on the network never outlives a run: after a crash or a kill it is still
         // saved as on, so it is cleared here before any web server starts.

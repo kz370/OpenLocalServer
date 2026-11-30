@@ -635,6 +635,9 @@ pub enum CoreResponse {
     ShellMenu {
         status: crate::shell_menu::ShellMenuStatus,
     },
+    InstallGuard {
+        status: crate::install_guard::InstallGuardStatus,
+    },
     Network {
         status: Box<crate::network::NetworkStatus>,
     },
