@@ -159,11 +159,15 @@
       <section class="section" id="release-2-12">
         <div class="wrap">
           <div class="section__head reveal">
-            <div class="eyebrow">What's new · v2.12.1</div>
+            <div class="eyebrow">What's new · v2.13.0</div>
             <h2>Safer migrations, better debugging, and your phone</h2>
             <p>OLS 2.12.1 protects your data before it changes, shows you what your code is doing, and lets you test on a real phone. Everything new is opt-in or runs only when you ask.</p>
           </div>
           <div class="features">
+            <article class="card reveal">
+              <h3>Protect install folder</h3>
+              <p>One switch in Settings locks the folder OLS is installed in, so a slip of the Delete key or a recursive delete in a terminal cannot remove it. OLS keeps working inside it, and updates and the uninstaller lift the lock for you.</p>
+            </article>
             <article class="card reveal">
               <h3>Migration guard</h3>
               <p>Before OLS runs a migration (Laravel, Symfony, Django, Prisma, Sequelize, Alembic, WP-CLI) it saves the project's database. <strong>Rewind</strong> puts it back.</p>

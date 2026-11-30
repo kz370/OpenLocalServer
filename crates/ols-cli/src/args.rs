@@ -83,6 +83,9 @@ pub enum Cmd {
     /// The Explorer right-click menu (§124).
     #[command(subcommand, name = "shell-menu")]
     ShellMenu(ShellMenuCmd),
+    /// Lock the install folder against accidental deletion (Windows).
+    #[command(subcommand, name = "install-lock")]
+    InstallLock(InstallLockCmd),
     /// Write a redacted bundle for a bug report.
     #[command(name = "support-bundle")]
     SupportBundle { dest: PathBuf },
@@ -349,6 +352,16 @@ pub enum ShellMenuCmd {
     Install,
     Remove,
 }
+#[derive(Subcommand)]
+pub enum InstallLockCmd {
+    /// Show whether the install folder is locked.
+    Status,
+    /// Lock it: it cannot be deleted, renamed or moved until you run `off`.
+    On,
+    /// Unlock it. Do this before uninstalling.
+    Off,
+}
+
 #[derive(Subcommand)]
 pub enum TestCmd {
     /// Run a k6 script against the project's site. The exit code follows the script's thresholds, so CI can use it.

@@ -46,6 +46,7 @@ pub fn run(ctx: &Ctx, cmd: Cmd) -> R<()> {
         Cmd::Api(a) => extensions::api(ctx, a),
         Cmd::Update(u) => extensions::update(ctx, u),
         Cmd::ShellMenu(m) => system::shell_menu(ctx, m),
+        Cmd::InstallLock(c) => system::install_lock(ctx, c),
         Cmd::SupportBundle { dest } => system::support_bundle(ctx, dest),
         Cmd::Network => system::network(ctx),
         Cmd::Test(t) => extensions::test(ctx, t),

@@ -640,6 +640,27 @@ end;
      already been removed, so aborting there does not cancel the install, it
      leaves a machine with the old files gone and the new ones never written.
      Verified by running it: an aborted upgrade reduced the install to one exe. }
+{ Takes off the "Protect install folder" lock (a deny-delete rule on the install
+  folder itself, see crates/ols-core/src/install_guard.rs) so Setup can replace
+  and prune the files directly inside it, and so the uninstaller can remove the
+  folder. Harmless when the rule is not there. The app puts the lock back by
+  itself the next time it starts, because its setting is kept in data\. }
+procedure LiftInstallFolderLock;
+var
+  Dir: String;
+  ResultCode: Integer;
+begin
+  Dir := ExpandConstant('{app}');
+  if not DirExists(Dir) then
+    Exit;
+  if Exec(ExpandConstant('{sys}\icacls.exe'),
+          '"' + Dir + '" /remove:d *S-1-1-0', '', SW_HIDE,
+          ewWaitUntilTerminated, ResultCode) then
+    Log('ols: install folder lock lifted (icacls exit ' + IntToStr(ResultCode) + ')')
+  else
+    Log('ols: could not run icacls to lift the install folder lock');
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Stubborn: String;
@@ -682,9 +703,13 @@ begin
     Exit;
   end;
   if not AskAboutExistingInstall(False) then
+  begin
     Result := 'Stopped: installing into ' + ExpandConstant('{app}') +
       ' would leave the copy you already use, in ' +
       CurrentInstalledDir + ', exactly as it is.';
+    Exit;
+  end;
+  LiftInstallFolderLock;
 end;
 
 { After the new files are in place, drop anything this version no longer ships.
@@ -836,4 +861,12 @@ begin
       Exec(ExpandConstant('{app}\') + AppExe, '', ExpandConstant('{app}'),
            SW_SHOWNORMAL, ewNoWait, ResultCode);
   end;
+end;
+
+{ The install folder lock would stop the uninstaller deleting the folder, so take
+  it off first. A procedure, as with the other events in this version of Setup. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    LiftInstallFolderLock;
 end;
