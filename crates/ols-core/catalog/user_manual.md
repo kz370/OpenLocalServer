@@ -429,7 +429,7 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 
 ## 17. Version 2.13.0 Specific Notes & What's New
 
-### What's New in v2.13.0 (in development)
+### What's New in v2.13.0
 - **Protect install folder:** a new switch in Settings → Windows integration, support and privacy (**Lock folder** / **Unlock**) stops the folder OLS is installed in from being deleted, renamed or moved by accident, for example with the Delete key or a recursive delete in a terminal. It adds one Windows "deny delete" rule on that folder only, so OLS keeps working inside it. The installer and the uninstaller lift the lock for you, and OLS puts it back on the next start. From a terminal: `olsc install-lock on`, `off` or `status`. It does not stop a tool that deletes files one by one, an administrator can remove it, and it is not a backup. It is offered only when the data folder sits inside the install folder (the portable layout).
 
 ### What's New in v2.12.1
