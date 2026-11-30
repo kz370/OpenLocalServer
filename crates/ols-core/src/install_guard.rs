@@ -833,7 +833,8 @@ mod tests {
         // must not need to open it.
         assert_eq!(
             same_place_key(&locate(&dir.join("data"), &dir.join("OLS.exe")).unwrap()),
-            same_place_key(&dir)
+            // `locate` expands short names (`RUNNER~1`), so the expected path must be too.
+            same_place_key(&long_path(&dir))
         );
 
         let renamed = base.path().join("OLS2");
