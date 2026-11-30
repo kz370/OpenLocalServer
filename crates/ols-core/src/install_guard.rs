@@ -798,23 +798,35 @@ mod tests {
         let deep = dir.join("data").join("logs");
         std::fs::create_dir_all(&deep).unwrap();
         std::fs::write(deep.join("a.log"), "x").unwrap();
-        let listing = |d: &Path| {
+        // The folder's permission entries other than the lock, as who-gets-what, sorted. The
+        // `(I)` "inherited" label is left out: where the temp folder is decides whether an
+        // entry is the folder's own or inherited (a CI runner's differs from a desktop's), and
+        // the kernel may label an own entry identical to an inherited one as inherited. The
+        // permissions are what must not change.
+        let entries = |d: &Path| -> Vec<String> {
             let out = std::process::Command::new("icacls")
                 .arg(d)
                 .output()
                 .unwrap();
-            String::from_utf8_lossy(&out.stdout).to_string()
+            let text = String::from_utf8_lossy(&out.stdout).to_string();
+            let own = d.display().to_string();
+            let mut v: Vec<String> = text
+                .lines()
+                .map(|l| l.replace(&own, "").replace("(I)", "").trim().to_string())
+                .filter(|l| !l.is_empty() && !l.contains("DENY") && !l.starts_with("Successfully"))
+                .collect();
+            v.sort();
+            v
         };
-        // How many entries the folder inherits depends on where the temp folder is (a CI
-        // runner's differs from a desktop's); what matters is that the count does not change.
-        let inherited_before = listing(&dir).matches("(I)").count();
+        let before = entries(&dir);
+        assert!(!before.is_empty(), "icacls must list the folder's entries");
 
         apply_native(&dir, true).unwrap();
         assert!(is_locked(&dir));
         assert_eq!(
-            listing(&dir).matches("(I)").count(),
-            inherited_before,
-            "inherited entries must be kept"
+            entries(&dir),
+            before,
+            "a lock must not change other permissions"
         );
 
         // A locked folder must still be locatable, or it could never be unlocked: finding it
@@ -847,7 +859,11 @@ mod tests {
         apply_native(&dir, false).unwrap();
         assert!(!is_locked(&dir));
         apply_native(&dir, false).unwrap();
-        assert_eq!(listing(&dir).matches("(I)").count(), inherited_before);
+        assert_eq!(
+            entries(&dir),
+            before,
+            "an unlock must restore the permissions"
+        );
         std::fs::rename(&dir, &renamed).unwrap();
     }
 
