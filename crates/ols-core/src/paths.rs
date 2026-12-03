@@ -386,7 +386,8 @@ fn strip_verbatim(p: PathBuf) -> PathBuf {
     }
 }
 
-fn same_path(a: &Path, b: &Path) -> bool {
+/// Whether two spellings name one folder (Windows short names, letter case).
+pub(crate) fn same_path(a: &Path, b: &Path) -> bool {
     match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => a == b,

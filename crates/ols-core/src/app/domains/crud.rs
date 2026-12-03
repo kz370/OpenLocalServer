@@ -356,7 +356,7 @@ impl Inner {
             let root_path = Path::new(&chosen_root);
             let mut projects = lock(&self.projects);
             let matched_id = projects.list().iter().find_map(|p| {
-                if Path::new(&p.path) == root_path {
+                if crate::paths::same_path(Path::new(&p.path), root_path) {
                     Some(p.id.clone())
                 } else {
                     None
@@ -404,7 +404,9 @@ impl Inner {
                     d.project_id
                         .as_ref()
                         .and_then(|id| projects.get(id))
-                        .is_some_and(|p| Path::new(&p.path) == Path::new(&d.root))
+                        .is_some_and(|p| {
+                            crate::paths::same_path(Path::new(&p.path), Path::new(&d.root))
+                        })
                 })
                 .filter(|d| {
                     let found = crate::detection::detect(Path::new(&d.root));
