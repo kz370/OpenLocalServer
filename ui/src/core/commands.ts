@@ -25,7 +25,8 @@ export type CoreCommand =
   | { type: 'install_runtime'; id: string; version: string }
   | { type: 'pause_runtime'; id: string; version: string; paused: boolean }
   | { type: 'cancel_runtime'; id: string; version: string }
-  | { type: 'remove_runtime'; id: string; version: string }
+  | { type: 'remove_runtime'; id: string; version: string; stop_running?: boolean }
+  | { type: 'list_runtime_processes'; id: string; version: string }
   | { type: 'register_project'; path: string }
   | { type: 'add_project'; path: string; name?: string; project_type?: string | null; auto_site?: boolean }
   | {

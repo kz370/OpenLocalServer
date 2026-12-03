@@ -61,6 +61,14 @@ pub enum CoreCommand {
     RemoveRuntime {
         id: String,
         version: String,
+        /// Stop whatever runs from this version first; without it a running one is refused.
+        #[serde(default)]
+        stop_running: bool,
+    },
+    /// What is running from an installed version, to ask before removing it.
+    ListRuntimeProcesses {
+        id: String,
+        version: String,
     },
     RegisterProject {
         path: String,

@@ -9,6 +9,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 Feature release. Full notes: [`release-notes/v2.13.0.md`](./release-notes/v2.13.0.md).
 
+### Added
+- Search box on the Runtimes page.
+- Removing a running runtime version asks to stop it, then removes it.
+
 ### Changed
 - Command options open in a dialog, so the output stays in view.
 

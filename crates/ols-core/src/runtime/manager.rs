@@ -130,9 +130,9 @@ impl RuntimeManager {
         Ok(())
     }
 
-    /// Remove only the managed program files. Data directories (for example MariaDB's
-    /// databases) live outside the runtime tree and are never touched here.
-    pub fn remove(&self, id: &str, version: &str) -> Result<(), String> {
+    /// Whether `remove` would accept this version, without touching anything, so nothing is
+    /// stopped for a removal that is then refused. `Ok(true)` when it is the selected one.
+    pub fn check_removable(&self, id: &str, version: &str) -> Result<bool, String> {
         if !self
             .catalog()
             .iter()
@@ -173,6 +173,14 @@ impl RuntimeManager {
         if !dir.join(binary).exists() {
             return Err(format!("{id} {version} is not installed"));
         }
+        Ok(selected)
+    }
+
+    /// Remove only the managed program files. Data directories (for example MariaDB's
+    /// databases) live outside the runtime tree and are never touched here.
+    pub fn remove(&self, id: &str, version: &str) -> Result<(), String> {
+        let selected = self.check_removable(id, version)?;
+        let dir = self.version_dir(id, version);
         std::fs::remove_dir_all(&dir)
             .map_err(|e| format!("could not remove {id} {version}: {e}"))?;
         if selected {

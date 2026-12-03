@@ -359,3 +359,4 @@ QrCode (ui/src/components/QrCode.tsx) | `Qr` (SVG as img), `QrFor` (asks core `m
 ErrorBoundary (ui/src/components/ErrorBoundary.tsx) | Catches render/effect crashes and shows a panel (or, for the whole window, an opaque screen with Reload/Close) instead of an empty transparent window
 sameSnapshot (ui/src/lib/formSnapshot.ts) | Tells useDirtyForm that a saved baseline already holds a value, preventing an endless render loop
 use_detected_docroot / repair_framework_docroots (crates/ols-core/src/app/domains/crud.rs) | Point PHP sites at the project's `public` folder on add/update and repair saved Laravel/Symfony sites at startup
+stop_runtime_users (crates/ols-core/src/app/system/runtime_removal.rs) | Stops whatever runs from a runtime version the user is removing

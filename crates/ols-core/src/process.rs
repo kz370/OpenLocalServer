@@ -294,31 +294,35 @@ impl ProcessSupervisor {
         })
     }
 
-    /// Are any live processes currently running an executable or working directory inside `dir`?
-    pub fn any_alive_in_dir(&self, dir: &std::path::Path) -> bool {
-        let mut norm_dir = dir.to_string_lossy().replace('/', "\\").to_lowercase();
-        if !norm_dir.ends_with('\\') {
-            norm_dir.push('\\');
+    /// Live processes that run from `dir`: their executable, working directory or an
+    /// argument is inside it. The argument counts because a CPU-capped service is started
+    /// through `cpulimit`, which names the real program there.
+    pub fn alive_in_dir(&self, dir: &std::path::Path) -> Vec<ProcessInfo> {
+        let normal = |p: &str| p.replace('/', "\\").to_lowercase();
+        let mut prefix = normal(&dir.to_string_lossy());
+        if !prefix.ends_with('\\') {
+            prefix.push('\\');
         }
         let guard = self.processes.lock().unwrap();
-        guard.values().any(|r| {
-            matches!(
-                r.info.state,
-                ProcessState::Starting | ProcessState::Running | ProcessState::Restarting
-            ) && {
-                let exec = r.spec.executable.replace('/', "\\").to_lowercase();
-                if exec.starts_with(&norm_dir) {
-                    return true;
-                }
-                if let Some(ref cwd) = r.spec.cwd {
-                    let norm_cwd = cwd.replace('/', "\\").to_lowercase();
-                    if norm_cwd.starts_with(&norm_dir) {
-                        return true;
-                    }
-                }
-                false
-            }
-        })
+        let mut list: Vec<_> = guard
+            .values()
+            .filter(|r| {
+                matches!(
+                    r.info.state,
+                    ProcessState::Starting | ProcessState::Running | ProcessState::Restarting
+                ) && std::iter::once(&r.spec.executable)
+                    .chain(r.spec.cwd.iter())
+                    .chain(r.spec.args.iter())
+                    .any(|p| normal(p).starts_with(&prefix))
+            })
+            .map(|r| r.info.clone())
+            .collect();
+        list.sort_by_key(|p| p.id.0);
+        list
+    }
+
+    pub fn any_alive_in_dir(&self, dir: &std::path::Path) -> bool {
+        !self.alive_in_dir(dir).is_empty()
     }
 
     pub fn snapshot(&self) -> Vec<ProcessInfo> {

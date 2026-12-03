@@ -430,6 +430,8 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 ## 17. Version 2.13.0 Specific Notes & What's New
 
 ### What's New in v2.13.0
+- **Added:** Search box on the Runtimes page.
+- **Added:** Removing a running runtime version asks to stop it, then removes it.
 - **Changed:** Command options open in a dialog, so the output stays in view.
 - **Fixed:** A missing Laravel `APP_KEY` is now repaired, even before `composer install`.
 - **Fixed:** Repair finishes follow-up fixes in the same run, and only says "Fixed" when the problem is gone.

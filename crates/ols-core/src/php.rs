@@ -418,7 +418,7 @@ impl PhpPools {
     }
 
     /// Stops a pool and forgets it, so the next `ensure` starts from scratch.
-    fn discard_pool(&self, version: &str) {
+    pub(crate) fn discard_pool(&self, version: &str) {
         if let Some(pool) = self.pools.lock().unwrap().remove(version) {
             for id in pool.processes {
                 self.supervisor.stop(id);

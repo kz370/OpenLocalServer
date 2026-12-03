@@ -599,3 +599,54 @@ fn apply_web_never_starts_stopped_desired_state_service() {
         "ApplyWeb must never start a service whose desired_state is Stopped"
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn a_running_runtime_version_is_removed_only_when_asked_to_stop_it() {
+    use crate::process::ProcessSpec;
+    use std::time::Duration;
+
+    let (core, home) = test_core();
+    let dir = home.paths.runtimes_dir().join("redis").join("0.0.1-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("redis-server.exe"), "").unwrap();
+    // The program is named in an argument, as it is for a service started under `cpulimit`.
+    let script = dir.join("wait.bat");
+    std::fs::write(&script, "@ping 127.0.0.1 -n 30 >nul\r\n").unwrap();
+    let id = core.supervisor().start(ProcessSpec {
+        name: "uses-the-version".into(),
+        executable: "cmd".into(),
+        args: vec!["/c".into(), script.display().to_string()],
+        cwd: None,
+        env: vec![],
+        restart: None,
+    });
+    core.supervisor()
+        .wait_for_spawn(id, Duration::from_secs(5))
+        .unwrap();
+
+    let CoreResponse::Processes { processes } = core
+        .dispatch(CoreCommand::ListRuntimeProcesses {
+            id: "redis".into(),
+            version: "0.0.1-test".into(),
+        })
+        .unwrap()
+    else {
+        panic!("expected the processes using the version")
+    };
+    assert_eq!(processes.len(), 1);
+
+    let remove = |stop_running| {
+        core.dispatch(CoreCommand::RemoveRuntime {
+            id: "redis".into(),
+            version: "0.0.1-test".into(),
+            stop_running,
+        })
+    };
+    assert!(remove(false).is_err());
+    assert!(core.supervisor().is_alive(id), "nothing stops unasked");
+
+    remove(true).expect("stop and remove");
+    assert!(!core.supervisor().is_alive(id));
+    assert!(!dir.exists());
+}

@@ -211,15 +211,31 @@ impl Core {
                         .map_err(CoreError::ServiceError)?;
                     Ok(R::Ok)
                 }
-                C::RemoveRuntime { id, version } => {
+                C::ListRuntimeProcesses { id, version } => Ok(R::Processes {
+                    processes: i
+                        .supervisor
+                        .alive_in_dir(&i.runtimes.version_dir(&id, &version)),
+                }),
+                C::RemoveRuntime {
+                    id,
+                    version,
+                    stop_running,
+                } => {
                     let version_dir = i.runtimes.version_dir(&id, &version);
                     if i.supervisor.any_alive_in_dir(&version_dir) {
-                        let msg = if id == "php" {
-                            format!("Stop sites using PHP {version} before removing it.")
-                        } else {
-                            format!("Stop {id} before removing {id} {version}.")
-                        };
-                        return Err(CoreError::ServiceError(msg));
+                        if !stop_running {
+                            let msg = if id == "php" {
+                                format!("Stop sites using PHP {version} before removing it.")
+                            } else {
+                                format!("Stop {id} before removing {id} {version}.")
+                            };
+                            return Err(CoreError::ServiceError(msg));
+                        }
+                        i.runtimes
+                            .check_removable(&id, &version)
+                            .map_err(CoreError::ServiceError)?;
+                        i.stop_runtime_users(&id, &version)
+                            .map_err(CoreError::ServiceError)?;
                     }
                     let was_default = i.runtimes.catalog().iter().any(|entry| {
                         entry.id == id && entry.version == version && entry.is_default

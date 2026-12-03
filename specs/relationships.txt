@@ -458,3 +458,4 @@ ProjectCommands | opens | Dialog (CommandForm for the picked command's arguments
 main.tsx, App, Dialog, SiteDialog | wrap_with | ErrorBoundary
 useDirtyForm | uses | sameSnapshot
 Inner::add_domain and Inner::update_domain | use | detection::detect document root and domain::is_php_welcome_page
+Runtimes page | confirms_then_calls | list_runtime_processes and remove_runtime{stop_running}

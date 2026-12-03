@@ -1,6 +1,7 @@
 pub mod health;
 pub mod logs;
 pub mod migrate;
+mod runtime_removal;
 pub mod startup;
 pub mod tools;
 pub mod wordpress;

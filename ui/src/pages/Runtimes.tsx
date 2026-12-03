@@ -1,6 +1,6 @@
 import { listen } from '@tauri-apps/api/event'
 import { open } from '@tauri-apps/plugin-dialog'
-import { Bug, Check, Download, FolderSearch, Pause, Play, Puzzle, Settings2, Square, Trash2 } from 'lucide-react'
+import { Bug, Check, Download, FolderSearch, Pause, Play, Puzzle, Search, Settings2, Square, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { PageLayout } from '@/components/PageLayout'
@@ -28,6 +28,7 @@ import {
   getRuntimeStatus,
   isMajorUpgrade,
   isPrerelease,
+  matchesRuntimeSearch,
 } from '@/lib/runtimeStatus'
 import { cn } from '@/lib/utils'
 
@@ -116,6 +117,7 @@ export function RuntimesPage() {
   const [verifiedKeys, setVerifiedKeys] = useState<Set<string>>(cachedVerifiedKeys)
   const [filter, setFilter] = useState<'all' | 'updates' | 'installed'>('all')
   const [eolItems, setEolItems] = useState<EolItem[]>([])
+  const [search, setSearch] = useState('')
 
   const [installError, setInstallError] = useState<{ id: string; version: string; message: string } | null>(null)
   const [pending, setPending] = useState<Set<string>>(new Set())
@@ -393,8 +395,14 @@ export function RuntimesPage() {
       const migrationNote = entry.id === 'mariadb'
         ? ' If you plan to migrate its databases to another MariaDB series, do that first; removing this runtime also removes the binaries needed to read its data.'
         : ''
-      if (!(await confirmAction(`Remove the managed ${entry.name} ${entry.version} files? Projects or sites pinned to this version will need another version selected or this version reinstalled. Project files and MariaDB data stay in place.${migrationNote}`, 'Remove version', 'Remove version'))) return
-      await runCommand({ type: 'remove_runtime', id: entry.id, version: entry.version })
+      const using = await runCommand({ type: 'list_runtime_processes', id: entry.id, version: entry.version })
+      const running = using.type === 'processes' ? using.processes.map((p) => `• ${p.name}`) : []
+      const consequences = `Projects or sites pinned to this version will need another version selected or this version reinstalled. Project files and MariaDB data stay in place.${migrationNote}`
+      const confirmed = running.length > 0
+        ? await confirmAction(`${entry.name} ${entry.version} is running:\n${running.join('\n')}\n\nStop it and remove this version? It stays stopped, and sites that depend on it stop working until you pick another version. ${consequences}`, 'Stop and remove', 'Stop and remove')
+        : await confirmAction(`Remove the managed ${entry.name} ${entry.version} files? ${consequences}`, 'Remove version', 'Remove version')
+      if (!confirmed) return
+      await runCommand({ type: 'remove_runtime', id: entry.id, version: entry.version, stop_running: running.length > 0 })
       setCatalog((prev) => {
         const next = prev.map((e) =>
           e.id === entry.id && e.version === entry.version
@@ -510,7 +518,7 @@ export function RuntimesPage() {
     return count
   }, [groupStatuses])
 
-  const filteredGroups = useMemo(() => {
+  const tabGroups = useMemo(() => {
     if (filter === 'updates') {
       return groups.filter((g) => {
         const s = groupStatuses.get(g.id)
@@ -525,6 +533,15 @@ export function RuntimesPage() {
     }
     return groups
   }, [groups, filter, groupStatuses])
+
+  const filteredGroups = useMemo(
+    () => tabGroups.filter((g) => matchesRuntimeSearch({
+      id: g.id,
+      name: g.name,
+      installedVersions: g.rows.filter((r) => r.kind === 'custom' || r.entry?.installed).map((r) => r.version),
+    }, search)),
+    [tabGroups, search],
+  )
 
   const handleUpdateAll = async () => {
     const updatable = groups.filter((g) => {
@@ -705,6 +722,28 @@ export function RuntimesPage() {
           </button>
         </div>
 
+        <div className="relative ml-auto min-w-48 flex-1 sm:max-w-72">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            aria-label="Search runtimes"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') setSearch('') }}
+            placeholder="Search name or installed version…"
+            className="h-8 px-8 text-sm"
+          />
+          {search && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => setSearch('')}
+              className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </button>
+          )}
+        </div>
+
         {updatesAvailableCount > 0 && (
           <Button
             size="sm"
@@ -732,7 +771,7 @@ export function RuntimesPage() {
         />
       )}
 
-      <ScrollableList resetKey={filter} overlay={loading && <RuntimeProgress />}>
+      <ScrollableList resetKey={`${filter}:${search}`} overlay={loading && <RuntimeProgress />}>
       <Table className="table-fixed" wrapperClassName={cn('overflow-visible rounded-none border-0 bg-transparent transition-opacity', loading && 'opacity-90')}>
         <TableHeader sticky>
           <TableRow className="hover:bg-transparent">
@@ -925,7 +964,9 @@ export function RuntimesPage() {
           {(!loading || catalog.length > 0) && filteredGroups.length === 0 && (
             <TableRow className="hover:bg-transparent">
               <TableCell colSpan={4} className="py-6 text-center text-xs text-muted-foreground">
-                {filter === 'updates'
+                {search.trim() && (filter === 'all' || tabGroups.length > 0)
+                  ? `No runtimes match “${search.trim()}”.`
+                  : filter === 'updates'
                   ? 'All runtimes are up to date. No updates available.'
                   : filter === 'installed'
                     ? 'No runtimes are currently installed.'

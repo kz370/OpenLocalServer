@@ -181,3 +181,12 @@ export function getRuntimeStatus({
     statusLabel,
   }
 }
+
+/** Runtimes page search: every word must appear in the name, the id or an installed version. */
+export function matchesRuntimeSearch(
+  runtime: { id: string; name: string; installedVersions: string[] },
+  query: string,
+): boolean {
+  const text = [runtime.id, runtime.name, ...runtime.installedVersions].join(' ').toLowerCase()
+  return query.toLowerCase().split(/\s+/).every((word) => text.includes(word))
+}

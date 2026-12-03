@@ -7,6 +7,7 @@ import {
   isMajorUpgrade,
   isNodeLts,
   isPrerelease,
+  matchesRuntimeSearch,
   parseVersionKey,
   type RuntimeVersionRow,
 } from './runtimeStatus.ts'
@@ -200,4 +201,14 @@ test('Edge cases: No installed versions, checking, error, and empty catalog', ()
   assert.equal(empty.totalInstalled, 0)
   assert.equal(empty.installableCount, 0)
   assert.equal(empty.latestAvailableVersion, null)
+})
+
+test('runtime search matches name, id and installed versions, all words together', () => {
+  const php = { id: 'php', name: 'PHP', installedVersions: ['8.4.27-1', '8.5.12-1'] }
+  const pg = { id: 'postgres', name: 'PostgreSQL', installedVersions: [] }
+  assert.equal(matchesRuntimeSearch(php, ''), true)
+  assert.equal(matchesRuntimeSearch(php, '  '), true)
+  assert.equal(matchesRuntimeSearch(php, 'Ph 8.4'), true)
+  assert.equal(matchesRuntimeSearch(pg, 'sql'), true)
+  assert.equal(matchesRuntimeSearch(pg, '8.4'), false)
 })
