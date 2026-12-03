@@ -5,7 +5,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [2.13.0] — Unreleased
+## [2.13.0] — 2026-12-03
 
 Feature release. Full notes: [`release-notes/v2.13.0.md`](./release-notes/v2.13.0.md).
 
