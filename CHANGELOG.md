@@ -5,6 +5,19 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.13.0] — Unreleased
+
+Feature release. Full notes: [`release-notes/v2.13.0.md`](./release-notes/v2.13.0.md).
+
+### Changed
+- Command options open in a dialog, so the output stays in view.
+
+### Fixed
+- A missing Laravel `APP_KEY` is now repaired, even before `composer install`.
+- Repair finishes follow-up fixes in the same run, and only says "Fixed" when the problem is gone.
+- **Diagnose** retries fixes that failed earlier.
+- Run buttons show progress and stay disabled until the command finishes.
+
 ## [2.12.1] — 2026-11-20
 
 Patch release. Full notes: [`release-notes/v2.12.1.md`](./release-notes/v2.12.1.md).

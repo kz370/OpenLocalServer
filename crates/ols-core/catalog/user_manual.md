@@ -1,6 +1,6 @@
 # OpenLocalServer (OLS) — Comprehensive User Manual & Operations Guide
 
-> **Version:** 2.12.1
+> **Version:** 2.13.0
 > **Platform:** Windows 10 / Windows 11 (64-bit)  
 > **License:** GPL-3.0-only  
 > **CLI Binary:** `olsc`  
@@ -26,7 +26,7 @@
 14. [AI Assistant & Model Context Protocol (MCP)](#14-ai-assistant--model-context-protocol-mcp)
 15. [Command Line Interface (CLI — `olsc`)](#15-command-line-interface-cli--olsc)
 16. [Keyboard Shortcuts, Settings, Themes & Documentation](#16-keyboard-shortcuts-settings-themes--documentation)
-17. [Version 2.12.1 Specific Notes & What's New](#17-version-2121-specific-notes--whats-new)
+17. [Version 2.13.0 Specific Notes & What's New](#17-version-2130-specific-notes--whats-new)
 
 ---
 
@@ -427,7 +427,14 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 
 ---
 
-## 17. Version 2.12.1 Specific Notes & What's New
+## 17. Version 2.13.0 Specific Notes & What's New
+
+### What's New in v2.13.0 (in development)
+- **Changed:** Command options open in a dialog, so the output stays in view.
+- **Fixed:** A missing Laravel `APP_KEY` is now repaired, even before `composer install`.
+- **Fixed:** Repair finishes follow-up fixes in the same run, and only says "Fixed" when the problem is gone.
+- **Fixed:** **Diagnose** retries fixes that failed earlier.
+- **Fixed:** Run buttons show progress and stay disabled until the command finishes.
 
 ### What's New in v2.12.1
 - **Fixed:** proxy sites no longer offer **Safe delete**. A proxy only forwards requests and manages no files, so its menu now has Hide and Remove from list. Open in your editor and Open folder still work when a folder is linked.

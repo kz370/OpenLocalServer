@@ -53,7 +53,7 @@
         <div class="nav__cta">
           <a
             class="btn btn--primary btn--sm"
-            href="https://github.com/kz370/OpenLocalServer/releases/latest/download/OLS-2.12.1-setup.exe"
+            href="https://github.com/kz370/OpenLocalServer/releases/latest/download/OLS-2.13.0-setup.exe"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" />
@@ -95,7 +95,7 @@
             <div class="hero__actions">
               <a
                 class="btn btn--primary"
-                href="https://github.com/kz370/OpenLocalServer/releases/latest/download/OLS-2.12.1-setup.exe"
+                href="https://github.com/kz370/OpenLocalServer/releases/latest/download/OLS-2.13.0-setup.exe"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" />
@@ -110,16 +110,16 @@
               </a>
             </div>
             <p class="hero__note">
-              Windows 10 / 11, 64-bit. <code>OLS-2.12.1-setup.exe</code>, a
-              <a href="https://github.com/kz370/OpenLocalServer/releases/latest/download/OLS-2.12.1-portable-win-x64.zip">portable zip</a>,
-              and <a href="https://github.com/kz370/OpenLocalServer/releases/latest/download/OLS-2.12.1-SHA256SUMS.txt">SHA-256 sums</a>
+              Windows 10 / 11, 64-bit. <code>OLS-2.13.0-setup.exe</code>, a
+              <a href="https://github.com/kz370/OpenLocalServer/releases/latest/download/OLS-2.13.0-portable-win-x64.zip">portable zip</a>,
+              and <a href="https://github.com/kz370/OpenLocalServer/releases/latest/download/OLS-2.13.0-SHA256SUMS.txt">SHA-256 sums</a>
               to check either against. Source on
               <a href="https://github.com/kz370/OpenLocalServer">GitHub</a>.
             </p>
             <ul class="facts">
               <li>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-                v2.12.1
+                v2.13.0
               </li>
               <li>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
@@ -154,50 +154,25 @@
         </div>
       </section>
 
-      <!-- ── 2.12.1 release highlights ────────────────────────── -->
-      <section class="section" id="release-2-12">
+      <!-- ── 2.13.0 release highlights ────────────────────────── -->
+      <section class="section" id="release-2-13">
         <div class="wrap">
           <div class="section__head reveal">
-            <div class="eyebrow">What's new · v2.12.1</div>
-            <h2>Safer migrations, better debugging, and your phone</h2>
-            <p>OLS 2.12.1 protects your data before it changes, shows you what your code is doing, and lets you test on a real phone. Everything new is opt-in or runs only when you ask.</p>
+            <div class="eyebrow">What's new · v2.13.0</div>
+            <h2>Smoother repairs and commands</h2>
           </div>
           <div class="features">
             <article class="card reveal">
-              <h3>Migration guard</h3>
-              <p>Before OLS runs a migration (Laravel, Symfony, Django, Prisma, Sequelize, Alembic, WP-CLI) it saves the project's database. <strong>Rewind</strong> puts it back.</p>
+              <h3>Better Laravel repairs</h3>
+              <p>A missing <code>APP_KEY</code> is fixed even before <code>composer install</code>.</p>
             </article>
             <article class="card reveal">
-              <h3>Dump viewer</h3>
-              <p><code>dump()</code> and <code>dd()</code> from Laravel and Symfony show up inside OLS with clickable file and line, instead of breaking the page.</p>
+              <h3>Clearer command runner</h3>
+              <p>Run buttons show progress and stay disabled until the command finishes.</p>
             </article>
             <article class="card reveal">
-              <h3>Database per Git branch</h3>
-              <p>Each branch gets its own copy of the database, and switching branches switches <code>.env</code> for you. Your main database stays untouched.</p>
-            </article>
-            <article class="card reveal">
-              <h3>Open a site on your phone</h3>
-              <p>Scan a QR code on the same Wi-Fi and install OLS's certificate once, with guided steps, for working HTTPS on a real phone.</p>
-            </article>
-            <article class="card reveal">
-              <h3>Security checks</h3>
-              <p>Diagnostics flags PHP, Node, Python and database versions that no longer get security fixes, and each project's Security tab checks Composer, npm and pnpm packages for known vulnerabilities.</p>
-            </article>
-            <article class="card reveal">
-              <h3>Pull a server database</h3>
-              <p>Copy staging or production over SSH with fake emails, names, phone numbers and passwords. The downloaded file is deleted right after import.</p>
-            </article>
-            <article class="card reveal">
-              <h3>PHP upgrade check and Profiler</h3>
-              <p>See what would break before switching a site to a newer PHP, then see where a slow request spent its time, inside OLS.</p>
-            </article>
-            <article class="card reveal">
-              <h3>Free up space and sleeping services</h3>
-              <p>Clear old <code>node_modules</code>, <code>vendor</code> and build caches, and let MariaDB, PostgreSQL, Redis, MongoDB and Memcached sleep when unused (off by default).</p>
-            </article>
-            <article class="card reveal">
-              <h3>Move in from Laragon, XAMPP or WampServer</h3>
-              <p>The import dialog lists their sites and adds the ones you pick, with trusted HTTPS, without changing their files. Settings → General can also exclude project folders from Windows Defender's scan, and explains Dev Drive.</p>
+              <h3>Options in a dialog</h3>
+              <p>Set a command’s arguments and options without losing sight of its output.</p>
             </article>
           </div>
         </div>
@@ -659,7 +634,7 @@
             <div class="step">
               <h3>Install the app</h3>
               <p>
-                Run the downloaded <code>OLS-2.12.1-setup.exe</code> and open OLS.
+                Run the downloaded <code>OLS-2.13.0-setup.exe</code> and open OLS.
                 Windows 10 or 11, 64-bit.
               </p>
             </div>
@@ -949,11 +924,11 @@
                   <small>Installer, portable zip, checksums</small>
                 </span>
               </a>
-              <a href="https://github.com/kz370/OpenLocalServer/releases/latest/download/OLS-2.12.1-SHA256SUMS.txt">
+              <a href="https://github.com/kz370/OpenLocalServer/releases/latest/download/OLS-2.13.0-SHA256SUMS.txt">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12l2 2 4-4" /><rect x="3" y="4" width="18" height="16" rx="2" /></svg>
                 <span>
                   <b>Verify a download</b>
-                  <small>OLS-2.12.1-SHA256SUMS.txt</small>
+                  <small>OLS-2.13.0-SHA256SUMS.txt</small>
                 </span>
               </a>
               <a href="https://github.com/kz370/OpenLocalServer/blob/main/CONTRIBUTING.md">
@@ -988,7 +963,7 @@
           <div class="cta__actions">
             <a
               class="btn btn--primary"
-              href="https://github.com/kz370/OpenLocalServer/releases/latest/download/OLS-2.12.1-setup.exe"
+              href="https://github.com/kz370/OpenLocalServer/releases/latest/download/OLS-2.13.0-setup.exe"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" />
@@ -1065,7 +1040,7 @@
           </div>
         </div>
         <div class="footer__base">
-          <span>OLS 2.12.1 · Windows 10 / 11 64-bit</span>
+          <span>OLS 2.13.0 · Windows 10 / 11 64-bit</span>
           <span class="spacer"></span>
           <span>GPL-3.0-only</span>
           <span>Built with Rust · Tauri 2 · React 19</span>
