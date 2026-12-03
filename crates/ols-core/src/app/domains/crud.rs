@@ -342,6 +342,10 @@ impl Inner {
                 "the document root must be a full folder path".into(),
             ));
         }
+        // Before anything is written: a welcome page dropped into a framework's project
+        // folder would both pollute it and look like the site's front controller.
+        let chosen_root = domain.root.clone();
+        use_detected_docroot(&mut domain);
         crate::domain::ensure_site_dir_and_welcome_file(&domain).map_err(|e| {
             CoreError::DomainError(format!(
                 "could not prepare site directory '{}': {e}",
@@ -349,7 +353,7 @@ impl Inner {
             ))
         })?;
         if domain.project_id.is_none() {
-            let root_path = Path::new(&domain.root);
+            let root_path = Path::new(&chosen_root);
             let mut projects = lock(&self.projects);
             let matched_id = projects.list().iter().find_map(|p| {
                 if Path::new(&p.path) == root_path {
@@ -365,7 +369,7 @@ impl Inner {
                 if let Some(parent) = root_path.parent() {
                     let parent_str = parent.display().to_string();
                     if roots.iter().any(|r| r.eq_ignore_ascii_case(&parent_str)) {
-                        if let Ok(p) = projects.register(&domain.root) {
+                        if let Ok(p) = projects.register(&chosen_root) {
                             domain.project_id = Some(p.id);
                         }
                     }
@@ -378,9 +382,47 @@ impl Inner {
         Ok(added)
     }
 
-    pub fn update_domain(&self, domain: Domain) -> Result<Domain, CoreError> {
+    pub fn update_domain(&self, mut domain: Domain) -> Result<Domain, CoreError> {
         Self::validate_blocks(&domain.blocks)?;
+        use_detected_docroot(&mut domain);
         self.domains.lock().unwrap().update(domain)
+    }
+
+    /// Repoints Laravel and Symfony sites that serve their project folder at `public/`.
+    /// Earlier versions could save them that way, which exposes `.env` and never runs the app.
+    pub fn repair_framework_docroots(&self) {
+        use crate::detection::Framework as F;
+        let broken: Vec<Domain> = {
+            let projects = lock(&self.projects);
+            self.domains
+                .lock()
+                .unwrap()
+                .list()
+                .into_iter()
+                .filter(|d| matches!(d.kind, SiteKind::Php { .. }))
+                .filter(|d| {
+                    d.project_id
+                        .as_ref()
+                        .and_then(|id| projects.get(id))
+                        .is_some_and(|p| Path::new(&p.path) == Path::new(&d.root))
+                })
+                .filter(|d| {
+                    let found = crate::detection::detect(Path::new(&d.root));
+                    matches!(found.framework, F::Laravel | F::Symfony) && found.doc_root.is_some()
+                })
+                .collect()
+        };
+        for domain in broken {
+            let hostname = domain.hostname.clone();
+            match self.update_domain(domain) {
+                Ok(d) => {
+                    tracing::info!(%hostname, root = %d.root, "repointed site at its public folder")
+                }
+                Err(e) => {
+                    tracing::warn!(%hostname, error = %e, "could not repoint site at its public folder")
+                }
+            }
+        }
     }
 
     /// Hides a site while retaining its database record and project settings.
@@ -566,4 +608,16 @@ impl Inner {
     }
 
     // ------------------------------------------------------- automatic domains
+}
+
+/// A PHP site pointed at a project folder is served from the sub-folder holding its front
+/// controller (Laravel's `public/`).
+fn use_detected_docroot(domain: &mut Domain) {
+    if !matches!(domain.kind, SiteKind::Php { .. }) {
+        return;
+    }
+    let root = Path::new(&domain.root);
+    if let Some(sub) = crate::detection::detect(root).doc_root {
+        domain.root = root.join(sub).display().to_string();
+    }
 }

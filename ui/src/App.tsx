@@ -5,6 +5,7 @@ import { runCommand } from '@/core'
 
 import { CommandPalette } from '@/components/CommandPalette'
 import { ConfirmHost } from '@/components/ConfirmHost'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { NotificationHost } from '@/components/NotificationHost'
 import { OverlayHosts } from '@/components/OverlayHosts'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -336,58 +337,61 @@ export default function App() {
           <CommandPalette onNavigate={navigate} onDoctor={openDoctor} />
           <DoctorDialog open={doctor} onClose={() => setDoctor(false)} />
           <main data-dirty-bar={dirtyFormCount > 0 ? '' : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-6">
-            {page === 'dashboard' && <DashboardPage onNavigate={navigate} onOpenLogs={openLogs} />}
-              {page === 'projects' && <ProjectsPage onNavigate={navigate} />}
-              {page === 'sites' && <SitesPage onNavigate={navigate} />}
-              {page === 'docker' && (
-                <Suspense fallback={null}>
-                  <DockerPage />
-                </Suspense>
-              )}
-              {page === 'quickapps' && (
-                <QuickAppsPage
-                  onNavigate={navigate}
-                  openAppId={trayQuickApp?.id}
-                  openAppName={trayQuickApp?.name}
-                  onOpenAppHandled={clearTrayQuickApp}
-                />
-              )}
-              {page === 'commands' && <CommandsPage />}
-              {page === 'webserver' && (
-                <WebServerPage
-                  initialTab={webServerTab}
-                  onTabChange={(tab) => {
-                    setWebServerTab(tab)
-                    try {
-                      sessionStorage.setItem('ols:webserver-tab', tab)
-                    } catch {
-                      // ignore
-                    }
-                  }}
-                />
-              )}
-              {page === 'tunnels' && <TunnelsPage />}
-              {page === 'databases' && <DatabasesPage />}
-              {page === 'services' && <ServicesPage onOpenLogs={openLogs} />}
-              {page === 'runtimes' && <RuntimesPage />}
-              {page === 'profiles' && <ProfilesPage />}
-              {page === 'plugins' && <PluginsPage />}
-              {page === 'logs' && (
-                <LogsPage
-                  initialSource={logSource}
-                  onSourceChange={(src) => {
-                    setLogSource(src)
-                    try {
-                      sessionStorage.setItem('ols:log-source', src)
-                    } catch {
-                      // ignore
-                    }
-                  }}
-                />
-              )}
-              {page === 'processes' && <ProcessesPage />}
-              {page === 'tasks' && <TasksPage />}
-              {page === 'settings' && <SettingsPage />}
+            {/* A page that crashes leaves the sidebar usable; another page starts clean. */}
+            <ErrorBoundary key={page}>
+              {page === 'dashboard' && <DashboardPage onNavigate={navigate} onOpenLogs={openLogs} />}
+                {page === 'projects' && <ProjectsPage onNavigate={navigate} />}
+                {page === 'sites' && <SitesPage onNavigate={navigate} />}
+                {page === 'docker' && (
+                  <Suspense fallback={null}>
+                    <DockerPage />
+                  </Suspense>
+                )}
+                {page === 'quickapps' && (
+                  <QuickAppsPage
+                    onNavigate={navigate}
+                    openAppId={trayQuickApp?.id}
+                    openAppName={trayQuickApp?.name}
+                    onOpenAppHandled={clearTrayQuickApp}
+                  />
+                )}
+                {page === 'commands' && <CommandsPage />}
+                {page === 'webserver' && (
+                  <WebServerPage
+                    initialTab={webServerTab}
+                    onTabChange={(tab) => {
+                      setWebServerTab(tab)
+                      try {
+                        sessionStorage.setItem('ols:webserver-tab', tab)
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                  />
+                )}
+                {page === 'tunnels' && <TunnelsPage />}
+                {page === 'databases' && <DatabasesPage />}
+                {page === 'services' && <ServicesPage onOpenLogs={openLogs} />}
+                {page === 'runtimes' && <RuntimesPage />}
+                {page === 'profiles' && <ProfilesPage />}
+                {page === 'plugins' && <PluginsPage />}
+                {page === 'logs' && (
+                  <LogsPage
+                    initialSource={logSource}
+                    onSourceChange={(src) => {
+                      setLogSource(src)
+                      try {
+                        sessionStorage.setItem('ols:log-source', src)
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                  />
+                )}
+                {page === 'processes' && <ProcessesPage />}
+                {page === 'tasks' && <TasksPage />}
+                {page === 'settings' && <SettingsPage />}
+            </ErrorBoundary>
           </main>
           <DirtySaveBar scope="app" />
         </div>

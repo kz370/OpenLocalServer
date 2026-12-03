@@ -235,10 +235,16 @@ pub fn detect(project_path: &Path) -> DetectionResult {
         framework,
         Framework::Laravel | Framework::Symfony | Framework::GenericPhp
     );
-    let doc_root = (php_family
-        && !exists(project_path, "index.php")
-        && exists(project_path, "public/index.php"))
-    .then(|| "public".to_string());
+    // Laravel and Symfony are only ever served from `public/`: anything above it holds
+    // `.env`. For other PHP projects a root `index.php` wins, unless it is the welcome page
+    // OLS itself wrote there.
+    let front_controller_in_public = matches!(framework, Framework::Laravel | Framework::Symfony)
+        || !exists(project_path, "index.php")
+        || read_text(project_path, "index.php")
+            .is_some_and(|t| crate::domain::is_php_welcome_page(&t));
+    let doc_root =
+        (php_family && front_controller_in_public && exists(project_path, "public/index.php"))
+            .then(|| "public".to_string());
 
     DetectionResult {
         framework,

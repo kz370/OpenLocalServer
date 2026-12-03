@@ -31,6 +31,11 @@ pub fn ensure_site_dir_and_welcome_file(domain: &Domain) -> std::io::Result<()> 
     }
 }
 
+/// Whether `text` is the placeholder `index.php` that OLS writes into a new PHP site.
+pub fn is_php_welcome_page(text: &str) -> bool {
+    text.contains("PHP Site Ready") && text.contains("Open Local Server")
+}
+
 fn escape_html(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")

@@ -356,3 +356,6 @@ securityIgnore / useIgnoredSecurity (ui/src/lib/securityIgnore.ts, useIgnoredSec
 SecurityDetailsDialog (ui/src/components/SecurityDetailsDialog.tsx) | Dialog with every ended version and audit finding (per project, by severity) from the Dashboard Security card; Hide/Unhide per item, individual and group selection checkboxes, and Hide Selected option in footer.
 formatFinding / formatReport (ui/src/lib/securityExport.ts) | Plain-text and Markdown text of security findings for Copy and Export in SecurityDetailsDialog. Tested in securityExport.test.ts.
 QrCode (ui/src/components/QrCode.tsx) | `Qr` (SVG as img), `QrFor` (asks core `make_qr`, centered), `QrButton`; used by PhoneCertDialog (name/address tabs, 224px centered QR), Tunnels.tsx and SiteDomainsPanel tunnel row. Core: `MakeQr` -> `Qr{svg}`.
+ErrorBoundary (ui/src/components/ErrorBoundary.tsx) | Catches render/effect crashes and shows a panel (or, for the whole window, an opaque screen with Reload/Close) instead of an empty transparent window
+sameSnapshot (ui/src/lib/formSnapshot.ts) | Tells useDirtyForm that a saved baseline already holds a value, preventing an endless render loop
+use_detected_docroot / repair_framework_docroots (crates/ols-core/src/app/domains/crud.rs) | Point PHP sites at the project's `public` folder on add/update and repair saved Laravel/Symfony sites at startup

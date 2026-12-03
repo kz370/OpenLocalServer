@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { emit } from '@tauri-apps/api/event'
 import './index.css'
 import App from './App.tsx'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { TrayConfirmationWindow } from './components/TrayConfirmationWindow'
 import { disableNativeContextMenu } from './lib/nativeContextMenu'
 import { installSiteCacheInvalidation } from './lib/siteCaches'
@@ -24,9 +25,11 @@ if (!isTrayConfirmationWindow) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ThemeProvider>
-      {isTrayConfirmationWindow ? <TrayConfirmationWindow /> : <App />}
-    </ThemeProvider>
+    <ErrorBoundary window>
+      <ThemeProvider>
+        {isTrayConfirmationWindow ? <TrayConfirmationWindow /> : <App />}
+      </ThemeProvider>
+    </ErrorBoundary>
   </StrictMode>,
 )
 

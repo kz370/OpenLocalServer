@@ -2,6 +2,8 @@ import { X } from 'lucide-react'
 import { useContext, type ReactNode, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 
+import { ErrorBoundary } from '@/components/ErrorBoundary'
+
 import { DialogDepthContext } from '@/components/ui/dialogContext'
 import { usePresence } from '@/lib/hooks'
 import { OVERLAY_ROOT_ID, useOverlayHost } from '@/lib/overlayHost'
@@ -90,7 +92,9 @@ export function Dialog({
               <X className="size-4" />
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+          <div className="flex-1 overflow-y-auto px-5 py-4">
+            <ErrorBoundary>{children}</ErrorBoundary>
+          </div>
           {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">{footer}</div>}
         </div>
       </div>

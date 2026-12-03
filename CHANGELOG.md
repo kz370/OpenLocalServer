@@ -17,6 +17,10 @@ Feature release. Full notes: [`release-notes/v2.13.0.md`](./release-notes/v2.13.
 - Repair finishes follow-up fixes in the same run, and only says "Fixed" when the problem is gone.
 - **Diagnose** retries fixes that failed earlier.
 - Run buttons show progress and stay disabled until the command finishes.
+- Opening a site's `.htaccess` tab no longer leaves a see-through window.
+- If a screen crashes, OLS now shows the error with **Try again** and **Reload app**.
+- Laravel and Symfony sites are served from `public`; existing ones are corrected at startup.
+- Setting `OLS_HOME` to the OLS folder keeps data in its `data` folder.
 
 ## [2.12.1] — 2026-11-20
 

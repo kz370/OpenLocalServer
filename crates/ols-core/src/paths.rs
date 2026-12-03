@@ -15,7 +15,8 @@ pub struct AppPaths {
 
 impl AppPaths {
     /// Resolve paths. Order:
-    /// 1. `OLS_HOME` (tests, CI): everything lives under that directory.
+    /// 1. `OLS_HOME` (tests, CI): everything lives under that directory. When it names the
+    ///    OLS install folder itself, data stays in its `data` folder, as without the variable.
     /// 2. Debug builds: `<repo>/data`, so `cargo clean` never wipes it.
     /// 3. A `data` folder beside the executable (portable, like Laragon: reinstalling
     ///    Windows loses nothing when the install lives on another drive).
@@ -23,9 +24,13 @@ impl AppPaths {
     ///    (for example under Program Files).
     pub fn resolve() -> Self {
         if let Ok(override_home) = std::env::var(HOME_ENV_VAR) {
-            return Self {
-                root: PathBuf::from(override_home),
+            let home = PathBuf::from(override_home);
+            let root = if is_install_dir(&home) {
+                install_data_root(&home)
+            } else {
+                home
             };
+            return Self { root };
         }
         #[cfg(debug_assertions)]
         {
@@ -172,8 +177,13 @@ impl AppPaths {
     }
 
     pub fn sites_dir(&self) -> PathBuf {
-        if std::env::var(HOME_ENV_VAR).is_ok() {
-            return self.root.join("sites");
+        if let Ok(home) = std::env::var(HOME_ENV_VAR) {
+            let home = PathBuf::from(home);
+            return if is_install_dir(&home) {
+                home.join("sites")
+            } else {
+                self.root.join("sites")
+            };
         }
         #[cfg(debug_assertions)]
         {
@@ -338,6 +348,27 @@ fn strip_prefix_ci(path: &Path, base: &Path) -> Option<String> {
     Some(rel)
 }
 
+/// Whether `dir` is a folder OLS itself is installed in, judged by its own executables.
+fn is_install_dir(dir: &Path) -> bool {
+    ["OLS", "openlocalserver", "ols-helper"].iter().any(|name| {
+        dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
+            .is_file()
+    })
+}
+
+/// Where data lives for an install folder named by `OLS_HOME`: its `data` folder. Earlier
+/// versions wrote straight into the install folder, so a database that exists only there
+/// keeps being used rather than looking lost.
+fn install_data_root(install: &Path) -> PathBuf {
+    let data = install.join("data");
+    if install.join("app.db").is_file() && !data.join("app.db").is_file() {
+        return install.to_path_buf();
+    }
+    writable_dir(&data)
+        .or_else(AppPaths::legacy_root)
+        .unwrap_or(data)
+}
+
 /// `dir` (created if needed) when files can actually be written there.
 fn writable_dir(dir: &Path) -> Option<PathBuf> {
     std::fs::create_dir_all(dir).ok()?;
@@ -386,6 +417,24 @@ mod tests {
             std::env::var(HOME_ENV_VAR).unwrap(),
             home.paths.root().to_str().unwrap()
         );
+    }
+
+    #[test]
+    fn home_naming_the_install_folder_keeps_data_in_its_data_folder() {
+        let home = crate::test_support::isolated_home();
+        let install = home.paths.root().to_path_buf();
+        let exe = format!("OLS{}", std::env::consts::EXE_SUFFIX);
+        std::fs::write(install.join(exe), b"").unwrap();
+
+        let paths = AppPaths::resolve();
+        assert!(same_path(paths.root(), &install.join("data")));
+        assert_eq!(paths.sites_dir(), install.join("sites"));
+
+        // Data an earlier version wrote into the install folder is not abandoned.
+        std::fs::write(install.join("app.db"), b"").unwrap();
+        assert!(same_path(AppPaths::resolve().root(), &install));
+        std::fs::write(install.join("data").join("app.db"), b"").unwrap();
+        assert!(same_path(AppPaths::resolve().root(), &install.join("data")));
     }
 
     #[test]

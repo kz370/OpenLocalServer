@@ -455,3 +455,6 @@ SecuritySummaryCard, SecurityPanel -> useIgnoredSecurity -> runCommand get_setti
 SecuritySummaryCard -> SecurityDetailsDialog (list_audit_results, get_eol_report, list_projects for names, useIgnoredSecurity)
 RepairPlanner (repair.rs) | dispatches | CoreCommand::GenerateAppKey -> Inner::generate_app_key (project_tools.rs) -> envfile::set + env_write (.env backup kept)
 ProjectCommands | opens | Dialog (CommandForm for the picked command's arguments/options)
+main.tsx, App, Dialog, SiteDialog | wrap_with | ErrorBoundary
+useDirtyForm | uses | sameSnapshot
+Inner::add_domain and Inner::update_domain | use | detection::detect document root and domain::is_php_welcome_page

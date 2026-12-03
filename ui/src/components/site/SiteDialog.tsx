@@ -29,7 +29,7 @@ import {
   X,
   Zap,
 } from 'lucide-react'
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { ErrorCard } from '@/components/ErrorCard'
@@ -52,6 +52,7 @@ import type { Web } from '@/lib/web'
 import { ProjectCommands } from '@/components/project/ProjectCommands'
 import { SiteConfigTab } from '@/pages/Config'
 import { HtaccessEditor } from './HtaccessEditor'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { DomainSettings } from './DomainDialog'
 import { newDomain } from '@/lib/newDomain'
 import { ServersPanel } from './ServersPanel'
@@ -131,6 +132,9 @@ export function SiteDialog({ target, web, onClose: closeNow, onSaved }: { target
   const [siteProjectId, setSiteProjectId] = useState<string | null>(target.projectId)
   const projectId = domain?.project_id ?? siteProjectId
   const project = projects.find((p) => p.id === projectId) ?? null
+  // Memoized: the settings form re-seeds whenever this object changes identity, so a fresh
+  // one per render would wipe the folder and type picked for a new site.
+  const blankDomain = useMemo(() => ({ ...newDomain(), project_id: projectId }), [projectId])
   const changeTab = async (next: SiteTab) => {
     if (next !== tab && !(await warnBeforeLeavingUnsavedChanges('dialog'))) return
     setTab(next)
@@ -256,7 +260,7 @@ export function SiteDialog({ target, web, onClose: closeNow, onSaved }: { target
   const isProjectTab = !SITE_TABS.includes(tab)
 
   const title = target.hostname ?? project?.name ?? 'Site'
-  const settingsDomain = target.hostname ? domain : { ...newDomain(), project_id: projectId }
+  const settingsDomain = target.hostname ? domain : blankDomain
 
   if (!overlayHost) return null
   // Portaled: `fixed` inside a Card (backdrop-blur) would be placed relative to that card.
@@ -407,80 +411,83 @@ export function SiteDialog({ target, web, onClose: closeNow, onSaved }: { target
                 </Button>
               </div>
             )}
-            {tab === 'settings' &&
-              (settingsDomain ? (
-                <DomainSettings
-                  key={target.hostname ?? 'new'}
-                  projects={projects}
-                  domain={settingsDomain}
-                  existingDomains={web.domains}
-                  isNew={!target.hostname}
-                  installedPhp={installedPhp}
-                  onSave={async (d) => {
-                    const result = await run('save', async () => {
-                      await save(d)
-                      return true
-                    })
-                    return result === true
+            {/* Keyed by tab: a tab that crashed does not keep the next one blank. */}
+            <ErrorBoundary key={tab}>
+              {tab === 'settings' &&
+                (settingsDomain ? (
+                  <DomainSettings
+                    key={target.hostname ?? 'new'}
+                    projects={projects}
+                    domain={settingsDomain}
+                    existingDomains={web.domains}
+                    isNew={!target.hostname}
+                    installedPhp={installedPhp}
+                    onSave={async (d) => {
+                      const result = await run('save', async () => {
+                        await save(d)
+                        return true
+                      })
+                      return result === true
+                    }}
+                    busy={busy !== null}
+                    onOpenDomainsTab={target.hostname ? () => changeTab('domains') : undefined}
+                    saveBarScope="dialog"
+                  />
+                ) : domainError ? null : (
+                  <p className="text-sm text-muted-foreground">Reading the site…</p>
+                ))}
+
+              {tab === 'domains' && domain && (
+                <SiteDomainsPanel
+                  domain={domain}
+                  onSave={async (updated) => {
+                    await save(updated)
+                    setDomain(updated)
                   }}
                   busy={busy !== null}
-                  onOpenDomainsTab={target.hostname ? () => changeTab('domains') : undefined}
-                  saveBarScope="dialog"
                 />
-              ) : domainError ? null : (
-                <p className="text-sm text-muted-foreground">Reading the site…</p>
-              ))}
+              )}
 
-            {tab === 'domains' && domain && (
-              <SiteDomainsPanel
-                domain={domain}
-                onSave={async (updated) => {
-                  await save(updated)
-                  setDomain(updated)
-                }}
-                busy={busy !== null}
-              />
-            )}
-
-            {tab === 'icon' && (
-              <div className="flex flex-col gap-4">
-                <div className="border-b pb-3">
-                  <h3 className="text-base font-semibold">Site Logo & Icon</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Customize the logo or icon for {title}. Upload a photo from your PC or choose an offline Font Awesome icon.
-                  </p>
+              {tab === 'icon' && (
+                <div className="flex flex-col gap-4">
+                  <div className="border-b pb-3">
+                    <h3 className="text-base font-semibold">Site Logo & Icon</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Customize the logo or icon for {title}. Upload a photo from your PC or choose an offline Font Awesome icon.
+                    </p>
+                  </div>
+                  <SiteLogoPanel
+                    hostname={target.hostname}
+                    folder={project?.path ?? domain?.root ?? ''}
+                    pickerFolder={domain?.root ?? project?.path ?? ''}
+                    displayName={title}
+                    projectType={project?.project_type}
+                    initialIcon={domain?.icon ?? project?.icon ?? null}
+                    initialImage={web.domains.find((s) => s.hostname === target.hostname)?.icon_image ?? project?.icon_image ?? null}
+                    isProxy={domain?.kind.type === 'proxy'}
+                    onUpdated={async () => {
+                      if (target.hostname) {
+                        const r = await runCommand({ type: 'get_domain', hostname: target.hostname })
+                        if (r.type === 'domain') setDomain(r.domain)
+                      }
+                      await Promise.all([web.refresh(), web.refreshProjects()])
+                    }}
+                  />
                 </div>
-                <SiteLogoPanel
-                  hostname={target.hostname}
-                  folder={project?.path ?? domain?.root ?? ''}
-                  pickerFolder={domain?.root ?? project?.path ?? ''}
-                  displayName={title}
-                  projectType={project?.project_type}
-                  initialIcon={domain?.icon ?? project?.icon ?? null}
-                  initialImage={web.domains.find((s) => s.hostname === target.hostname)?.icon_image ?? project?.icon_image ?? null}
-                  isProxy={domain?.kind.type === 'proxy'}
-                  onUpdated={async () => {
-                    if (target.hostname) {
-                      const r = await runCommand({ type: 'get_domain', hostname: target.hostname })
-                      if (r.type === 'domain') setDomain(r.domain)
-                    }
-                    await Promise.all([web.refresh(), web.refreshProjects()])
-                  }}
-                />
-              </div>
-            )}
+              )}
 
-            {tab === 'config' && target.hostname && <SiteConfigTab hostname={target.hostname} />}
-            {tab === 'htaccess' && target.hostname && <HtaccessEditor hostname={target.hostname} />}
-            {tab === 'servers' && <ServersPanel web={web} hostname={target.hostname} />}
-            {tab === 'logs' && <SiteLogs hostname={target.hostname} projectId={projectId} projectName={project?.name ?? null} />}
+              {tab === 'config' && target.hostname && <SiteConfigTab hostname={target.hostname} />}
+              {tab === 'htaccess' && target.hostname && <HtaccessEditor hostname={target.hostname} />}
+              {tab === 'servers' && <ServersPanel web={web} hostname={target.hostname} />}
+              {tab === 'logs' && <SiteLogs hostname={target.hostname} projectId={projectId} projectName={project?.name ?? null} />}
 
-            {isProjectTab && !detail && !detailError && <p className="text-sm text-muted-foreground">Reading the project…</p>}
-            {tab === 'overview' && detail && <ProjectOverview detail={detail} onRun={startProcess} />}
-            {tab === 'commands' && detail && <ProjectCommands key={detail.project.id} projectId={detail.project.id} framework={detail.detection.framework} onShowIssues={() => changeTab('logs')} />}
-            {isProjectTab && tab !== 'overview' && tab !== 'commands' && detail && (
-              <ProjectTools key={`${detail.project.id}:${tab}`} detail={detail} start={startProcess} refreshKey={toolsTick} tab={tab as ToolTab} />
-            )}
+              {isProjectTab && !detail && !detailError && <p className="text-sm text-muted-foreground">Reading the project…</p>}
+              {tab === 'overview' && detail && <ProjectOverview detail={detail} onRun={startProcess} />}
+              {tab === 'commands' && detail && <ProjectCommands key={detail.project.id} projectId={detail.project.id} framework={detail.detection.framework} onShowIssues={() => changeTab('logs')} />}
+              {isProjectTab && tab !== 'overview' && tab !== 'commands' && detail && (
+                <ProjectTools key={`${detail.project.id}:${tab}`} detail={detail} start={startProcess} refreshKey={toolsTick} tab={tab as ToolTab} />
+              )}
+            </ErrorBoundary>
 
             {runOutput.length > 0 && isProjectTab && tab !== 'commands' && (
               <pre className="max-h-48 shrink-0 overflow-y-auto overflow-x-hidden whitespace-pre-wrap break-all rounded-md bg-muted p-3 font-mono text-xs leading-relaxed">

@@ -435,6 +435,10 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 - **Fixed:** Repair finishes follow-up fixes in the same run, and only says "Fixed" when the problem is gone.
 - **Fixed:** **Diagnose** retries fixes that failed earlier.
 - **Fixed:** Run buttons show progress and stay disabled until the command finishes.
+- **Fixed:** Opening a site's `.htaccess` tab no longer leaves a see-through window.
+- **Fixed:** If a screen crashes, OLS now shows the error with **Try again** and **Reload app**.
+- **Fixed:** Laravel and Symfony sites are served from `public`; existing ones are corrected at startup.
+- **Fixed:** Setting `OLS_HOME` to the OLS folder keeps data in its `data` folder.
 
 ### What's New in v2.12.1
 - **Fixed:** proxy sites no longer offer **Safe delete**. A proxy only forwards requests and manages no files, so its menu now has Hide and Remove from list. Open in your editor and Open folder still work when a folder is linked.

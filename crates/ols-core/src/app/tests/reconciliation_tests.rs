@@ -215,3 +215,74 @@ impl Drop for HostsPathGuard {
         unsafe { std::env::remove_var("OLS_HOSTS_FILE") };
     }
 }
+
+fn laravel_project(root: &std::path::Path) {
+    std::fs::create_dir_all(root.join("public")).unwrap();
+    std::fs::write(root.join("artisan"), "").unwrap();
+    std::fs::write(root.join("public").join("index.php"), "<?php").unwrap();
+}
+
+#[test]
+fn a_site_on_a_laravel_project_folder_is_served_from_public() {
+    let (inner, home) = inner();
+    let root = home.paths.data_dir().join("shop");
+    laravel_project(&root);
+    let project = inner
+        .projects
+        .lock()
+        .unwrap()
+        .register(&root.display().to_string())
+        .unwrap();
+
+    let added = inner
+        .add_domain(Domain {
+            hostname: "shop.test".into(),
+            root: root.display().to_string(),
+            kind: SiteKind::Php { version: None },
+            enabled: true,
+            ..Default::default()
+        })
+        .unwrap();
+
+    assert_eq!(std::path::Path::new(&added.root), root.join("public"));
+    assert_eq!(added.project_id, Some(project.id));
+    assert!(!root.join("index.php").exists());
+}
+
+#[test]
+fn a_laravel_site_saved_on_its_project_folder_is_repaired_on_start() {
+    let (inner, home) = inner();
+    let root = home.paths.data_dir().join("old-shop");
+    laravel_project(&root);
+    // What earlier versions left behind: their welcome page in the project folder, served.
+    std::fs::write(root.join("index.php"), "<?php // placeholder").unwrap();
+    let project = inner
+        .projects
+        .lock()
+        .unwrap()
+        .register(&root.display().to_string())
+        .unwrap();
+    inner
+        .domains
+        .lock()
+        .unwrap()
+        .add(Domain {
+            hostname: "old-shop.test".into(),
+            project_id: Some(project.id),
+            root: root.display().to_string(),
+            kind: SiteKind::Php { version: None },
+            enabled: true,
+            ..Default::default()
+        })
+        .unwrap();
+    drop(inner);
+
+    let reopened = reopen(&home);
+    let site = reopened
+        .domains
+        .lock()
+        .unwrap()
+        .get("old-shop.test")
+        .unwrap();
+    assert_eq!(std::path::Path::new(&site.root), root.join("public"));
+}

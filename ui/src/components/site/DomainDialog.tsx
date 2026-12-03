@@ -819,13 +819,12 @@ export function DomainSettings({
   }
 
   // "Add site" from a project arrives with the project chosen: fill in its folder, type and name.
+  // The project list may still be loading, so this also runs once the project shows up in it.
+  const seedProject = isNew && !domain.root ? projects.find((x) => x.id === domain.project_id) : undefined
   useEffect(() => {
-    if (isNew && domain.project_id && !domain.root) {
-      const p = projects.find((x) => x.id === domain.project_id)
-      if (p) onExistingProjectSelect(p)
-    }
+    if (seedProject) onExistingProjectSelect(seedProject)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [domain])
+  }, [domain, seedProject?.id])
 
   const set = (patch: Partial<Domain>) => setD({ ...d, ...patch })
 

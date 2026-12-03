@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 
 import { asDiagnostic } from '@/lib/diagnostic'
+import { sameSnapshot } from '@/lib/formSnapshot'
 import { confirmAction } from '@/lib/confirm'
 import type { Diagnostic } from '@/core'
 
@@ -157,6 +158,9 @@ export function useDirtyForm<T>({
   useEffect(() => {
     if (!enabled || !settled) return
     if (currentDirty) return
+    // Callers may pass a new object every render: storing an unchanged one would render
+    // again, forever, until React gives up and removes the whole app from the window.
+    if (sameSnapshot(baselineRef.current, formKey, value)) return
     updateBaseline(formKey, value)
   }, [enabled, settled, serialized, currentDirty, formKey, updateBaseline, value])
 
