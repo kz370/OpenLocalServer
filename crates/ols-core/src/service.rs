@@ -1170,13 +1170,7 @@ impl ServiceManager {
             .find(|p| p.id == process_id)
             .and_then(|p| p.exit_code);
         let lines = self.supervisor.recent_output(process_id);
-        let last_line = lines
-            .iter()
-            .rev()
-            .map(|l| l.trim())
-            .find(|l| !l.is_empty())
-            .map(|s| s.to_string());
-        match (exit_code, last_line) {
+        match (exit_code, explaining_line(&lines)) {
             (Some(code), Some(line)) => format!("Exit code {code}: {line}"),
             (Some(code), None) => format!("Exit code {code}"),
             (None, Some(line)) => line,
@@ -1267,7 +1261,7 @@ impl ServiceManager {
         self.start_capped(ProcessSpec {
             name: "Mailpit".into(),
             executable: binary.display().to_string(),
-            args: vec!["--db-file".into(), db_file.display().to_string()],
+            args: mailpit_args(&db_file),
             cwd: None,
             env: vec![],
             restart: None,
@@ -2410,6 +2404,63 @@ fn connection_string(id: &str) -> Option<String> {
         "redis" => Some("redis://127.0.0.1:6379".into()),
         "memcached" => Some("memcached://127.0.0.1:11211".into()),
         _ => None,
+    }
+}
+
+/// The line of a dead program's output that says why. A rejected flag is reported first and
+/// followed by the whole usage text, so the last line alone would only say to read the help.
+fn explaining_line(lines: &[String]) -> Option<String> {
+    let lines = || lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty());
+    lines()
+        .find(|l| {
+            let l = l.to_ascii_lowercase();
+            l.starts_with("error:")
+                || [
+                    "unknown flag",
+                    "unknown option",
+                    "unknown argument",
+                    "unrecognized option",
+                ]
+                .iter()
+                .any(|m| l.contains(m))
+        })
+        .or_else(|| lines().last())
+        .map(str::to_string)
+}
+
+/// `-d` is the one spelling every Mailpit version accepts: before 1.16 the long form was
+/// `--db-file`, which 1.34 dropped in favour of `--database`.
+fn mailpit_args(db_file: &std::path::Path) -> Vec<String> {
+    vec!["-d".into(), db_file.display().to_string()]
+}
+
+#[cfg(test)]
+mod mailpit_tests {
+    #[test]
+    fn a_rejected_flag_is_reported_instead_of_the_usage_footer() {
+        let out = |lines: &[&str]| {
+            super::explaining_line(&lines.iter().map(|l| l.to_string()).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            out(&[
+                "Error: unknown flag: --db-file",
+                "Usage:",
+                "Use \"mailpit --help\""
+            ])
+            .as_deref(),
+            Some("Error: unknown flag: --db-file")
+        );
+        assert_eq!(
+            out(&["starting", "port is busy", ""]).as_deref(),
+            Some("port is busy")
+        );
+        assert_eq!(out(&[]), None);
+    }
+
+    #[test]
+    fn mailpit_is_given_its_database_with_the_flag_every_version_accepts() {
+        let args = super::mailpit_args(std::path::Path::new("mailpit.db"));
+        assert_eq!(args, ["-d", "mailpit.db"]);
     }
 }
 

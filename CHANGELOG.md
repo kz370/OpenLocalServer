@@ -21,6 +21,9 @@ Feature release. Full notes: [`release-notes/v2.13.0.md`](./release-notes/v2.13.
 - If a screen crashes, OLS now shows the error with **Try again** and **Reload app**.
 - Laravel and Symfony sites are served from `public`; existing ones are corrected at startup.
 - Setting `OLS_HOME` to the OLS folder keeps data in its `data` folder.
+- Mailpit 1.34 starts again, and older Mailpit versions keep working.
+- A service that fails to start now shows the real reason.
+- A service that fails to start with the app is tried up to three times before OLS reports it.
 
 ## [2.12.1] — 2026-11-20
 

@@ -439,6 +439,9 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 - **Fixed:** If a screen crashes, OLS now shows the error with **Try again** and **Reload app**.
 - **Fixed:** Laravel and Symfony sites are served from `public`; existing ones are corrected at startup.
 - **Fixed:** Setting `OLS_HOME` to the OLS folder keeps data in its `data` folder.
+- **Fixed:** Mailpit 1.34 starts again, and older Mailpit versions keep working.
+- **Fixed:** A service that fails to start now shows the real reason.
+- **Changed:** A service that fails to start with the app is tried up to three times before OLS reports it.
 
 ### What's New in v2.12.1
 - **Fixed:** proxy sites no longer offer **Safe delete**. A proxy only forwards requests and manages no files, so its menu now has Hide and Remove from list. Open in your editor and Open folder still work when a folder is linked.

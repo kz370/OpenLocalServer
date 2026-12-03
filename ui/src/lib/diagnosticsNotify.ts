@@ -60,6 +60,9 @@ export function handleExpectedStopAll() {
 /** Maximum duration of the startup grace period (~45 seconds after launch). */
 export const STARTUP_GRACE_PERIOD_MS = 45_000
 
+/** Longest the app can still be retrying autostart services; used if its "done" event is missed. */
+export const AUTOSTART_RETRY_WINDOW_MS = 180_000
+
 /** Number of consecutive post-grace-period checks required before notifying. */
 export const PERSISTENCE_CONSECUTIVE_CHECKS = 2
 
@@ -720,6 +723,10 @@ function recordAutostartFailure(serviceId: string, rawReason: string) {
   const canonicalId = serviceId === 'web' ? defaultWebServerId : serviceId
   if (currentlyHealthyRunningServices.has(canonicalId)) {
     resolveNotificationsForService(canonicalId)
+    return
+  }
+  // The app retries a failed autostart; only what is still down afterwards is reported.
+  if (!autostartCompletedEventReceived && Date.now() - appLaunchTimeMs < AUTOSTART_RETRY_WINDOW_MS) {
     return
   }
   const intent = serviceIntents.get(canonicalId)

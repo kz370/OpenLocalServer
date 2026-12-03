@@ -599,6 +599,9 @@ fn set_stopping_tray(app: &AppHandle) {
 
 /// Stops everything OpenLocalServer started and waits before allowing the app to exit.
 fn shutdown(core: &Core) -> bool {
+    // First, so a pending autostart retry cannot start a service while the app is closing.
+    core.services()
+        .set_all_desired_states(ols_core::service::DesiredState::Stopped);
     ols_core::control::close(&core.inner().paths);
     core.inner().idle.release_all();
     core.inner().stop_all_tunnels();

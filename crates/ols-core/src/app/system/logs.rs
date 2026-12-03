@@ -114,23 +114,19 @@ impl Inner {
             }
             // A service's own output. Empty while it is stopped: the buffer went
             // with the process, and an error here would look like a broken page. A
-            // Start that never spawned is the exception — there is no buffer to read,
-            // so the recorded reason is the whole story.
+            // failed Start ends with the recorded reason, whether or not the program
+            // printed anything: that line is what the notification quotes.
             s if s.starts_with("service:") => {
                 let id = &s[8..];
-                let lines = self
+                let mut lines = self
                     .services
                     .recent_process_id(id)
-                    .map(|process_id| tail(self.supervisor.recent_output(process_id)))
+                    .map(|process_id| self.supervisor.recent_output(process_id))
                     .unwrap_or_default();
-                if !lines.is_empty() {
-                    return Ok(lines);
+                if let Some(reason) = self.services.last_start_failure(id) {
+                    lines.push(format!("last start attempt failed: {reason}"));
                 }
-                Ok(self
-                    .services
-                    .last_start_failure(id)
-                    .map(|reason| vec![format!("last start attempt failed: {reason}")])
-                    .unwrap_or_default())
+                Ok(tail(lines))
             }
             s if s.starts_with("process:") => {
                 let id: u64 = s[8..].parse().map_err(|_| svc("bad process id"))?;

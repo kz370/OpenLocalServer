@@ -4,6 +4,35 @@ use std::sync::Arc;
 use crate::app::*;
 use crate::command::{Core, CoreCommand};
 use crate::error::CoreError;
+use crate::service::DesiredState;
+
+/// Waits before the second and third attempt at a service that did not start with the app.
+/// The usual causes right after sign-in (a port not yet released, a busy disk) pass on
+/// their own; anything still failing after the third attempt needs the user.
+#[cfg(not(test))]
+const AUTOSTART_RETRY_GAPS: [std::time::Duration; 2] = [
+    std::time::Duration::from_secs(3),
+    std::time::Duration::from_secs(10),
+];
+#[cfg(test)]
+const AUTOSTART_RETRY_GAPS: [std::time::Duration; 2] = [std::time::Duration::ZERO; 2];
+
+/// Runs one round per gap over what is still failing, and returns what never succeeded.
+/// `settled` answers `true` when an item needs no further attempt.
+fn retry_in_rounds<T>(
+    mut pending: Vec<T>,
+    gaps: &[std::time::Duration],
+    mut settled: impl FnMut(&T) -> bool,
+) -> Vec<T> {
+    for gap in gaps {
+        if pending.is_empty() {
+            break;
+        }
+        std::thread::sleep(*gap);
+        pending.retain(|item| !settled(item));
+    }
+    pending
+}
 
 impl Inner {
     pub(crate) fn project_skips(&self) -> Vec<SkipEntry> {
@@ -71,6 +100,26 @@ impl Inner {
         set_start_with_windows(new.with_windows).map_err(svc)
     }
 
+    /// One attempt at an autostart service; the failure is recorded for the UI.
+    fn try_autostart(&self, core: &Core, id: &str, canonical_id: &str) -> bool {
+        match core.dispatch(CoreCommand::StartService {
+            id: canonical_id.to_string(),
+        }) {
+            Ok(_) => {
+                self.services.clear_start_failure(canonical_id);
+                self.services.clear_start_failure(id);
+                true
+            }
+            Err(diagnostic) => {
+                let message = format!("{}: {}", diagnostic.problem, diagnostic.cause);
+                self.services.record_start_failure(canonical_id, &message);
+                self.services.record_start_failure(id, &message);
+                tracing::warn!(service = %id, error = %message, "autostart: service did not start");
+                false
+            }
+        }
+    }
+
     /// Runs what the user asked to have started with the app (§121). Failures are logged,
     /// never fatal — a service that won't start shouldn't stop the app opening.
     pub fn run_autostart(self: &Arc<Self>) {
@@ -95,6 +144,7 @@ impl Inner {
         let default_web = self.web_config().default_server;
         let core = Core::from_inner(Arc::clone(self));
         let mut seen_targets = std::collections::HashSet::new();
+        let mut failed = Vec::new();
         for id in &startup.autostart_services {
             let web_id = if id == "web" {
                 Some(default_web.as_str())
@@ -107,28 +157,28 @@ impl Inner {
             if !seen_targets.insert(canonical_id.to_string()) {
                 continue;
             }
-            let result = match core.dispatch(CoreCommand::StartService {
-                id: canonical_id.to_string(),
-            }) {
-                Ok(_) => {
-                    self.services.clear_start_failure(canonical_id);
-                    self.services.clear_start_failure(id);
-                    Ok(())
-                }
-                Err(diagnostic) => {
-                    let message = format!("{}: {}", diagnostic.problem, diagnostic.cause);
-                    self.services.record_start_failure(canonical_id, &message);
-                    self.services.record_start_failure(id, &message);
-                    Err(message)
-                }
-            };
-            if let Err(e) = result {
-                tracing::warn!(service = %id, error = %e, "autostart: service did not start");
+            if !self.try_autostart(&core, id, canonical_id) {
+                failed.push((id.clone(), canonical_id.to_string()));
             }
             if web_id.is_some() {
                 web_applied = true;
             }
         }
+        // Before the tunnels: they need the web server, which may be one of these.
+        retry_in_rounds(failed, &AUTOSTART_RETRY_GAPS, |(id, canonical_id)| {
+            // The user stopped it, or the app is closing: leave it alone.
+            if self.services.desired_state(canonical_id) == DesiredState::Stopped {
+                return true;
+            }
+            // It may be working by now: started by hand, or just slow to answer.
+            if self.services.is_running_and_ready(canonical_id) {
+                self.services.clear_start_failure(canonical_id);
+                self.services.clear_start_failure(id);
+                return true;
+            }
+            tracing::info!(service = %id, "autostart: trying the service again");
+            self.try_autostart(&core, id, canonical_id)
+        });
         let tunnels: Vec<_> = self
             .list_tunnels()
             .into_iter()
@@ -301,13 +351,27 @@ mod tests {
         let states: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
             .flat_map(|event| event.services.into_iter().map(|service| service.state))
             .collect();
+        // Three attempts, each announced and each ending in the failure.
         assert_eq!(
             states,
             [
                 crate::service::ServiceState::Starting,
                 crate::service::ServiceState::Error
             ]
+            .repeat(3)
         );
+    }
+
+    #[test]
+    fn retries_stop_once_something_works_and_never_exceed_the_gaps() {
+        let gaps = [std::time::Duration::ZERO; 2];
+        let mut tries = Vec::new();
+        let left = retry_in_rounds(vec!["recovers", "broken"], &gaps, |item| {
+            tries.push(*item);
+            *item == "recovers"
+        });
+        assert_eq!(left, ["broken"]);
+        assert_eq!(tries, ["recovers", "broken", "broken"]);
     }
 }
 
