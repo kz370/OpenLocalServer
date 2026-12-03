@@ -44,7 +44,8 @@ async fn run_command(
     let fix_app = app.clone();
     let dispatched = tauri::async_runtime::spawn_blocking(move || {
         if fix_before_diagnosing {
-            run_auto_fix(&core, &fix_app);
+            // The user asked for a fresh check, so fixes that failed earlier get another try.
+            run_auto_fix(&core, &fix_app, true);
         }
         core.dispatch(command)
     })
@@ -84,8 +85,8 @@ const AUTO_FIX_FALLBACK: Duration = Duration::from_secs(30 * 60);
 const AUTO_FIX_DEBOUNCE: Duration = Duration::from_secs(2);
 
 /// Runs the safe automatic fixes and reports each result as a notification.
-fn run_auto_fix(core: &Core, app: &AppHandle) {
-    for result in core.auto_fix_diagnostics() {
+fn run_auto_fix(core: &Core, app: &AppHandle, retry_failed: bool) {
+    for result in core.auto_fix_diagnostics_with(retry_failed) {
         // The desktop toast can be silenced by Windows (Focus Assist) or the Desktop
         // notifications setting, so the open window is told too.
         let _ = app.emit(
@@ -2249,7 +2250,7 @@ pub fn run() {
                     let core = worker_core.clone();
                     let app = worker_app.clone();
                     // Fixes can wait on child processes for minutes, so stay off the async threads.
-                    let results = tauri::async_runtime::spawn_blocking(move || run_auto_fix(&core, &app))
+                    let results = tauri::async_runtime::spawn_blocking(move || run_auto_fix(&core, &app, false))
                     .await;
                     if let Err(error) = results {
                         tracing::warn!(error = %error, "the diagnostics auto-fix worker crashed");

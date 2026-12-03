@@ -453,3 +453,5 @@ SettingsPage (Editors → Refresh) -> runCommand list_editors -> editors::list_a
 editors::detect -> registered_install_dirs (windows-sys Win32_System_Registry) ; editors::detect -> web::manager::find_executable (PATH shims)
 SecuritySummaryCard, SecurityPanel -> useIgnoredSecurity -> runCommand get_setting/set_setting (`security.ignored`)
 SecuritySummaryCard -> SecurityDetailsDialog (list_audit_results, get_eol_report, list_projects for names, useIgnoredSecurity)
+RepairPlanner (repair.rs) | dispatches | CoreCommand::GenerateAppKey -> Inner::generate_app_key (project_tools.rs) -> envfile::set + env_write (.env backup kept)
+ProjectCommands | opens | Dialog (CommandForm for the picked command's arguments/options)

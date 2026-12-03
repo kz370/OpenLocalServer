@@ -453,6 +453,41 @@ impl Inner {
         self.env_write(project_id, file, &updated)
     }
 
+    /// Writes a new Laravel `APP_KEY` into the project's `.env`, the same value
+    /// `php artisan key:generate` makes, without needing PHP or the vendor folder. It adds the
+    /// line when `.env` has none. It never replaces a key that is already set: data encrypted
+    /// with that key could no longer be read.
+    pub fn generate_app_key(&self, project_id: &str) -> Result<EnvFileView, CoreError> {
+        let root = PathBuf::from(&self.ensure_project_available(project_id)?.path);
+        if !root.join(".env").is_file() {
+            return Err(err(
+                "This project has no .env file. Create it (from .env.example) first, then generate the key.",
+            ));
+        }
+        let content = self.env_content(project_id, ".env")?;
+        if envfile::parse(&content)
+            .iter()
+            .any(|e| e.key == "APP_KEY" && !e.value.trim().is_empty())
+        {
+            return Err(err(
+                "APP_KEY is already set. Replacing it would make data encrypted with the old key unreadable; change it in the .env editor if you really mean to.",
+            ));
+        }
+        let cipher =
+            std::fs::read_to_string(root.join("config").join("app.php")).unwrap_or_default();
+        let mut bytes = vec![0u8; laravel_key_len(&cipher)];
+        getrandom::fill(&mut bytes)
+            .map_err(|e| err(format!("could not make a random key: {e}")))?;
+        use base64::Engine;
+        let key = format!(
+            "base64:{}",
+            base64::engine::general_purpose::STANDARD.encode(&bytes)
+        );
+        // The key itself is never logged.
+        tracing::info!(project = %project_id, "generated APP_KEY");
+        self.env_set(project_id, ".env", "APP_KEY", &key)
+    }
+
     pub fn env_delete(
         &self,
         project_id: &str,
@@ -515,5 +550,27 @@ impl Inner {
             None => String::new(),
         };
         self.env_write(project_id, file, &content)
+    }
+}
+
+/// Bytes in a Laravel key for the cipher `config/app.php` names: 16 for AES-128, otherwise 32
+/// (AES-256-CBC is Laravel's default, also when the app has no config/app.php).
+fn laravel_key_len(config_app_php: &str) -> usize {
+    if config_app_php.contains("AES-128-") {
+        16
+    } else {
+        32
+    }
+}
+
+#[cfg(test)]
+mod app_key_tests {
+    use super::laravel_key_len;
+
+    #[test]
+    fn key_length_follows_the_configured_cipher() {
+        assert_eq!(laravel_key_len(""), 32);
+        assert_eq!(laravel_key_len("'cipher' => 'AES-256-CBC',"), 32);
+        assert_eq!(laravel_key_len("'cipher' => 'AES-128-CBC',"), 16);
     }
 }

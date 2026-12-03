@@ -409,12 +409,12 @@ export function CommandsPage() {
             ref={lineRef}
             value={line}
             onChange={(e) => setLine(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && line.trim() && runLine(line)}
+            onKeyDown={(e) => e.key === 'Enter' && line.trim() && busy === null && !running && runLine(line)}
             placeholder="Type any command: php artisan tinker · npm run build · composer require x/y"
             className="font-mono"
           />
-          <Button disabled={!line.trim() || busy !== null} onClick={() => runLine(line)}>
-            <Play /> Run
+          <Button disabled={!line.trim() || busy !== null || running} onClick={() => runLine(line)} aria-busy={busy === 'line' || running}>
+            {busy === 'line' || running ? <Spinner /> : <Play />} {busy === 'line' ? 'Starting…' : running ? 'Running…' : 'Run'}
           </Button>
           <Button variant="ghost" size="icon" title="Save as a custom command" disabled={!line.trim()} onClick={() => setEditing(newCustom(line, line.slice(0, 40)))}>
             <Save />
@@ -659,7 +659,7 @@ export function CommandsPage() {
                 className="border-0 shadow-none"
                 source={selectedDiscovered.source}
                 command={selectedDiscovered.command}
-                busy={busy !== null}
+                busy={busy !== null || running}
                 needsProject={!projectId}
                 onRun={(text) => {
                   setDialogOpen(false)
@@ -686,7 +686,7 @@ export function CommandsPage() {
               <QuickDetail
                 className="border-0 shadow-none"
                 command={selectedQuick}
-                busy={busy !== null}
+                busy={busy !== null || running}
                 needsProject={selectedQuick.applies_to.length > 0 && !projectId}
                 onRun={() => {
                   setDialogOpen(false)

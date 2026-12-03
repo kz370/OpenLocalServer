@@ -183,8 +183,8 @@ impl Inner {
                 Severity::Error,
                 "APP_KEY missing".to_string(),
                 "Laravel encrypts sessions and cookies with APP_KEY; without it every page fails with \"No application encryption key\".",
-                "Generate one with php artisan key:generate.",
-                Some(CoreCommand::RunCommandLine { line: "php artisan key:generate".into(), cwd: None, project_id: Some(project_id.into()) }),
+                "Generate a new key (what php artisan key:generate does; works before composer install).",
+                Some(CoreCommand::GenerateAppKey { project_id: project_id.into() }),
                 vec![],
             ));
         }
@@ -530,21 +530,71 @@ impl Core {
     /// Apply newly discovered, safe diagnostic fixes at most once per finding per session.
     /// A failed attempt is retained on the finding so periodic scans do not retry in a loop.
     pub fn auto_fix_diagnostics(&self) -> Vec<AutoFixResult> {
+        self.auto_fix_diagnostics_with(false)
+    }
+
+    /// Like [`Self::auto_fix_diagnostics`]. `retry_failed` forgets earlier failed attempts first:
+    /// the user asked for a fresh check (the Repair page's Diagnose), so a fix that failed
+    /// before (say, `composer install` before PHP was installed) gets one more try.
+    ///
+    /// A fix can uncover the next problem (a created `.env` has an empty APP_KEY), so the check
+    /// runs again after fixes, a few rounds at most. A fix that "succeeds" while its problem is
+    /// still there is reported as failed, not as fixed.
+    pub fn auto_fix_diagnostics_with(&self, retry_failed: bool) -> Vec<AutoFixResult> {
         if !self.inner().setting_bool("diagnostics.auto_fix", true) {
             return Vec::new();
         }
-        let findings = auto_fix_findings(self.inner());
-        // A problem that has gone away is forgotten, so it is fixed again if it comes back
-        // (a deleted .env restored once, deleted again). One that is still there after an
-        // attempt stays marked, so a fix that cannot work is not retried in a loop.
-        let forget_resolved = |current: &[Finding]| {
-            self.inner()
-                .auto_fix_attempted
+        if retry_failed {
+            let failed: Vec<String> = self
+                .inner()
+                .auto_fix_failures
                 .lock()
                 .unwrap()
-                .retain(|id| current.iter().any(|f| &f.id == id));
-        };
-        forget_resolved(&findings);
+                .keys()
+                .cloned()
+                .collect();
+            let mut attempted = self.inner().auto_fix_attempted.lock().unwrap();
+            for id in failed {
+                attempted.remove(&id);
+            }
+        }
+        let mut results: Vec<AutoFixResult> = Vec::new();
+        let mut findings = auto_fix_findings(self.inner());
+        for _ in 0..AUTO_FIX_ROUNDS {
+            let round = self.auto_fix_round(findings);
+            let ran = !round.is_empty();
+            results.extend(round);
+            findings = auto_fix_findings(self.inner());
+            if !ran {
+                break;
+            }
+        }
+        forget_resolved(self.inner(), &findings);
+        // A fix that reported success but left its problem in place did not fix it.
+        for r in results.iter_mut().filter(|r| r.ok) {
+            if findings.iter().any(|f| f.id == r.id && !f.ignored) {
+                r.ok = false;
+                r.detail = format!("the fix ran ({}), but the problem is still there", r.detail);
+                self.inner()
+                    .auto_fix_failures
+                    .lock()
+                    .unwrap()
+                    .insert(r.id.clone(), r.detail.clone());
+            }
+        }
+        // Report each finding once: its last attempt.
+        let mut seen = std::collections::HashSet::new();
+        let mut last_first: Vec<AutoFixResult> = results
+            .into_iter()
+            .rev()
+            .filter(|r| seen.insert(r.id.clone()))
+            .collect();
+        last_first.reverse();
+        last_first
+    }
+
+    fn auto_fix_round(&self, findings: Vec<Finding>) -> Vec<AutoFixResult> {
+        forget_resolved(self.inner(), &findings);
         let mut results = Vec::new();
         for f in findings
             .into_iter()
@@ -586,9 +636,6 @@ impl Core {
                     });
                 }
             }
-        }
-        if !results.is_empty() {
-            forget_resolved(&auto_fix_findings(self.inner()));
         }
         results
     }
@@ -634,11 +681,59 @@ impl Core {
         let i = self.inner();
         let plan = i.plan_repair(project_id)?;
         let mut steps = Vec::new();
-        let chosen: Vec<&RepairAction> = plan
+        let mut chosen: Vec<RepairAction> = plan
             .actions
             .iter()
             .filter(|a| ids.is_empty() || ids.contains(&a.finding_id))
+            .cloned()
             .collect();
+        let mut tried = std::collections::HashSet::new();
+        let mut rounds = 0;
+        loop {
+            self.run_repair_actions(&chosen, confirm_destructive, &mut steps);
+            tried.extend(chosen.iter().map(|a| a.finding_id.clone()));
+            rounds += 1;
+            // A fix can uncover the next problem (a new .env with an empty APP_KEY), so that one
+            // is fixed in the same run. Problems the plan already listed but the user did not
+            // choose stay unfixed, and nothing destructive is added.
+            if rounds >= AUTO_FIX_ROUNDS {
+                break;
+            }
+            chosen = i
+                .plan_repair(project_id)?
+                .actions
+                .into_iter()
+                .filter(|a| {
+                    !tried.contains(&a.finding_id)
+                        && !a.destructive
+                        && (ids.is_empty() || !plan.findings.iter().any(|f| f.id == a.finding_id))
+                })
+                .collect();
+            if chosen.is_empty() {
+                break;
+            }
+        }
+        let after = i.plan_repair(project_id)?.findings;
+        let fixed = plan
+            .findings
+            .iter()
+            .filter(|f| !after.iter().any(|a| a.id == f.id))
+            .count();
+        tracing::info!(project = ?project_id, fixed, "repair");
+        Ok(RepairReport {
+            steps,
+            after,
+            fixed,
+        })
+    }
+
+    fn run_repair_actions(
+        &self,
+        chosen: &[RepairAction],
+        confirm_destructive: bool,
+        steps: &mut Vec<RepairStep>,
+    ) {
+        let i = self.inner();
         for a in chosen {
             if a.destructive && !confirm_destructive {
                 steps.push(RepairStep {
@@ -667,19 +762,22 @@ impl Core {
                 }),
             }
         }
-        let after = i.plan_repair(project_id)?.findings;
-        let fixed = plan
-            .findings
-            .iter()
-            .filter(|f| !after.iter().any(|a| a.id == f.id))
-            .count();
-        tracing::info!(project = ?project_id, fixed, "repair");
-        Ok(RepairReport {
-            steps,
-            after,
-            fixed,
-        })
     }
+}
+
+/// Rounds of fix-then-check one automatic pass may take: enough for a chain such as
+/// "create .env" then "generate APP_KEY", small enough that a pass always ends.
+const AUTO_FIX_ROUNDS: usize = 3;
+
+/// A problem that has gone away is forgotten, so it is fixed again if it comes back
+/// (a deleted .env restored once, deleted again). One that is still there after an
+/// attempt stays marked, so a fix that cannot work is not retried in a loop.
+fn forget_resolved(inner: &Inner, current: &[Finding]) {
+    inner
+        .auto_fix_attempted
+        .lock()
+        .unwrap()
+        .retain(|id| current.iter().any(|f| &f.id == id));
 }
 
 fn auto_fix_findings(inner: &Inner) -> Vec<Finding> {
@@ -926,5 +1024,148 @@ mod tests {
         ] {
             assert!(text.contains(want), "{want} missing:\n{text}");
         }
+    }
+
+    /// A Laravel project as cloned: artisan, composer.json, .env.example with an empty key,
+    /// no .env and no vendor folder.
+    fn fresh_laravel(
+        core: &Core,
+        home: &crate::test_support::IsolatedHome,
+    ) -> (String, std::path::PathBuf) {
+        let dir = home.paths.root().join("blog");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("artisan"), "#!/usr/bin/env php").unwrap();
+        std::fs::write(
+            dir.join("composer.json"),
+            // No packages listed: the tests must not start a real composer install.
+            r#"{"name":"acme/blog"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join(".env.example"),
+            "APP_NAME=blog
+APP_KEY=
+",
+        )
+        .unwrap();
+        let CoreResponse::Project { project } = core
+            .dispatch(CoreCommand::RegisterProject {
+                path: dir.display().to_string(),
+            })
+            .unwrap()
+        else {
+            panic!()
+        };
+        (project.id, dir)
+    }
+
+    fn app_key(dir: &std::path::Path) -> Option<String> {
+        env_value(dir, ".env", "APP_KEY").filter(|k| !k.is_empty())
+    }
+
+    #[test]
+    fn a_missing_app_key_is_fixed_without_artisan_or_vendor() {
+        let (core, home) = core();
+        let (id, dir) = fresh_laravel(&core, &home);
+        std::fs::write(
+            dir.join(".env"),
+            "APP_NAME=blog
+APP_KEY=
+",
+        )
+        .unwrap();
+
+        let finding = core
+            .inner()
+            .diagnose_project(&id)
+            .unwrap()
+            .into_iter()
+            .find(|f| f.id == format!("app_key_missing:{id}"))
+            .expect("empty APP_KEY is reported");
+        assert!(matches!(
+            finding.fix_command,
+            Some(CoreCommand::GenerateAppKey { .. })
+        ));
+        assert!(finding.auto_fixable);
+
+        core.run_fix(finding.fix_command.as_ref().unwrap()).unwrap();
+        let key = app_key(&dir).expect("the key was written");
+        let raw = key.strip_prefix("base64:").expect("Laravel's base64: form");
+        use base64::Engine;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(raw)
+            .unwrap();
+        assert_eq!(bytes.len(), 32, "AES-256-CBC key");
+        assert!(
+            !dir.join("vendor").exists(),
+            "no composer install was needed"
+        );
+    }
+
+    #[test]
+    fn generating_the_app_key_adds_the_line_when_env_has_none() {
+        let (core, home) = core();
+        let (id, dir) = fresh_laravel(&core, &home);
+        std::fs::write(
+            dir.join(".env"),
+            "APP_NAME=blog
+",
+        )
+        .unwrap();
+        core.dispatch(CoreCommand::GenerateAppKey { project_id: id })
+            .unwrap();
+        let text = std::fs::read_to_string(dir.join(".env")).unwrap();
+        assert!(text.contains("APP_NAME=blog"), "other settings kept");
+        assert!(app_key(&dir).is_some());
+    }
+
+    #[test]
+    fn generating_the_app_key_never_replaces_a_set_key() {
+        let (core, home) = core();
+        let (id, dir) = fresh_laravel(&core, &home);
+        std::fs::write(
+            dir.join(".env"),
+            "APP_KEY=base64:keep
+",
+        )
+        .unwrap();
+        assert!(core
+            .dispatch(CoreCommand::GenerateAppKey { project_id: id })
+            .is_err());
+        assert_eq!(app_key(&dir).as_deref(), Some("base64:keep"));
+    }
+
+    #[test]
+    fn one_automatic_pass_creates_env_and_then_its_app_key() {
+        let (core, home) = core();
+        let (id, dir) = fresh_laravel(&core, &home);
+        let results = core.auto_fix_diagnostics();
+        let ok = |prefix: &str| {
+            results
+                .iter()
+                .any(|r| r.id == format!("{prefix}:{id}") && r.ok)
+        };
+        assert!(ok("env_missing"), "{results:?}");
+        assert!(
+            ok("app_key_missing"),
+            "the key uncovered by the new .env is fixed in the same pass: {results:?}"
+        );
+        assert!(app_key(&dir).is_some());
+    }
+
+    #[test]
+    fn repairing_a_missing_env_also_fixes_the_app_key_it_uncovers() {
+        let (core, home) = core();
+        let (id, dir) = fresh_laravel(&core, &home);
+        // The Repair page sends the ids the user ticked: only the missing .env here.
+        let report = core
+            .apply_repair(Some(&id), &[format!("env_missing:{id}")], false)
+            .unwrap();
+        assert!(dir.join(".env").is_file());
+        assert!(app_key(&dir).is_some(), "{:?}", report.steps);
+        assert!(!report
+            .after
+            .iter()
+            .any(|f| f.id == format!("app_key_missing:{id}")));
     }
 }

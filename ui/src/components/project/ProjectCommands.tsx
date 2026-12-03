@@ -1,5 +1,5 @@
 import { listen } from '@tauri-apps/api/event'
-import { AlertTriangle, Blocks, Clipboard, History, Play, RefreshCw, SquareTerminal } from 'lucide-react'
+import { AlertTriangle, Blocks, Clipboard, History, Play, RefreshCw, SlidersHorizontal, SquareTerminal } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import { ErrorCard } from '@/components/ErrorCard'
@@ -7,6 +7,7 @@ import { Spinner } from '@/components/Spinner'
 import { StopIcon } from '@/components/StopIcon'
 import { TechIcon } from '@/components/TechIcon'
 import { Button } from '@/components/ui/button'
+import { Dialog } from '@/components/ui/dialog'
 import { Tabs } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { type CommandSource, type DiscoveredCommand, type HistoryEntry, type ProcessEvent, type ProcessState, type QuickCommand, runCommand } from '@/core'
@@ -50,6 +51,7 @@ export function ProjectCommands({ projectId, framework, onShowIssues }: { projec
   const [open, setOpen] = useState(false)
   const [highlight, setHighlight] = useState(0)
   const [selected, setSelected] = useState<DiscoveredCommand | null>(null)
+  const [optionsOpen, setOptionsOpen] = useState(false)
   const [output, setOutput] = useState<string[]>([])
   const [title, setTitle] = useState('')
   const [processId, setProcessId] = useState<number | null>(null)
@@ -200,11 +202,18 @@ export function ProjectCommands({ projectId, framework, onShowIssues }: { projec
   }, [source, active, term, firstWord, quick, history])
 
   const showList = open && suggestions.length > 0
+  // The command whose arguments and options can be filled in: the picked suggestion, or a typed name that matches one.
+  const typedName = text.trim().split(/\s+/)[0] ?? ''
+  const formCommand = selected ?? source?.commands.find((c) => c.name === typedName) ?? null
+  // A command is going from the click until its process ends; Run stays off for all of it.
+  const running = processId !== null && (processState === 'starting' || processState === 'running' || processState === 'stopping')
+  const starting = busy === 'line'
+  const canRun = !!text.trim() && active !== 'saved' && busy === null && !running
 
   function submit() {
     if (showList) return suggestions[Math.min(highlight, suggestions.length - 1)].pick()
     const line = text.trim()
-    if (!line || active === 'saved') return
+    if (!line || active === 'saved' || busy !== null || running) return
     void runLine(active === 'recent' ? line : withPrefix(line), line)
   }
 
@@ -226,8 +235,6 @@ export function ProjectCommands({ projectId, framework, onShowIssues }: { projec
       setOpen(false)
     }
   }
-
-  const running = processId !== null && (processState === 'starting' || processState === 'running' || processState === 'stopping')
 
   return (
     <div className="flex flex-col gap-4">
@@ -271,8 +278,21 @@ export function ProjectCommands({ projectId, framework, onShowIssues }: { projec
               autoFocus
             />
           </div>
-          <Button disabled={!text.trim() || busy !== null || active === 'saved'} onClick={submit}>
-            {busy === 'line' ? <Spinner /> : <Play />} Run
+          {source && formCommand && (
+            <Button
+              variant="secondary"
+              title={`Arguments and options for ${formCommand.name}`}
+              disabled={busy !== null || running}
+              onClick={() => {
+                setOpen(false)
+                setOptionsOpen(true)
+              }}
+            >
+              <SlidersHorizontal /> Options
+            </Button>
+          )}
+          <Button disabled={!canRun} onClick={submit} aria-busy={starting || running}>
+            {starting || running ? <Spinner /> : <Play />} {starting ? 'Starting…' : running ? 'Running…' : 'Run'}
           </Button>
         </div>
 
@@ -299,21 +319,32 @@ export function ProjectCommands({ projectId, framework, onShowIssues }: { projec
         )}
       </div>
 
-      {source && selected && (
-        <CommandForm
-          key={`${source.id}:${selected.name}`}
-          source={source}
-          command={selected}
-          busy={busy !== null}
-          needsProject={false}
-          hidePrefix
-          onRun={(full) => void runLine(full, full.split(' ').slice(source.prefix.length).join(' '))}
-          onEdit={(shown) => {
-            setText(shown)
-            inputRef.current?.focus()
-          }}
-          onSave={() => undefined}
-        />
+      {/* The arguments and options open over the panel, so the output below the box stays in view. */}
+      {source && formCommand && (
+        <Dialog open={optionsOpen} onClose={() => setOptionsOpen(false)} size="wide" title={formCommand.name} description={`${source.label} command`}>
+          <CommandForm
+            key={`${source.id}:${formCommand.name}`}
+            className="border-0 shadow-none"
+            source={source}
+            command={formCommand}
+            busy={busy !== null || running}
+            needsProject={false}
+            hidePrefix
+            onRun={(full) => {
+              const shown = full.split(' ').slice(source.prefix.length).join(' ')
+              setOptionsOpen(false)
+              // The box shows what ran, so Run repeats it.
+              setText(shown)
+              void runLine(full, shown)
+            }}
+            onEdit={(shown) => {
+              setOptionsOpen(false)
+              setText(shown)
+              inputRef.current?.focus()
+            }}
+            onSave={() => undefined}
+          />
+        </Dialog>
       )}
 
       <div className="flex flex-col gap-2">

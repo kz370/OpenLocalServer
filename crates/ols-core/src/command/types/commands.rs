@@ -1043,6 +1043,10 @@ pub enum CoreCommand {
         file: String,
         from: Option<String>,
     },
+    /// Writes a new Laravel APP_KEY into `.env` without running artisan; refuses to replace a set key.
+    GenerateAppKey {
+        project_id: String,
+    },
     ListOperations,
     DismissOperation {
         id: u64,

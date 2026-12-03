@@ -328,6 +328,7 @@ export type CoreCommand =
   | { type: 'import_env_file'; project_id: string; file: string; source: string; mode: 'merge' | 'replace' }
   | { type: 'export_env_file'; project_id: string; file: string; dest: string }
   | { type: 'create_env_file'; project_id: string; file: string; from: string | null }
+  | { type: 'generate_app_key'; project_id: string }
   | { type: 'list_operations' }
   | { type: 'dismiss_operation'; id: number }
   | { type: 'mailpit_env_plan'; project_id: string; file: string }

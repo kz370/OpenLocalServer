@@ -246,6 +246,9 @@ impl Core {
                 } => Ok(R::EnvFile {
                     view: Box::new(i.env_create(&project_id, &file, from.as_deref())?),
                 }),
+                C::GenerateAppKey { project_id } => Ok(R::EnvFile {
+                    view: Box::new(i.generate_app_key(&project_id)?),
+                }),
 
                 C::GetStartupSettings => Ok(R::Startup {
                     settings: i.startup_settings(),
