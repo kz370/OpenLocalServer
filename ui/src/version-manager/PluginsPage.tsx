@@ -1,5 +1,5 @@
 import { Code2, Plus, Trash2, X } from 'lucide-react'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 import { TechTile } from '@/components/TechIcon'
 import { Badge } from '@/components/ui/badge'
@@ -21,6 +21,59 @@ export function PluginsPage({
   onRequestRemove: (entry: VmRuntimeEntry) => void
 }) {
   const [viewingYaml, setViewingYaml] = useState<VmRuntimeEntry | null>(null)
+  const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map())
+  const prevTops = useRef<Map<string, number>>(new Map())
+
+  const orderKey = entries.map((e) => `${e.id}:${e.enabled ? 1 : 0}`).join('|')
+
+  useLayoutEffect(() => {
+    const nextTops = new Map<string, number>()
+    const moved: { el: HTMLDivElement; dy: number }[] = []
+
+    rowRefs.current.forEach((el, id) => {
+      const top = el.getBoundingClientRect().top
+      nextTops.set(id, top)
+      const prev = prevTops.current.get(id)
+      if (prev !== undefined) {
+        const dy = prev - top
+        if (Math.abs(dy) > 1) {
+          moved.push({ el, dy })
+        }
+      }
+    })
+
+    prevTops.current = nextTops
+
+    if (moved.length === 0) return
+
+    for (const { el, dy } of moved) {
+      el.style.transition = 'none'
+      el.style.transform = `translate3d(0, ${dy}px, 0)`
+      el.style.zIndex = '1'
+      el.style.position = 'relative'
+    }
+
+    const frame = requestAnimationFrame(() => {
+      for (const { el } of moved) {
+        el.style.transition = 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+        el.style.transform = 'translate3d(0, 0, 0)'
+      }
+    })
+
+    const cleanup = window.setTimeout(() => {
+      for (const { el } of moved) {
+        el.style.transition = ''
+        el.style.transform = ''
+        el.style.zIndex = ''
+        el.style.position = ''
+      }
+    }, 320)
+
+    return () => {
+      cancelAnimationFrame(frame)
+      window.clearTimeout(cleanup)
+    }
+  }, [orderKey])
 
   const core = entries.filter((e) => e.source === 'core')
   const olsTools = entries.filter((e) => e.source === 'ols')
@@ -64,7 +117,11 @@ export function PluginsPage({
             .map((entry) => (
             <div
               key={entry.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card/80 px-4 py-3 transition-colors hover:border-border hover:bg-card"
+              ref={(node) => {
+                if (node) rowRefs.current.set(entry.id, node)
+                else rowRefs.current.delete(entry.id)
+              }}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card/80 px-4 py-3 transition-colors will-change-transform hover:border-border hover:bg-card"
             >
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <TechTile id={entry.id} className="size-9" />

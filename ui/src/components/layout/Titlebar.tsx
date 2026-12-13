@@ -1,10 +1,13 @@
 import { Copy, Minus, Square, X } from 'lucide-react'
+import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
 import { NotificationsPopover } from '@/components/NotificationsPopover'
 import { useAppMarkPath, useWindowState } from '@/lib/hooks'
 import { backgroundSuitsMode, useThemeSafe } from '@/lib/theme'
 import { cn } from '@/lib/utils'
+import { useVmShortcutPlacement } from '@/lib/vmShortcut'
+import vmIcon from '@/version-manager/vm-icon.png'
 
 function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -13,6 +16,8 @@ function isTauri(): boolean {
 export function Titlebar({ onNavigateLogs }: { onNavigateLogs?: (source?: string | null) => void }) {
   const { maximized } = useWindowState()
   const theme = useThemeSafe()
+  const vmPlacement = useVmShortcutPlacement()
+  const showVmInTitlebar = vmPlacement === 'titlebar' || vmPlacement === 'both'
   // Translucent acrylic only over a gradient that suits the mode; a mismatched one keeps the solid surface.
   const isGradient =
     theme?.options?.background?.type === 'gradient' &&
@@ -51,6 +56,17 @@ export function Titlebar({ onNavigateLogs }: { onNavigateLogs?: (source?: string
       </span>
       <div data-tauri-drag-region className="min-w-0 flex-1" />
       <div className="flex items-center gap-1.5">
+        {showVmInTitlebar && isTauri() && (
+          <button
+            type="button"
+            onClick={() => void invoke('open_version_manager').catch(() => undefined)}
+            title="Open Version Manager"
+            aria-label="Open Version Manager"
+            className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          >
+            <img src={vmIcon} alt="" className="size-4 rounded-full" aria-hidden />
+          </button>
+        )}
         <NotificationsPopover onNavigateLogs={onNavigateLogs} />
         {isTauri() && (
           <div className="flex items-center gap-1 ml-1 border-l border-sidebar-border/60 pl-1.5">

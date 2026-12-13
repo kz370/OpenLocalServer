@@ -56,6 +56,7 @@ export function VersionManagerWindow() {
       return false
     }
   })
+  const [closeToTray, setCloseToTray] = useState(false)
   const autoUpdatedTools = useRef<Partial<Record<VmTool, boolean>>>({})
   const [busyLabel, setBusyLabel] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -104,15 +105,17 @@ export function VersionManagerWindow() {
 
   const loadAll = useCallback(async (tool: VmTool) => {
     try {
-      const [st, list, mcp, plugins] = await Promise.all([
+      const [st, list, mcp, tray, plugins] = await Promise.all([
         vmApi.status(),
         vmApi.list(tool),
         vmApi.getMcpWrite(),
+        vmApi.getCloseToTray(),
         vmApi.pluginsList(),
       ])
       setStatus(st)
       setLists((prev) => ({ ...prev, [tool]: list }))
       setMcpWrite(mcp)
+      setCloseToTray(tray)
       setPluginEntries(plugins)
     } catch (err) {
       setError(parseDiagnostic(err))
@@ -505,6 +508,23 @@ export function VersionManagerWindow() {
                     ? 'Auto-update enabled for patch versions.'
                     : 'Auto-update turned off.',
                 )
+              }}
+              closeToTray={closeToTray}
+              onToggleCloseToTray={(next) => {
+                setCloseToTray(next)
+                void runAction('Saving tray preference…', async () => {
+                  try {
+                    await vmApi.setCloseToTray(next)
+                    showToast(
+                      next
+                        ? 'Closing Version Manager will minimize it to the tray.'
+                        : 'Closing Version Manager will exit.',
+                    )
+                  } catch (e) {
+                    setCloseToTray(!next)
+                    throw e
+                  }
+                })
               }}
               onOpenSystemPriority={() => setShowSysDialog(true)}
               onOpenCleanCache={() => {

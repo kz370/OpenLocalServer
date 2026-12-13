@@ -1,4 +1,4 @@
-import { FolderOpen, Loader2, ShieldAlert, Sparkles, Trash2 } from 'lucide-react'
+import { FolderOpen, Loader2, Minimize2, ShieldAlert, Sparkles, Trash2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -11,6 +11,8 @@ export function SettingsPage({
   onToggleMcpWrite,
   autoUpdate,
   onToggleAutoUpdate,
+  closeToTray,
+  onToggleCloseToTray,
   onOpenSystemPriority,
   onOpenCleanCache,
   onOpenFolder,
@@ -21,6 +23,8 @@ export function SettingsPage({
   onToggleMcpWrite: (enabled: boolean) => void
   autoUpdate: boolean
   onToggleAutoUpdate: (enabled: boolean) => void
+  closeToTray: boolean
+  onToggleCloseToTray: (enabled: boolean) => void
   onOpenSystemPriority: () => void
   onOpenCleanCache: () => void
   onOpenFolder: () => void
@@ -81,6 +85,27 @@ export function SettingsPage({
             disabled={busy}
             label="Auto-update patch versions"
             onChange={onToggleAutoUpdate}
+          />
+        </div>
+      </section>
+
+      <section className="rounded-lg border border-border bg-card p-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Minimize2 className="mt-0.5 size-4 shrink-0 text-primary" />
+            <div>
+              <h2 className="text-sm font-medium text-foreground">Close to system tray</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                When enabled, closing this window minimizes it to the Windows notification tray
+                instead of exiting. Off by default.
+              </p>
+            </div>
+          </div>
+          <Switch
+            checked={closeToTray}
+            disabled={busy}
+            label="Close to system tray"
+            onChange={onToggleCloseToTray}
           />
         </div>
       </section>

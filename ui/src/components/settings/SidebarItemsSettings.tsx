@@ -6,11 +6,17 @@ import { ErrorCard } from '@/components/ErrorCard'
 import { asDiagnostic } from '@/lib/diagnostic'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Select } from '@/components/ui/form'
 import { Switch } from '@/components/ui/switch'
 import type { Diagnostic } from '@/core'
 import { setDashboardSecurity, useDashboardSecurity } from '@/lib/dashboardSecurity'
 import { setDockerizeMenu, useDockerizeMenuSetting } from '@/lib/dockerizeMenu'
 import { setHiddenSidebarItems, useHiddenSidebarItems } from '@/lib/sidebarVisibility'
+import {
+  setVmShortcutPlacement,
+  useVmShortcutPlacement,
+  type VmShortcutPlacement,
+} from '@/lib/vmShortcut'
 
 /**
  * Settings → Sidebar: choose which pages the sidebar lists. Locked items
@@ -20,6 +26,7 @@ export function SidebarItemsSettings() {
   const hidden = useHiddenSidebarItems()
   const dockerizeMenu = useDockerizeMenuSetting()
   const dashboardSecurity = useDashboardSecurity()
+  const vmShortcut = useVmShortcutPlacement()
   const dockerHidden = hidden.has('docker')
   const [error, setError] = useState<Diagnostic | null>(null)
 
@@ -133,6 +140,29 @@ export function SidebarItemsSettings() {
             label={`${dashboardSecurity ? 'Hide' : 'Show'} the Security section on the Dashboard`}
             onChange={(v) => setDashboardSecurity(v).catch((err) => setError(asDiagnostic(err)))}
           />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 bg-card/60 px-3 py-2">
+          <span className="min-w-0 flex-1 text-sm">
+            <span className="block">Version Manager button location</span>
+            <span className="block text-xs text-muted-foreground">
+              Choose whether the quick-open Version Manager button appears on the Runtimes page, in the window titlebar, or both.
+            </span>
+          </span>
+          <Select
+            aria-label="Version Manager button location"
+            value={vmShortcut}
+            onChange={(e) =>
+              void setVmShortcutPlacement(e.target.value as VmShortcutPlacement).catch((err) =>
+                setError(asDiagnostic(err)),
+              )
+            }
+            className="w-40 shrink-0"
+            triggerClassName="h-8 text-xs"
+          >
+            <option value="runtimes">Runtimes page</option>
+            <option value="titlebar">Titlebar</option>
+            <option value="both">Both</option>
+          </Select>
         </div>
       </CardContent>
     </Card>

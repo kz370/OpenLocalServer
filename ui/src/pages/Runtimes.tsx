@@ -25,6 +25,7 @@ import { eolLabel, formatBytes, usePoll } from '@/lib/hooks'
 import { createPersistentCache } from '@/lib/cache'
 import { confirmAction } from '@/lib/confirm'
 import { notify } from '@/lib/notify'
+import { useVmShortcutPlacement } from '@/lib/vmShortcut'
 import {
   compareVersionsDesc,
   formatAvailableVersions,
@@ -135,6 +136,8 @@ export function RuntimesPage() {
   const [extVersion, setExtVersion] = useState<string | null>(null)
   const [xdebugVersion, setXdebugVersion] = useState<string | null>(null)
   const lastProgressPaint = useRef(0)
+  const vmPlacement = useVmShortcutPlacement()
+  const showVmOnRuntimes = vmPlacement === 'runtimes' || vmPlacement === 'both'
   const pendingPatchUpdates = useRef<
     Record<string, { id: string; name: string; oldVersion: string; newVersion: string; wasDefault: boolean }>
   >({})
@@ -770,17 +773,19 @@ export function RuntimesPage() {
             Languages, databases, and servers managed by OpenLocalServer. Every version runs from its own directory with vendor SHA-256 integrity verification.
           </p>
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-9 shrink-0 gap-2 rounded-lg"
-          onClick={() => void invoke('open_version_manager').catch(() => undefined)}
-          title="Open OLS Version Manager in a separate window"
-        >
-          <img src={vmIcon} alt="" className="size-4 rounded-full" aria-hidden />
-          <span>Version Manager</span>
-          <ArrowUpRight className="size-3.5 text-muted-foreground" />
-        </Button>
+        {showVmOnRuntimes && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-9 shrink-0 gap-2 rounded-lg"
+            onClick={() => void invoke('open_version_manager').catch(() => undefined)}
+            title="Open OLS Version Manager in a separate window"
+          >
+            <img src={vmIcon} alt="" className="size-4 rounded-full" aria-hidden />
+            <span>Version Manager</span>
+            <ArrowUpRight className="size-3.5 text-muted-foreground" />
+          </Button>
+        )}
       </div>
       }
       toolbar={

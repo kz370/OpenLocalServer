@@ -308,4 +308,6 @@ export const vmApi = {
   getTheme: () => invoke<unknown>('vm_get_theme'),
   getMcpWrite: () => invoke<boolean>('vm_get_mcp_write'),
   setMcpWrite: (enabled: boolean) => invoke<void>('vm_set_mcp_write', { enabled }),
+  getCloseToTray: () => invoke<boolean>('vm_get_close_to_tray'),
+  setCloseToTray: (enabled: boolean) => invoke<void>('vm_set_close_to_tray', { enabled }),
 }

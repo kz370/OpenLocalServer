@@ -279,6 +279,8 @@ fn run_version_manager() {
             vm_get_theme,
             vm_get_mcp_write,
             vm_set_mcp_write,
+            vm_get_close_to_tray,
+            vm_set_close_to_tray,
         ])
         .setup(move |app| {
             // Destroy the auto-created hidden `main` window from tauri.conf.json.
@@ -308,9 +310,17 @@ fn run_version_manager() {
             let win = builder.build()?;
 
             let handle_for_close = app.handle().clone();
+            let close_paths = bg_paths.clone();
+            let win_for_close = win.clone();
             win.on_window_event(move |event| {
-                if let WindowEvent::CloseRequested { .. } = event {
-                    handle_for_close.exit(0);
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    if read_close_to_tray(&close_paths) {
+                        api.prevent_close();
+                        let _ = ensure_vm_tray(&handle_for_close);
+                        let _ = win_for_close.hide();
+                    } else {
+                        handle_for_close.exit(0);
+                    }
                 }
             });
 
@@ -704,4 +714,101 @@ fn vm_get_mcp_write(state: State<'_, VmState>) -> bool {
 #[tauri::command]
 fn vm_set_mcp_write(enabled: bool, state: State<'_, VmState>) -> Result<(), Diagnostic> {
     pathmgr::set_mcp_write_enabled(&state.paths, enabled)
+}
+
+const VM_TRAY_ID: &str = "vm-tray";
+
+fn read_close_to_tray(paths: &AppPaths) -> bool {
+    ols_core::db::load_settings(paths)
+        .ok()
+        .and_then(|map| map.get("pathmgr.close_to_tray").and_then(|v| v.as_bool()))
+        .unwrap_or(false)
+}
+
+fn ensure_vm_tray(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
+    use tauri::menu::{MenuBuilder, MenuItemBuilder};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+
+    if app.tray_by_id(VM_TRAY_ID).is_some() {
+        return Ok(());
+    }
+
+    let open_item = MenuItemBuilder::with_id("vm-open", "Open Version Manager").build(app)?;
+    let exit_item = MenuItemBuilder::with_id("vm-exit", "Exit").build(app)?;
+    let menu = MenuBuilder::new(app)
+        .item(&open_item)
+        .separator()
+        .item(&exit_item)
+        .build()?;
+
+    let mut builder = TrayIconBuilder::with_id(VM_TRAY_ID)
+        .tooltip(VM_WINDOW_TITLE)
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "vm-open" => {
+                if let Some(w) = app.get_webview_window(VM_WINDOW_LABEL) {
+                    let _ = w.show();
+                    let _ = w.unminimize();
+                    let _ = w.set_focus();
+                }
+                let _ = app.remove_tray_by_id(VM_TRAY_ID);
+            }
+            "vm-exit" => {
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                let app = tray.app_handle();
+                if let Some(w) = app.get_webview_window(VM_WINDOW_LABEL) {
+                    let _ = w.show();
+                    let _ = w.unminimize();
+                    let _ = w.set_focus();
+                }
+                let _ = app.remove_tray_by_id(VM_TRAY_ID);
+            }
+        });
+
+    if let Ok(icon) =
+        tauri::image::Image::from_bytes(include_bytes!("../../crates/ols-version-manager/icon.png"))
+    {
+        builder = builder.icon(icon);
+    }
+
+    builder.build(app)?;
+    Ok(())
+}
+
+#[tauri::command]
+fn vm_get_close_to_tray(state: State<'_, VmState>) -> bool {
+    read_close_to_tray(&state.paths)
+}
+
+#[tauri::command]
+fn vm_set_close_to_tray(
+    enabled: bool,
+    app: tauri::AppHandle,
+    state: State<'_, VmState>,
+) -> Result<(), Diagnostic> {
+    ols_core::db::save_setting(
+        &state.paths,
+        "pathmgr.close_to_tray",
+        &serde_json::Value::Bool(enabled),
+    )
+    .map_err(|e| Diagnostic {
+        problem: "Could not save Close to tray setting.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?;
+    if !enabled {
+        let _ = app.remove_tray_by_id(VM_TRAY_ID);
+    }
+    Ok(())
 }
