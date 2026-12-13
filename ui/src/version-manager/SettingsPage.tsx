@@ -9,6 +9,8 @@ export function SettingsPage({
   mcpWrite,
   busy,
   onToggleMcpWrite,
+  autoUpdate,
+  onToggleAutoUpdate,
   onOpenSystemPriority,
   onOpenFolder,
 }: {
@@ -16,6 +18,8 @@ export function SettingsPage({
   mcpWrite: boolean
   busy: boolean
   onToggleMcpWrite: (enabled: boolean) => void
+  autoUpdate: boolean
+  onToggleAutoUpdate: (enabled: boolean) => void
   onOpenSystemPriority: () => void
   onOpenFolder: () => void
 }) {
@@ -49,6 +53,30 @@ export function SettingsPage({
             disabled={busy}
             label="Allow AI tools (MCP) to change versions"
             onChange={onToggleMcpWrite}
+          />
+        </div>
+      </section>
+
+      <section className="rounded-lg border border-border bg-card p-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Loader2 className="mt-0.5 size-4 shrink-0 text-primary" />
+            <div>
+              <h2 className="text-sm font-medium text-foreground">
+                Auto-update patch versions
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                When enabled, automatically download newer patch releases for installed Python,
+                Node.js, and PHP lines, migrate defaults/aliases, and remove old patches. Off by
+                default.
+              </p>
+            </div>
+          </div>
+          <Switch
+            checked={autoUpdate}
+            disabled={busy}
+            label="Auto-update patch versions"
+            onChange={onToggleAutoUpdate}
           />
         </div>
       </section>

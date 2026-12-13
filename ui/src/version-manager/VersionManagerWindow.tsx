@@ -5,6 +5,7 @@ import { listen } from '@tauri-apps/api/event'
 import { TechIcon } from '@/components/TechIcon'
 import { Button } from '@/components/ui/button'
 import {
+  findPatchUpdates,
   parseDiagnostic,
   TOOL_META,
   vmApi,
@@ -38,6 +39,14 @@ export function VersionManagerWindow() {
   const [lists, setLists] = useState<Partial<Record<VmTool, ToolListResponse>>>({})
   const [activeInstalls, setActiveInstalls] = useState<Record<string, ActiveInstall>>({})
   const [mcpWrite, setMcpWrite] = useState(true)
+  const [autoUpdate, setAutoUpdate] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ols-vm-auto-update') === 'true'
+    } catch {
+      return false
+    }
+  })
+  const autoUpdatedTools = useRef<Partial<Record<VmTool, boolean>>>({})
   const [busyLabel, setBusyLabel] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const autoRefreshed = useRef<Partial<Record<VmTool, boolean>>>({})
@@ -87,6 +96,51 @@ export function VersionManagerWindow() {
   useEffect(() => {
     void loadAll(activeTool)
   }, [activeTool, loadAll])
+
+  const runUpdates = useCallback(
+    (
+      tool: VmTool,
+      updates: { oldVersion: string; newVersion: string; aliasNames: string[]; wasDefault: boolean }[],
+    ) => {
+      if (updates.length === 0) return
+      for (const u of updates) {
+        pendingUpdates.current[`${tool}@${u.newVersion}`] = {
+          tool,
+          oldVersion: u.oldVersion,
+          aliases: u.aliasNames,
+          wasDefault: u.wasDefault,
+        }
+      }
+      const label =
+        updates.length === 1
+          ? `Starting update ${TOOL_META[tool].label} ${updates[0].oldVersion} → ${updates[0].newVersion}…`
+          : `Starting ${updates.length} ${TOOL_META[tool].label} patch updates…`
+      void runAction(label, async () => {
+        for (const u of updates) {
+          await vmApi.install(tool, u.newVersion)
+        }
+      })
+    },
+    [],
+  )
+
+  // Auto-update patches when enabled (off by default).
+  useEffect(() => {
+    if (!autoUpdate || activeView === 'settings') return
+    const current = lists[activeTool]
+    if (!current || current.available.length === 0 || autoUpdatedTools.current[activeTool]) return
+    const patchUpdates = findPatchUpdates(activeTool, current.installed, current.available)
+    const entries = Object.entries(patchUpdates).map(([oldVersion, newVersion]) => ({
+      oldVersion,
+      newVersion,
+      aliasNames: current.aliases.filter((a) => a.version === oldVersion).map((a) => a.name),
+      wasDefault: current.default === oldVersion,
+    }))
+    if (entries.length > 0) {
+      autoUpdatedTools.current[activeTool] = true
+      runUpdates(activeTool, entries)
+    }
+  }, [autoUpdate, activeTool, activeView, lists, runUpdates])
 
   // Auto-load the online catalog once per tool so "Available" is populated on first visit.
   useEffect(() => {
@@ -297,6 +351,21 @@ export function VersionManagerWindow() {
                   }
                 })
               }}
+              autoUpdate={autoUpdate}
+              onToggleAutoUpdate={(next) => {
+                setAutoUpdate(next)
+                autoUpdatedTools.current = {}
+                try {
+                  localStorage.setItem('ols-vm-auto-update', String(next))
+                } catch {
+                  // ignore storage errors
+                }
+                showToast(
+                  next
+                    ? 'Auto-update enabled for patch versions.'
+                    : 'Auto-update turned off.',
+                )
+              }}
               onOpenSystemPriority={() => setShowSysDialog(true)}
               onOpenFolder={() =>
                 void vmApi.openFolder().catch((e) => setError(parseDiagnostic(e)))
@@ -328,21 +397,10 @@ export function VersionManagerWindow() {
                 }
                 onOpenSystemPriority={() => setShowSysDialog(true)}
                 onSetDefault={(version) => setConfirmDefault({ tool: activeTool, version })}
-                onUpdateVersion={(oldVersion, newVersion, aliasNames, wasDefault) => {
-                  const key = `${activeTool}@${newVersion}`
-                  pendingUpdates.current[key] = {
-                    tool: activeTool,
-                    oldVersion,
-                    aliases: aliasNames,
-                    wasDefault,
-                  }
-                  void runAction(
-                    `Starting update ${TOOL_META[activeTool].label} ${oldVersion} → ${newVersion}…`,
-                    async () => {
-                      await vmApi.install(activeTool, newVersion)
-                    },
-                  )
-                }}
+                onUpdateVersion={(oldVersion, newVersion, aliasNames, wasDefault) =>
+                  runUpdates(activeTool, [{ oldVersion, newVersion, aliasNames, wasDefault }])
+                }
+                onUpdateAll={(updates) => runUpdates(activeTool, updates)}
                 onClearDefault={() =>
                   void runAction(
                     `Clearing default ${TOOL_META[activeTool].label} version…`,

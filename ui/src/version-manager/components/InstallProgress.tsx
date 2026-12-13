@@ -36,15 +36,16 @@ export function InstallProgress({
   onPauseToggle: () => void
   onCancel: () => void
 }) {
-  const startRef = useRef<{ time: number; bytes: number }>({
-    time: Date.now(),
-    bytes: install.downloaded,
-  })
+  const startRef = useRef<{ time: number; bytes: number } | null>(null)
   const [speedBps, setSpeedBps] = useState<number>(0)
 
   useEffect(() => {
     if (install.state !== 'downloading') {
       setSpeedBps(0)
+      return
+    }
+    if (!startRef.current) {
+      startRef.current = { time: Date.now(), bytes: install.downloaded }
       return
     }
     const elapsedSec = (Date.now() - startRef.current.time) / 1000

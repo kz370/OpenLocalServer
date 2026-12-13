@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Download, Info, Loader2, RefreshCw, Terminal } from 'lucide-react'
+import { ArrowUpCircle, ChevronDown, ChevronRight, Download, Info, Loader2, RefreshCw, Terminal } from 'lucide-react'
 import { useState } from 'react'
 
 import { TechTile } from '@/components/TechIcon'
@@ -31,6 +31,7 @@ export function ToolPage({
   onOpenSystemPriority,
   onSetDefault,
   onUpdateVersion,
+  onUpdateAll,
   onClearDefault,
   onInstall,
   onPauseToggle,
@@ -51,6 +52,9 @@ export function ToolPage({
   onOpenSystemPriority: () => void
   onSetDefault: (version: string) => void
   onUpdateVersion: (oldVersion: string, newVersion: string, aliasNames: string[], wasDefault: boolean) => void
+  onUpdateAll: (
+    updates: { oldVersion: string; newVersion: string; aliasNames: string[]; wasDefault: boolean }[],
+  ) => void
   onClearDefault: () => void
   onInstall: (version: string) => void
   onPauseToggle: (version: string, paused: boolean) => void
@@ -72,6 +76,14 @@ export function ToolPage({
   const installed = data?.installed ?? []
   const allAvailable = data?.available ?? []
   const patchUpdates = findPatchUpdates(tool, installed, allAvailable)
+  const pendingUpdateList = installed
+    .filter((v) => Boolean(patchUpdates[v]) && !activeInstalls[`${tool}@${patchUpdates[v]}`])
+    .map((v) => ({
+      oldVersion: v,
+      newVersion: patchUpdates[v],
+      aliasNames: aliases.filter((a) => a.version === v).map((a) => a.name),
+      wasDefault: defaultVersion === v,
+    }))
   const installedBranches = new Set(installed.map((v) => branchKey(tool, v)))
   const available = search.trim()
     ? allAvailable.filter((v) => v.toLowerCase().includes(search.trim().toLowerCase()))
@@ -171,9 +183,23 @@ export function ToolPage({
       )}
 
       <section className="space-y-2.5">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Installed ({installed.length})
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Installed ({installed.length})
+          </h2>
+          {pendingUpdateList.length > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              className="h-7 gap-1.5 rounded-lg border-primary/40 bg-primary/10 text-xs font-medium text-primary hover:bg-primary hover:text-primary-foreground"
+              onClick={() => onUpdateAll(pendingUpdateList)}
+            >
+              <ArrowUpCircle className="size-3.5" />
+              Update all ({pendingUpdateList.length})
+            </Button>
+          )}
+        </div>
         {installed.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border bg-card/50 px-4 py-6 text-center text-sm text-muted-foreground">
             No OLS-managed {meta.label} versions installed yet. Install one below.
