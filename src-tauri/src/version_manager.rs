@@ -95,6 +95,59 @@ pub fn maybe_handle_args() -> Option<i32> {
 }
 
 #[cfg(windows)]
+fn show_event_name() -> Vec<u16> {
+    use std::os::windows::ffi::OsStrExt;
+    std::ffi::OsStr::new(r"Local\OLS.VersionManager.Show")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
+}
+
+/// Second launch: ask the running instance to restore itself (keeps its window state in sync).
+#[cfg(windows)]
+fn signal_show_event() -> bool {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
+    let name = show_event_name();
+    unsafe {
+        match OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(name.as_ptr())) {
+            Ok(h) => {
+                let ok = SetEvent(h).is_ok();
+                let _ = CloseHandle(h);
+                ok
+            }
+            Err(_) => false,
+        }
+    }
+}
+
+/// Running instance: wait for second-launch signals and restore the window from the main thread.
+#[cfg(windows)]
+fn spawn_show_listener(app: tauri::AppHandle) {
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
+    let name = show_event_name();
+    let raw = unsafe {
+        match CreateEventW(None, false, false, PCWSTR(name.as_ptr())) {
+            Ok(h) => h.0 as isize,
+            Err(_) => return,
+        }
+    };
+    std::thread::spawn(move || {
+        let h = windows::Win32::Foundation::HANDLE(raw as *mut core::ffi::c_void);
+        loop {
+            let r = unsafe { WaitForSingleObject(h, INFINITE) };
+            if r != windows::Win32::Foundation::WAIT_OBJECT_0 {
+                break;
+            }
+            let a = app.clone();
+            let _ = app.run_on_main_thread(move || restore_from_tray(&a));
+        }
+    });
+}
+
+#[cfg(windows)]
 fn acquire_vm_single_instance() -> Option<windows::Win32::Foundation::HANDLE> {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
@@ -116,6 +169,10 @@ fn acquire_vm_single_instance() -> Option<windows::Win32::Foundation::HANDLE> {
                 .encode_wide()
                 .chain(std::iter::once(0))
                 .collect();
+            if signal_show_event() {
+                let _ = windows::Win32::Foundation::CloseHandle(handle);
+                return None;
+            }
             if let Ok(hwnd) = FindWindowW(None, PCWSTR(title.as_ptr())) {
                 if !hwnd.0.is_null() {
                     let _ = ShowWindow(hwnd, SW_SHOW);
@@ -315,6 +372,9 @@ fn run_version_manager() {
 
             let win = builder.build()?;
 
+            #[cfg(windows)]
+            spawn_show_listener(app.handle().clone());
+
             let handle_for_close = app.handle().clone();
             let close_flag = close_to_tray.clone();
             let win_for_close = win.clone();
@@ -322,14 +382,19 @@ fn run_version_manager() {
                 WindowEvent::CloseRequested { api, .. } => {
                     if close_flag.load(Ordering::Relaxed) {
                         api.prevent_close();
-                        let _ = win_for_close.hide();
+                        hide_vm_window(&win_for_close);
                         let _ = show_vm_tray(&handle_for_close);
                     } else {
                         force_exit_vm(&handle_for_close);
                     }
                 }
                 WindowEvent::Focused(true) => {
-                    hide_vm_tray(&handle_for_close);
+                    let h = handle_for_close.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(100));
+                        let h2 = h.clone();
+                        let _ = h.run_on_main_thread(move || hide_vm_tray(&h2));
+                    });
                 }
                 _ => {}
             });
@@ -790,9 +855,21 @@ fn restore_from_tray(app: &tauri::AppHandle) {
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
-    if let Some(tray) = app.tray_by_id(VM_TRAY_ID) {
-        let _ = tray.set_visible(false);
-    }
+    // Never remove the tray icon from inside its own event callback (it can stall the
+    // Windows message loop and freeze the window). Defer to a fresh main-thread task.
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        let h = handle.clone();
+        let _ = handle.run_on_main_thread(move || hide_vm_tray(&h));
+    });
+}
+
+/// A second launch re-shows the window through raw Win32 (single-instance path), so Tauri/tao still
+/// believes it is hidden and would skip `hide()`. Re-sync the visible flag first, then hide.
+fn hide_vm_window(w: &tauri::WebviewWindow) {
+    let _ = w.show();
+    let _ = w.hide();
 }
 
 fn hide_vm_tray(app: &tauri::AppHandle) {
@@ -896,7 +973,7 @@ async fn vm_close_window(app: tauri::AppHandle, state: State<'_, VmState>) -> Re
     let _ = app.run_on_main_thread(move || {
         if to_tray {
             if let Some(w) = handle.get_webview_window(VM_WINDOW_LABEL) {
-                let _ = w.hide();
+                hide_vm_window(&w);
             }
             let _ = show_vm_tray(&handle);
         } else {

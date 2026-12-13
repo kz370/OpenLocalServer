@@ -379,3 +379,7 @@ The Remove from list action removes its hostname from the Projects page's cached
 - `ui/src/lib/dashboardSecurity.ts` (Dashboard Security card switch): core setting `ui.dashboard.security` (default on) read by `useDashboardSecurity`; Settings → Sidebar toggles it; Dashboard renders `SecuritySummaryCard` only when on.
 
 - 2.12.x UI: share-on-network window and site Domains tab show the name/address links as tabs with one large centered QR; tunnel public addresses (Tunnels page, site Domains tab) get a QR toggle via core `MakeQr`. The redundant "Exit OpenLocalServer" row was removed from Settings > Startup (Quit stays in the tray and command palette).
+
+- Version Manager tray: `hide_vm_tray` is dispatched deferred via `run_on_main_thread` after tray click/open and window focus, never synchronously inside a tray event callback (prevents frozen window / unresponsive close button).
+
+- Version Manager single instance: mutex `Local\OLS.VersionManager` + named event `Local\OLS.VersionManager.Show`; duplicate launches signal the event and exit, the running instance restores itself.

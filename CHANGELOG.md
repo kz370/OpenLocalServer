@@ -16,13 +16,15 @@ Feature release. Full notes: [`release-notes/v2.14.0.md`](./release-notes/v2.14.
 - Custom command-name **aliases** (e.g. `php83`, `node18`) with automatic `npm`/`npx` companion shims for Node aliases.
 - **In-place patch updates** across both Version Manager (core + 12 OLS tools) and the main app **Runtimes** page, with **Update all**, optional **Auto-update**, and migration of PHP extensions/`php.ini`, Python packages, and Node global packages.
 - **Runtimes & Plugins** page supporting built-in runtimes, 12 OLS CLI/server tools, official/custom YAML plugins, local folder runtimes, and copyable command usage guides.
-- **App cache cleaner** in both **Settings → Resources** and Version Manager Settings.
+- **App cache cleaner** in both **Settings → Resources** and Version Manager Settings (clean button guarded when empty).
 - CLI (`olsc version`, `olsc run`) and MCP (`runtime_*`) tools controlled by `pathmgr.mcp_write.enabled`.
+- **Version Manager** **Close to tray** setting, button placement option, clear-default confirmation dialog, smooth plugin reorder and modal/window animations, inner-scrollable version lists, and instant snapshot caching with async commands.
 
 ### Fixed
 - Fixed runtime download progress notifications staying stuck at `0%`.
 - Handled OLS tools without online release feeds (`git`, `sqlite`, `k6`, `caddy`) gracefully and showed the exact error when an old patch folder cannot be removed.
 - Compacted Version Manager lists into a table view with pinned headers, aligned badges, and enabled plugins sorted to the top.
+- Fixed Version Manager close button and tray behavior: kept titlebar drag regions off window controls, made tray Exit exit reliably, deferred tray hiding off tray/focus callbacks, and added a single-instance show event so reopening from the app while hidden in the tray stays in sync and closes cleanly.
 
 ## [2.13.0] — 2026-12-03
 

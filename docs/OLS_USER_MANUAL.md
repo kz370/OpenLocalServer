@@ -436,10 +436,12 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 - **Added:** Custom command-name **aliases** (e.g. `php83`, `node18`) with automatic `npm`/`npx` companion shims for Node aliases.
 - **Added:** **In-place patch updates** across both Version Manager (core + 12 OLS tools) and the main app **Runtimes** page, with **Update all**, optional **Auto-update**, and migration of PHP extensions/`php.ini`, Python packages, and Node global packages.
 - **Added:** **Runtimes & Plugins** page supporting built-in runtimes, 12 OLS CLI/server tools, official/custom YAML plugins, local folder runtimes, and copyable command usage guides.
-- **Added:** **App cache cleaner** in both **Settings → Resources** and Version Manager Settings.
+- **Added:** **App cache cleaner** in both **Settings → Resources** and Version Manager Settings (clean button guarded when empty).
 - **Added:** CLI (`olsc version`, `olsc run`) and MCP (`runtime_*`) tools controlled by `pathmgr.mcp_write.enabled`.
+- **Added:** Version Manager **Close to tray** setting, button placement option, clear-default confirmation dialog, smooth plugin reorder and modal/window animations, inner-scrollable version lists, and instant snapshot caching with async commands.
 - **Fixed:** Runtime download progress toast no longer stays stuck at `0%`.
 - **Fixed:** Tools without online release feeds (`git`, `sqlite`, `k6`, `caddy`) show an inline note instead of an internet error, and patch replacement warnings show the exact reason.
+- **Fixed:** Version Manager close button and tray behavior: kept titlebar drag regions off window controls, made tray Exit exit reliably, deferred tray hiding off tray/focus callbacks, and added a single-instance show event so reopening from the app while hidden in the tray stays in sync and closes cleanly.
 - **Changed:** Compacted Version Manager lists into a table view with pinned headers, aligned badges, and enabled plugins sorted to the top.
 
 ### What's New in v2.13.0
