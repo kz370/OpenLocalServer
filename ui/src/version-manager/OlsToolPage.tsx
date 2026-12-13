@@ -249,7 +249,7 @@ export function OlsToolPage({
                 : 'No additional versions found.'}
           </div>
         ) : (
-          <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/80 bg-card/60">
+          <div className="max-h-72 divide-y divide-border/60 overflow-y-auto rounded-xl border border-border/80 bg-card/60">
             {available.slice(0, 60).map((ver) => {
               const active = activeInstalls[`${entry.id}@${ver}`]
               if (active) {
