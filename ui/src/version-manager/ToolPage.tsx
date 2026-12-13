@@ -187,22 +187,16 @@ export function ToolPage({
               const updateActive = updateVer ? activeInstalls[`${tool}@${updateVer}`] : undefined
               if (updateActive && updateVer) {
                 return (
-                  <div
+                  <InstallProgress
                     key={ver}
-                    className="flex items-center justify-between gap-4 rounded-xl border border-primary/40 bg-primary/5 px-4 py-3"
-                  >
-                    <div className="min-w-24 shrink-0">
-                      <div className="font-mono text-sm font-semibold tracking-tight">{ver}</div>
-                      <div className="font-mono text-[10px] text-primary">→ {updateVer}</div>
-                    </div>
-                    <InstallProgress
-                      install={updateActive}
-                      onPauseToggle={() =>
-                        onPauseToggle(updateVer, updateActive.state !== 'paused')
-                      }
-                      onCancel={() => onCancelInstall(updateVer)}
-                    />
-                  </div>
+                    version={ver}
+                    targetVersion={updateVer}
+                    install={updateActive}
+                    onPauseToggle={() =>
+                      onPauseToggle(updateVer, updateActive.state !== 'paused')
+                    }
+                    onCancel={() => onCancelInstall(updateVer)}
+                  />
                 )
               }
               return (
@@ -309,6 +303,17 @@ export function ToolPage({
             {available.slice(0, 80).map((ver) => {
               const key = `${tool}@${ver}`
               const active = activeInstalls[key]
+              if (active) {
+                return (
+                  <InstallProgress
+                    key={ver}
+                    version={ver}
+                    install={active}
+                    onPauseToggle={() => onPauseToggle(ver, active.state !== 'paused')}
+                    onCancel={() => onCancelInstall(ver)}
+                  />
+                )
+              }
               return (
                 <div
                   key={ver}
@@ -317,24 +322,16 @@ export function ToolPage({
                   <span className="min-w-24 shrink-0 font-mono text-sm font-semibold tracking-tight">
                     {ver}
                   </span>
-                  {active ? (
-                    <InstallProgress
-                      install={active}
-                      onPauseToggle={() => onPauseToggle(ver, active.state !== 'paused')}
-                      onCancel={() => onCancelInstall(ver)}
-                    />
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-8 rounded-lg text-xs"
-                      onClick={() => onInstall(ver)}
-                      disabled={busy}
-                    >
-                      <Download className="size-3.5" />
-                      Install
-                    </Button>
-                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 rounded-lg text-xs"
+                    onClick={() => onInstall(ver)}
+                    disabled={busy}
+                  >
+                    <Download className="size-3.5" />
+                    Install
+                  </Button>
                 </div>
               )
             })}
