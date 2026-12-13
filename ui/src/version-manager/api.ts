@@ -246,6 +246,20 @@ export interface CacheCleanReport {
   warnings: string[]
 }
 
+export interface VmRuntimeEntry {
+  id: string
+  name: string
+  description: string
+  source: 'core' | 'official' | 'custom'
+  enabled: boolean
+  removable: boolean
+  author: string
+  plugin_version: string
+  versions: string[]
+  installed: string[]
+  raw_yaml?: string | null
+}
+
 export const vmApi = {
   status: () => invoke<PathStatus>('vm_status'),
   list: (tool: VmTool) => invoke<ToolListResponse>('vm_list', { tool }),
@@ -274,6 +288,15 @@ export const vmApi = {
     }),
   scanCache: () => invoke<CacheScanReport>('vm_scan_cache'),
   cleanCache: (itemIds: string[]) => invoke<CacheCleanReport>('vm_clean_cache', { itemIds }),
+  pluginsList: () => invoke<VmRuntimeEntry[]>('vm_plugins_list'),
+  pluginSetEnabled: (id: string, enabled: boolean) =>
+    invoke<VmRuntimeEntry[]>('vm_plugin_set_enabled', { id, enabled }),
+  pluginAddYaml: (yaml: string) => invoke<VmRuntimeEntry>('vm_plugin_add_yaml', { yaml }),
+  pluginRemove: (id: string) => invoke<VmRuntimeEntry[]>('vm_plugin_remove', { id }),
+  pluginInstallVersion: (pluginId: string, version: string) =>
+    invoke<string>('vm_plugin_install_version', { pluginId, version }),
+  pluginRemoveVersion: (pluginId: string, version: string) =>
+    invoke<void>('vm_plugin_remove_version', { pluginId, version }),
   openFolder: () => invoke<void>('vm_open_folder'),
   getTheme: () => invoke<unknown>('vm_get_theme'),
   getMcpWrite: () => invoke<boolean>('vm_get_mcp_write'),

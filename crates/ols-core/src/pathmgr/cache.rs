@@ -198,19 +198,6 @@ fn unused_composer_phars(paths: &AppPaths) -> Vec<(std::path::PathBuf, u64)> {
     out
 }
 
-fn webview_cache_dirs(paths: &AppPaths) -> Vec<std::path::PathBuf> {
-    let base = paths
-        .data_dir()
-        .join("webview-vm")
-        .join("EBWebView")
-        .join("Default");
-    vec![
-        base.join("Cache"),
-        base.join("Code Cache"),
-        base.join("GPUCache"),
-    ]
-}
-
 fn list_dir_entries(dir: &Path) -> Vec<CacheFileEntry> {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -275,25 +262,7 @@ pub fn scan_app_cache(paths: &AppPaths) -> CacheScanReport {
         entries: phar_entries,
     });
 
-    // 3. WebView2 cache (Version Manager window)
-    let mut wv_bytes = 0u64;
-    let mut wv_files = 0u64;
-    for d in webview_cache_dirs(paths) {
-        let (b, f) = dir_size(&d);
-        wv_bytes += b;
-        wv_files += f;
-    }
-    items.push(CacheItem {
-        id: "webview_vm".into(),
-        label: "Version Manager WebView cache".into(),
-        description: "Temporary browser cache files used by the Version Manager window.".into(),
-        bytes: wv_bytes,
-        files: wv_files,
-        default_selected: false,
-        entries: Vec::new(),
-    });
-
-    // 4. Old logs (> 7 days)
+    // 3. Old logs (> 7 days)
     let old_logs = find_old_logs(&paths.logs_dir());
     let log_bytes: u64 = old_logs.iter().map(|(_, s)| *s).sum();
     let log_entries: Vec<CacheFileEntry> = old_logs
@@ -369,13 +338,6 @@ pub fn clean_app_cache(
                         }
                         Err(e) => warnings.push(format!("{}: {e}", p.display())),
                     }
-                }
-            }
-            "webview_vm" => {
-                for d in webview_cache_dirs(paths) {
-                    let (b, f) = delete_contents(&d, &mut warnings);
-                    freed_bytes += b;
-                    removed_files += f;
                 }
             }
             "old_logs" => {

@@ -268,6 +268,12 @@ fn run_version_manager() {
             vm_migrate_patch,
             vm_scan_cache,
             vm_clean_cache,
+            vm_plugins_list,
+            vm_plugin_set_enabled,
+            vm_plugin_add_yaml,
+            vm_plugin_remove,
+            vm_plugin_install_version,
+            vm_plugin_remove_version,
             vm_open_folder,
             vm_get_theme,
             vm_get_mcp_write,
@@ -546,6 +552,56 @@ fn vm_clean_cache(
     state: State<'_, VmState>,
 ) -> Result<pathmgr::cache::CacheCleanReport, Diagnostic> {
     pathmgr::cache::clean_app_cache(&state.paths, &item_ids)
+}
+
+#[tauri::command]
+fn vm_plugins_list(state: State<'_, VmState>) -> Vec<pathmgr::plugins::VmRuntimeEntry> {
+    pathmgr::plugins::list_entries(&state.paths, &state.rt)
+}
+
+#[tauri::command]
+fn vm_plugin_set_enabled(
+    id: String,
+    enabled: bool,
+    state: State<'_, VmState>,
+) -> Result<Vec<pathmgr::plugins::VmRuntimeEntry>, Diagnostic> {
+    pathmgr::plugins::set_enabled(&state.paths, &id, enabled, &state.rt)
+}
+
+#[tauri::command]
+fn vm_plugin_add_yaml(
+    yaml: String,
+    state: State<'_, VmState>,
+) -> Result<pathmgr::plugins::VmRuntimeEntry, Diagnostic> {
+    pathmgr::plugins::add_custom_yaml(&state.paths, &yaml, &state.rt)
+}
+
+#[tauri::command]
+fn vm_plugin_remove(
+    id: String,
+    state: State<'_, VmState>,
+) -> Result<Vec<pathmgr::plugins::VmRuntimeEntry>, Diagnostic> {
+    pathmgr::plugins::remove_custom(&state.paths, &id, &state.rt)
+}
+
+#[tauri::command]
+fn vm_plugin_install_version(
+    plugin_id: String,
+    version: String,
+    state: State<'_, VmState>,
+) -> Result<String, Diagnostic> {
+    let dest =
+        pathmgr::plugins::install_plugin_version(&state.paths, &state.rt, &plugin_id, &version)?;
+    Ok(dest.display().to_string())
+}
+
+#[tauri::command]
+fn vm_plugin_remove_version(
+    plugin_id: String,
+    version: String,
+    state: State<'_, VmState>,
+) -> Result<(), Diagnostic> {
+    pathmgr::plugins::remove_plugin_version(&state.paths, &plugin_id, &version)
 }
 
 #[tauri::command]

@@ -507,4 +507,61 @@ fn app_cache_scan_and_clean_only_selected_categories() {
 
     // Reject unknown category
     assert!(cache::clean_app_cache(&paths, &["../evil".into()]).is_err());
+    // WebView cache option removed (locked while running)
+    assert!(!report.items.iter().any(|i| i.id == "webview_vm"));
+}
+
+#[test]
+fn plugins_enable_disable_add_duplicate_guard_and_remove() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = AppPaths::resolve_at(dir.path());
+    let rt = Arc::new(RuntimeManager::new(paths.clone()));
+
+    let entries = plugins::list_entries(&paths, &rt);
+    assert!(entries
+        .iter()
+        .any(|e| e.id == "php" && e.source == "core" && e.enabled));
+    assert!(entries
+        .iter()
+        .any(|e| e.id == "go" && e.source == "official" && !e.enabled));
+
+    // Toggle official plugin on/off
+    let entries = plugins::set_enabled(&paths, "go", true, &rt).unwrap();
+    assert!(entries.iter().any(|e| e.id == "go" && e.enabled));
+    let entries = plugins::set_enabled(&paths, "php", false, &rt).unwrap();
+    assert!(entries.iter().any(|e| e.id == "php" && !e.enabled));
+
+    // Add valid custom plugin
+    let yaml = r#"
+id: demo-cli
+name: Demo CLI
+version: 1.0.0
+description: Demo tool
+author: Test
+permissions: [download]
+contributes:
+  runtimes:
+    - id: demo-cli
+      name: Demo CLI
+      version: "1.0.0"
+      url: https://example.com/demo-1.0.0.zip
+      sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      archive_root: ""
+      binary: demo.exe
+"#;
+    let added = plugins::add_custom_yaml(&paths, yaml, &rt).unwrap();
+    assert_eq!(added.id, "demo-cli");
+    assert!(added.enabled);
+    assert!(added.removable);
+
+    // Duplicate ID rejected
+    assert!(plugins::add_custom_yaml(&paths, yaml, &rt).is_err());
+
+    // Cannot remove core or official plugin
+    assert!(plugins::remove_custom(&paths, "php", &rt).is_err());
+    assert!(plugins::remove_custom(&paths, "go", &rt).is_err());
+
+    // Can remove custom plugin
+    let after = plugins::remove_custom(&paths, "demo-cli", &rt).unwrap();
+    assert!(!after.iter().any(|e| e.id == "demo-cli"));
 }

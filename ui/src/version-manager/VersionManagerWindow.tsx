@@ -1,4 +1,4 @@
-import { CheckCircle2, Loader2, Settings as SettingsIcon, ShieldAlert, X } from 'lucide-react'
+import { CheckCircle2, Loader2, Puzzle, Settings as SettingsIcon, ShieldAlert, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 
@@ -14,17 +14,21 @@ import {
   type PathStatus,
   type RuntimeEvent,
   type ToolListResponse,
+  type VmRuntimeEntry,
   type VmTool,
 } from './api'
+import { AddPluginDialog } from './components/AddPluginDialog'
 import { CleanCacheDialog } from './components/CleanCacheDialog'
 import { SystemPriorityDialog } from './components/SystemPriorityDialog'
 import { VmTitlebar } from './components/VmTitlebar'
 import type { ActiveInstall } from './components/InstallProgress'
+import { PluginsPage } from './PluginsPage'
+import { PluginToolPage } from './PluginToolPage'
 import { SettingsPage } from './SettingsPage'
 import { ToolPage } from './ToolPage'
 import { useVmTheme } from './useVmTheme'
 
-type VmView = VmTool | 'settings'
+type VmView = VmTool | 'plugins' | 'settings' | `plugin:${string}`
 
 const TOOLS: { id: VmTool; label: string }[] = [
   { id: 'python', label: 'Python' },
@@ -41,6 +45,9 @@ export function VersionManagerWindow() {
   const [lists, setLists] = useState<Partial<Record<VmTool, ToolListResponse>>>({})
   const [activeInstalls, setActiveInstalls] = useState<Record<string, ActiveInstall>>({})
   const [mcpWrite, setMcpWrite] = useState(true)
+  const [pluginEntries, setPluginEntries] = useState<VmRuntimeEntry[]>([])
+  const [addPluginOpen, setAddPluginOpen] = useState(false)
+  const [confirmRemovePlugin, setConfirmRemovePlugin] = useState<VmRuntimeEntry | null>(null)
   const [autoUpdate, setAutoUpdate] = useState<boolean>(() => {
     try {
       return localStorage.getItem('ols-vm-auto-update') === 'true'
@@ -76,7 +83,18 @@ export function VersionManagerWindow() {
   } | null>(null)
 
   const busy = busyLabel !== null
-  const activeTool: VmTool = activeView === 'settings' ? lastTool : activeView
+  const activeTool: VmTool =
+    activeView === 'python' || activeView === 'node' || activeView === 'php'
+      ? activeView
+      : lastTool
+  const activePluginId = activeView.startsWith('plugin:') ? activeView.slice(7) : null
+  const activePlugin = activePluginId
+    ? pluginEntries.find((p) => p.id === activePluginId) ?? null
+    : null
+  const isCoreEnabled = (id: VmTool) =>
+    pluginEntries.length === 0 ||
+    pluginEntries.find((e) => e.id === id)?.enabled !== false
+  const enabledPlugins = pluginEntries.filter((e) => e.source !== 'core' && e.enabled)
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -85,14 +103,16 @@ export function VersionManagerWindow() {
 
   const loadAll = useCallback(async (tool: VmTool) => {
     try {
-      const [st, list, mcp] = await Promise.all([
+      const [st, list, mcp, plugins] = await Promise.all([
         vmApi.status(),
         vmApi.list(tool),
         vmApi.getMcpWrite(),
+        vmApi.pluginsList(),
       ])
       setStatus(st)
       setLists((prev) => ({ ...prev, [tool]: list }))
       setMcpWrite(mcp)
+      setPluginEntries(plugins)
     } catch (err) {
       setError(parseDiagnostic(err))
     }
@@ -309,7 +329,7 @@ export function VersionManagerWindow() {
             <p className="text-xs text-muted-foreground">Windows PATH</p>
           </div>
           <nav className="flex flex-col gap-1" aria-label="Runtimes">
-            {TOOLS.map(({ id, label }) => {
+            {TOOLS.filter(({ id }) => isCoreEnabled(id)).map(({ id, label }) => {
               const active = activeView === id
               return (
                 <button
@@ -331,9 +351,42 @@ export function VersionManagerWindow() {
                 </button>
               )
             })}
+            {enabledPlugins.map((p) => {
+              const viewKey: VmView = `plugin:${p.id}`
+              const active = activeView === viewKey
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => setActiveView(viewKey)}
+                  className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors ${
+                    active
+                      ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                      : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/50'
+                  }`}
+                >
+                  <TechIcon id={p.id} className="size-4 shrink-0" />
+                  <span className="truncate">{p.name}</span>
+                </button>
+              )
+            })}
           </nav>
 
-          <div className="mt-auto border-t border-sidebar-border/60 pt-2">
+          <div className="mt-auto flex flex-col gap-1 border-t border-sidebar-border/60 pt-2">
+            <button
+              type="button"
+              aria-current={activeView === 'plugins' ? 'page' : undefined}
+              onClick={() => setActiveView('plugins')}
+              className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors ${
+                activeView === 'plugins'
+                  ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                  : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/50'
+              }`}
+            >
+              <Puzzle className="size-4 shrink-0" />
+              Plugins
+            </button>
             <button
               type="button"
               aria-current={activeView === 'settings' ? 'page' : undefined}
@@ -351,7 +404,51 @@ export function VersionManagerWindow() {
         </aside>
 
         <main className="min-w-0 flex-1 overflow-y-auto">
-          {activeView === 'settings' ? (
+          {activeView === 'plugins' ? (
+            <PluginsPage
+              entries={pluginEntries}
+              busy={busy}
+              onToggleEnabled={(id, enabled) => {
+                void runAction(
+                  `${enabled ? 'Enabling' : 'Disabling'} ${id}…`,
+                  async () => {
+                    const updated = await vmApi.pluginSetEnabled(id, enabled)
+                    setPluginEntries(updated)
+                    if (!enabled && activeView === `plugin:${id}`) {
+                      setActiveView('plugins')
+                    }
+                    showToast(`${id} ${enabled ? 'enabled' : 'disabled'}.`)
+                  },
+                )
+              }}
+              onOpenAdd={() => setAddPluginOpen(true)}
+              onRequestRemove={(entry) => setConfirmRemovePlugin(entry)}
+            />
+          ) : activePlugin ? (
+            <PluginToolPage
+              entry={activePlugin}
+              busy={busy}
+              onInstall={(ver) => {
+                void runAction(
+                  `Downloading & verifying ${activePlugin.name} ${ver}…`,
+                  async () => {
+                    await vmApi.pluginInstallVersion(activePlugin.id, ver)
+                    const updated = await vmApi.pluginsList()
+                    setPluginEntries(updated)
+                    showToast(`Installed ${activePlugin.name} ${ver}.`)
+                  },
+                )
+              }}
+              onRemove={(ver) => {
+                void runAction(`Removing ${activePlugin.name} ${ver}…`, async () => {
+                  await vmApi.pluginRemoveVersion(activePlugin.id, ver)
+                  const updated = await vmApi.pluginsList()
+                  setPluginEntries(updated)
+                  showToast(`Removed ${activePlugin.name} ${ver}.`)
+                })
+              }}
+            />
+          ) : activeView === 'settings' ? (
             <SettingsPage
               status={status}
               mcpWrite={mcpWrite}
@@ -539,6 +636,70 @@ export function VersionManagerWindow() {
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      <AddPluginDialog
+        open={addPluginOpen}
+        busy={busy}
+        onCancel={() => setAddPluginOpen(false)}
+        onSave={async (yaml) => {
+          await runAction('Validating and adding plugin YAML…', async () => {
+            const added = await vmApi.pluginAddYaml(yaml)
+            const updated = await vmApi.pluginsList()
+            setPluginEntries(updated)
+            setAddPluginOpen(false)
+            showToast(`Added plugin "${added.name}".`)
+          })
+        }}
+      />
+
+      {confirmRemovePlugin && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            style={{ backgroundColor: 'var(--dialog-surface, var(--card))' }}
+            className="w-full max-w-md rounded-xl border border-border p-5 text-card-foreground shadow-2xl"
+          >
+            <h2 className="mb-2 text-base font-semibold">
+              Remove plugin &ldquo;{confirmRemovePlugin.name}&rdquo;?
+            </h2>
+            <p className="mb-4 text-sm text-muted-foreground">
+              This removes the custom YAML manifest{' '}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
+                {confirmRemovePlugin.id}.yaml
+              </code>{' '}
+              and hides it from the sidebar. Installed binaries stay on disk.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirmRemovePlugin(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  const target = confirmRemovePlugin
+                  void runAction(`Removing plugin "${target.name}"…`, async () => {
+                    const updated = await vmApi.pluginRemove(target.id)
+                    setPluginEntries(updated)
+                    setConfirmRemovePlugin(null)
+                    showToast(`Removed plugin "${target.name}".`)
+                  })
+                }}
+              >
+                {busy && <Loader2 className="size-3.5 animate-spin" />}
+                {busy ? 'Removing…' : 'Remove plugin'}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
 

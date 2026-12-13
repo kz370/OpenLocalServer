@@ -12,6 +12,7 @@ pub mod junction;
 pub mod lock;
 pub mod migrate;
 pub mod pathstr;
+pub mod plugins;
 pub mod python_pip;
 pub mod state;
 

@@ -1,0 +1,176 @@
+import { Code2, Plus, Trash2, X } from 'lucide-react'
+import { useState } from 'react'
+
+import { TechTile } from '@/components/TechIcon'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import type { VmRuntimeEntry } from './api'
+
+export function PluginsPage({
+  entries,
+  busy,
+  onToggleEnabled,
+  onOpenAdd,
+  onRequestRemove,
+}: {
+  entries: VmRuntimeEntry[]
+  busy: boolean
+  onToggleEnabled: (id: string, enabled: boolean) => void
+  onOpenAdd: () => void
+  onRequestRemove: (entry: VmRuntimeEntry) => void
+}) {
+  const [viewingYaml, setViewingYaml] = useState<VmRuntimeEntry | null>(null)
+
+  const core = entries.filter((e) => e.source === 'core')
+  const official = entries.filter((e) => e.source === 'official')
+  const custom = entries.filter((e) => e.source === 'custom')
+
+  const renderSection = (title: string, subtitle: string, list: VmRuntimeEntry[], emptyText?: string) => (
+    <section className="space-y-2.5">
+      <div>
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          {title} ({list.length})
+        </h2>
+        <p className="text-xs text-muted-foreground/80">{subtitle}</p>
+      </div>
+      {list.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border bg-card/50 px-4 py-5 text-center text-xs text-muted-foreground">
+          {emptyText}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {list.map((entry) => (
+            <div
+              key={entry.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card/80 px-4 py-3 transition-colors hover:border-border hover:bg-card"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <TechTile id={entry.id} className="size-9" />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-foreground">{entry.name}</span>
+                    <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                      {entry.source}
+                    </Badge>
+                    {entry.versions.length > 0 && (
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {entry.versions.length} version{entry.versions.length === 1 ? '' : 's'}
+                      </span>
+                    )}
+                    {entry.installed.length > 0 && (
+                      <Badge variant="success" className="px-1.5 py-0 text-[10px]">
+                        {entry.installed.length} installed
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="truncate text-xs text-muted-foreground">{entry.description}</p>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                {entry.raw_yaml && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 gap-1 rounded-lg px-2.5 text-xs text-muted-foreground"
+                    onClick={() => setViewingYaml(entry)}
+                    title="Inspect YAML manifest"
+                  >
+                    <Code2 className="size-3.5" />
+                    YAML
+                  </Button>
+                )}
+                {entry.removable && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => onRequestRemove(entry)}
+                    title={`Remove custom plugin ${entry.name}`}
+                    aria-label={`Remove ${entry.name}`}
+                    className="h-8 w-8 rounded-lg p-0 text-destructive/80 hover:bg-destructive/15 hover:text-destructive"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                )}
+                <Switch
+                  checked={entry.enabled}
+                  disabled={busy}
+                  label={`Enable ${entry.name}`}
+                  onChange={(next) => onToggleEnabled(entry.id, next)}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+
+  return (
+    <div className="flex flex-col gap-6 p-6">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            Runtimes &amp; Plugins
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Enable or disable runtimes shown in the sidebar, or add custom YAML plugins for Go,
+            Flutter, DB CLIs, and more.
+          </p>
+        </div>
+        <Button size="sm" onClick={onOpenAdd} disabled={busy} className="gap-1.5 rounded-lg">
+          <Plus className="size-3.5" />
+          Add plugin (YAML)
+        </Button>
+      </header>
+
+      {renderSection(
+        'Built-in runtimes',
+        'Managed natively with automatic downloads, PATH junctions, and aliases.',
+        core,
+      )}
+      {renderSection(
+        'Official YAML plugins',
+        'Curated manifests shipped with OLS (SHA-256 verified).',
+        official,
+      )}
+      {renderSection(
+        'Custom YAML plugins',
+        'User-added plugins stored in pathmgr/plugins/. Duplicate IDs are prevented automatically.',
+        custom,
+        'No custom plugins yet. Click "Add plugin (YAML)" to import or paste one.',
+      )}
+
+      {viewingYaml && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            style={{ backgroundColor: 'var(--dialog-surface, var(--card))' }}
+            className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-border p-5 text-card-foreground shadow-2xl"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-base font-semibold">{viewingYaml.name} — YAML manifest</h2>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setViewingYaml(null)}
+                className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <pre
+              style={{ backgroundColor: 'var(--dialog-card, var(--background))' }}
+              className="min-h-0 flex-1 overflow-auto rounded-lg border border-border p-3 font-mono text-xs text-foreground"
+            >
+              {viewingYaml.raw_yaml}
+            </pre>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
