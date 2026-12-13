@@ -208,7 +208,7 @@ p {
 .nav__inner {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 20px;
   width: 100%;
   max-width: var(--maxw);
   margin-inline: auto;
@@ -246,19 +246,24 @@ p {
   letter-spacing: -0.005em;
 }
 
+.nav__inner > nav {
+  margin-left: auto;
+}
+
 .nav__links {
   display: flex;
-  gap: 4px;
-  margin-left: auto;
+  align-items: center;
+  gap: 2px;
   list-style: none;
   padding: 0;
 }
 
 .nav__links a {
   display: block;
-  padding: 7px 11px;
+  padding: 7px 9px;
   border-radius: 7px;
-  font-size: 14px;
+  font-size: 13.5px;
+  white-space: nowrap;
   color: var(--fg-muted);
   transition:
     color 0.18s var(--ease),
@@ -273,6 +278,94 @@ p {
 .nav__links a[aria-current="true"] {
   color: var(--fg);
   background: var(--primary-wash);
+}
+
+.nav__dropdown {
+  position: relative;
+}
+
+.nav__dropbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 13.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.18s var(--ease),
+    background 0.18s var(--ease),
+    border-color 0.18s var(--ease);
+}
+
+.nav__dropbtn:hover {
+  color: var(--fg);
+  background: oklch(1 0 0 / 5%);
+}
+
+.nav__dropbtn[aria-expanded="true"] {
+  color: var(--fg);
+  font-weight: 560;
+  border-color: var(--primary);
+  background: oklch(1 0 0 / 4%);
+}
+
+.nav__dropbtn svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.18s var(--ease);
+}
+
+.nav__dropbtn[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.nav__menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 60;
+  display: grid;
+  gap: 4px;
+  min-width: 240px;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 24px 60px -12px oklch(0 0 0 / 0.78);
+}
+
+.nav__menu[hidden] {
+  display: none;
+}
+
+.nav__menu a {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 560;
+  white-space: nowrap;
+}
+
+.nav__menu a:hover {
+  background: oklch(1 0 0 / 6%);
+}
+
+.nav__menu img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
 }
 
 .nav__cta {
@@ -1436,7 +1529,7 @@ p {
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1060px) {
   .nav__toggle {
     display: inline-flex;
   }
@@ -1474,6 +1567,19 @@ p {
   .nav__links a {
     padding: 11px 12px;
     font-size: 15px;
+  }
+
+  .nav__dropbtn {
+    width: 100%;
+    justify-content: space-between;
+    padding: 11px 12px;
+    font-size: 15px;
+  }
+
+  .nav__menu {
+    position: static;
+    margin-top: 4px;
+    box-shadow: none;
   }
 
   .footer__grid {

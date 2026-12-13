@@ -14,6 +14,14 @@
   var nav = document.getElementById("nav");
   var toggle = document.getElementById("nav-toggle");
   var links = document.getElementById("nav-links");
+  var projectsBtn = document.getElementById("projects-btn");
+  var projectsMenu = document.getElementById("projects-menu");
+
+  function setProjectsOpen(open) {
+    if (!projectsBtn || !projectsMenu) return;
+    projectsBtn.setAttribute("aria-expanded", String(open));
+    projectsMenu.hidden = !open;
+  }
 
   function onScroll() {
     nav.dataset.stuck = String(window.scrollY > 8);
@@ -22,11 +30,12 @@
   onScroll();
   window.addEventListener("scroll", onScroll, { passive: true });
 
-  /* ---------- mobile menu ---------- */
+  /* ---------- mobile menu & projects dropdown ---------- */
 
   function closeMenu() {
     links.dataset.open = "false";
     toggle.setAttribute("aria-expanded", "false");
+    setProjectsOpen(false);
   }
 
   toggle.addEventListener("click", function () {
@@ -34,6 +43,17 @@
     links.dataset.open = String(!open);
     toggle.setAttribute("aria-expanded", String(!open));
   });
+
+  if (projectsBtn && projectsMenu) {
+    projectsBtn.addEventListener("click", function (event) {
+      event.stopPropagation();
+      setProjectsOpen(projectsBtn.getAttribute("aria-expanded") !== "true");
+    });
+
+    document.addEventListener("click", function (event) {
+      if (!event.target.closest("#nav-projects")) setProjectsOpen(false);
+    });
+  }
 
   links.addEventListener("click", function (event) {
     if (event.target.closest("a")) closeMenu();
@@ -45,11 +65,11 @@
 
   /* ---------- active section in the nav ---------- */
 
-  var navLinks = Array.prototype.slice.call(links.querySelectorAll("a"));
+  var navLinks = Array.prototype.slice.call(links.querySelectorAll('a[href^="#"]'));
   var sections = navLinks
     .map(function (a) {
       var id = a.getAttribute("href");
-      return id && id.length > 1 ? document.querySelector(id) : null;
+      return id && id.charAt(0) === "#" && id.length > 1 ? document.querySelector(id) : null;
     })
     .filter(Boolean);
 
