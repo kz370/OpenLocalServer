@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import type { AliasStatus } from '../api'
 
 export function VersionRow({
@@ -36,24 +37,40 @@ export function VersionRow({
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="font-mono text-sm font-semibold">{version}</span>
-        {isDefault && <Badge variant="success">Default</Badge>}
+    <div
+      className={cn(
+        'flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 transition-colors',
+        isDefault
+          ? 'border-primary/40 bg-primary/5 shadow-xs'
+          : 'border-border/80 bg-card/80 hover:border-border hover:bg-card',
+      )}
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+        <span className="font-mono text-sm font-semibold tracking-tight text-foreground">
+          {version}
+        </span>
+
+        {isDefault && (
+          <Badge variant="success" className="gap-1 px-2 py-0.5 text-[11px]">
+            <Check className="size-3" />
+            Default
+          </Badge>
+        )}
 
         {aliases.map((a) => (
           <div
             key={a.name}
-            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${
+            className={cn(
+              'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs',
               a.broken
                 ? 'border-destructive/50 bg-destructive/10 text-destructive'
-                : 'border-border bg-muted/60 text-foreground'
-            }`}
+                : 'border-border bg-muted/60 text-foreground',
+            )}
             title={a.warning ?? (a.broken ? 'Target folder is missing' : `Command alias: ${a.name}`)}
           >
             <button
               type="button"
-              className="font-mono hover:underline"
+              className="font-mono font-medium hover:underline"
               onClick={() => onEditAlias(a)}
               aria-label={`Edit command name ${a.name}`}
             >
@@ -64,7 +81,7 @@ export function VersionRow({
               onClick={() => copyName(a.name)}
               aria-label={`Copy ${a.name}`}
               title={`Copy ${a.name}`}
-              className="opacity-70 hover:opacity-100"
+              className="opacity-65 transition-opacity hover:opacity-100"
             >
               {copied === a.name ? <Check className="size-3" /> : <Copy className="size-3" />}
             </button>
@@ -74,7 +91,7 @@ export function VersionRow({
                 onClick={() => onEditAlias(a)}
                 aria-label={`Repair ${a.name}`}
                 title="Repair alias"
-                className="opacity-80 hover:opacity-100"
+                className="opacity-80 transition-opacity hover:opacity-100"
               >
                 <Wrench className="size-3" />
               </button>
@@ -84,7 +101,7 @@ export function VersionRow({
               onClick={() => onRemoveAlias(a.name)}
               aria-label={`Remove alias ${a.name}`}
               title="Remove command name"
-              className="opacity-70 hover:opacity-100"
+              className="opacity-65 transition-opacity hover:text-destructive hover:opacity-100"
             >
               <X className="size-3" />
             </button>
@@ -92,26 +109,36 @@ export function VersionRow({
         ))}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         {!isDefault && (
           <Button
             size="sm"
+            variant="outline"
             onClick={onSetDefault}
             disabled={busy}
-            title="Plain php / node / python in any new terminal will run this version."
+            className="h-8 rounded-lg text-xs font-medium hover:border-primary hover:bg-primary hover:text-primary-foreground"
+            title="Set as the default version used by plain php / node / python commands."
           >
             Set as default
           </Button>
         )}
-        <Button size="sm" variant="outline" onClick={onAddAlias} disabled={busy}>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={onAddAlias}
+          disabled={busy}
+          className="h-8 rounded-lg px-2.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+          title="Add a custom command name (e.g. php83, node18, py311)"
+        >
           <Plus className="size-3.5" />
-          Command name
+          Alias
         </Button>
         <Button
           size="sm"
-          variant="outline"
+          variant="ghost"
           onClick={onRemoveVersion}
           disabled={busy || isDefault}
+          className="h-8 w-8 rounded-lg p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-35"
           title={
             isDefault
               ? 'Set another version as default before removing this one.'

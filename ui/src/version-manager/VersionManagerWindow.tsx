@@ -48,6 +48,10 @@ export function VersionManagerWindow() {
     version: string
     aliases: string[]
   } | null>(null)
+  const [confirmDefault, setConfirmDefault] = useState<{
+    tool: VmTool
+    version: string
+  } | null>(null)
 
   const busy = busyLabel !== null
   const activeTool: VmTool = activeView === 'settings' ? lastTool : activeView
@@ -307,17 +311,7 @@ export function VersionManagerWindow() {
                   })
                 }
                 onOpenSystemPriority={() => setShowSysDialog(true)}
-                onSetDefault={(version) =>
-                  void runAction(
-                    `Setting ${TOOL_META[activeTool].label} ${version} as default…`,
-                    async () => {
-                      const st = await vmApi.setDefault(activeTool, version)
-                      setStatus(st)
-                      await loadAll(activeTool)
-                      showToast('Open a new terminal to pick up the change.')
-                    },
-                  )
-                }
+                onSetDefault={(version) => setConfirmDefault({ tool: activeTool, version })}
                 onClearDefault={() =>
                   void runAction(
                     `Clearing default ${TOOL_META[activeTool].label} version…`,
@@ -348,11 +342,7 @@ export function VersionManagerWindow() {
                     .catch((e) => setError(parseDiagnostic(e)))
                 }
                 onRemoveVersion={(version, aliasNames) => {
-                  if (aliasNames.length > 0) {
-                    setConfirmRemove({ tool: activeTool, version, aliases: aliasNames })
-                  } else {
-                    void handleRemoveConfirmed(activeTool, version, false)
-                  }
+                  setConfirmRemove({ tool: activeTool, version, aliases: aliasNames })
                 }}
                 onSaveAlias={async (name, version) => {
                   await runAction(`Saving command name "${name}"…`, async () => {
@@ -409,6 +399,60 @@ export function VersionManagerWindow() {
         }}
       />
 
+      {confirmDefault && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl"
+          >
+            <h2 className="mb-2 text-base font-semibold">
+              Set {TOOL_META[confirmDefault.tool].label} {confirmDefault.version} as default?
+            </h2>
+            <p className="mb-4 text-sm text-muted-foreground">
+              Plain <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">{TOOL_META[confirmDefault.tool].id}</code>{' '}
+              commands in new terminals will point to version{' '}
+              <span className="font-mono font-medium text-foreground">
+                {confirmDefault.version}
+              </span>
+              .
+              {confirmDefault.tool === 'php' &&
+                ' Composer will also be updated automatically (2.2 LTS for PHP < 7.2.5, latest otherwise).'}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirmDefault(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  const target = confirmDefault
+                  void runAction(
+                    `Setting ${TOOL_META[target.tool].label} ${target.version} as default…`,
+                    async () => {
+                      const st = await vmApi.setDefault(target.tool, target.version)
+                      setStatus(st)
+                      await loadAll(target.tool)
+                      setConfirmDefault(null)
+                      showToast('Open a new terminal to pick up the change.')
+                    },
+                  )
+                }}
+              >
+                {busy && <Loader2 className="size-3.5 animate-spin" />}
+                {busy ? 'Applying…' : 'Set as default'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {confirmRemove && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div
@@ -420,13 +464,24 @@ export function VersionManagerWindow() {
               Remove {TOOL_META[confirmRemove.tool].label} {confirmRemove.version}?
             </h2>
             <p className="mb-4 text-sm text-muted-foreground">
-              This also removes the commands:{' '}
-              <span className="font-mono text-foreground">
-                {confirmRemove.aliases.join(', ')}
-              </span>
+              {confirmRemove.aliases.length > 0 ? (
+                <>
+                  This permanently deletes this runtime folder and also removes the commands:{' '}
+                  <span className="font-mono text-foreground">
+                    {confirmRemove.aliases.join(', ')}
+                  </span>
+                </>
+              ) : (
+                'This permanently deletes this installed runtime folder from disk.'
+              )}
             </p>
             <div className="flex justify-end gap-2">
-              <Button variant="outline" size="sm" onClick={() => setConfirmRemove(null)}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirmRemove(null)}
+              >
                 Cancel
               </Button>
               <Button
@@ -434,11 +489,19 @@ export function VersionManagerWindow() {
                 size="sm"
                 disabled={busy}
                 onClick={() =>
-                  void handleRemoveConfirmed(confirmRemove.tool, confirmRemove.version, true)
+                  void handleRemoveConfirmed(
+                    confirmRemove.tool,
+                    confirmRemove.version,
+                    confirmRemove.aliases.length > 0,
+                  )
                 }
               >
                 {busy && <Loader2 className="size-3.5 animate-spin" />}
-                {busy ? 'Removing…' : 'Remove version & commands'}
+                {busy
+                  ? 'Removing…'
+                  : confirmRemove.aliases.length > 0
+                    ? 'Remove version & commands'
+                    : 'Remove version'}
               </Button>
             </div>
           </div>
