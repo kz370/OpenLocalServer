@@ -557,7 +557,7 @@ pub fn install_plugin_version(
     let _ = std::fs::remove_file(&tmp_zip);
     res.map_err(|e| Diagnostic {
         problem: format!("Could not extract {plugin_id} {version}."),
-        cause: e,
+        cause: e.to_string(),
         fix: Some("Check disk space and that the archive is a valid zip.".into()),
     })?;
 
