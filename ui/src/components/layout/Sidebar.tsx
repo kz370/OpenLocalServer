@@ -1,8 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
-import { ArrowUpRight } from 'lucide-react'
 import { useState } from 'react'
-
-import vmIcon from '@/version-manager/vm-icon.png'
 
 import { OfflineNotice } from '@/components/ReleaseCards'
 import { useOnline } from '@/lib/useOnline'
@@ -153,16 +149,6 @@ export function Sidebar({ page, onNavigate }: { page: Page; onNavigate: (p: Page
       <div className="mx-2 my-1 h-px bg-sidebar-border/60" />
 
       <div className="flex flex-col gap-0.5 px-2">
-        <button
-          type="button"
-          onClick={() => void invoke('open_version_manager').catch(() => undefined)}
-          title="Open OLS Version Manager in a separate window"
-          className="group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
-        >
-          <img src={vmIcon} alt="" className="size-5 shrink-0 rounded-full" aria-hidden />
-          <span className="flex-1 text-left">Version Manager</span>
-          <ArrowUpRight className="size-3.5 opacity-0 transition-opacity group-hover:opacity-60" />
-        </button>
         {navButton(SETTINGS)}
       </div>
       <OfflineNotice status={network} />

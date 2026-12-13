@@ -1,7 +1,9 @@
+import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { open } from '@tauri-apps/plugin-dialog'
-import { Bug, Check, Download, FolderSearch, Pause, Play, Puzzle, Search, Settings2, Square, Trash2, X } from 'lucide-react'
+import { ArrowUpRight, Bug, Check, Download, FolderSearch, Pause, Play, Puzzle, Search, Settings2, Square, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import vmIcon from '@/version-manager/vm-icon.png'
 
 import { PageLayout } from '@/components/PageLayout'
 import { ScrollableList } from '@/components/ScrollableList'
@@ -633,11 +635,24 @@ export function RuntimesPage() {
     <PageLayout
       mode="list"
       header={
-      <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold tracking-tight">Runtimes</h1>
-        <p className="max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
-          Languages, databases, and servers managed by OpenLocalServer. Every version runs from its own directory with vendor SHA-256 integrity verification.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-xl font-semibold tracking-tight">Runtimes</h1>
+          <p className="max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
+            Languages, databases, and servers managed by OpenLocalServer. Every version runs from its own directory with vendor SHA-256 integrity verification.
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-9 shrink-0 gap-2 rounded-lg"
+          onClick={() => void invoke('open_version_manager').catch(() => undefined)}
+          title="Open OLS Version Manager in a separate window"
+        >
+          <img src={vmIcon} alt="" className="size-4 rounded-full" aria-hidden />
+          <span>Version Manager</span>
+          <ArrowUpRight className="size-3.5 text-muted-foreground" />
+        </Button>
       </div>
       }
       toolbar={
