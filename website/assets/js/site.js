@@ -73,42 +73,34 @@
     })
     .filter(Boolean);
 
-  if (sections.length && "IntersectionObserver" in window) {
-    var visible = new Map();
+  if (sections.length) {
+    function updateActiveNav() {
+      var anchor = window.innerHeight * 0.35;
+      var activeId = null;
 
-    var spy = new IntersectionObserver(
-      function (entries) {
-        entries.forEach(function (entry) {
-          visible.set(entry.target.id, entry.isIntersecting);
-        });
-
-        // Pick the topmost section currently on screen, so the nav does not
-        // flip between two entries while a section boundary is in view.
-        var activeId = null;
+      if (window.scrollY > 240) {
         for (var i = 0; i < sections.length; i++) {
-          if (visible.get(sections[i].id)) {
+          if (sections[i].getBoundingClientRect().top <= anchor) {
             activeId = sections[i].id;
-            break;
           }
         }
-        if (!activeId && window.scrollY > 240) {
+        // Only fall back to the last section near the actual bottom of the page.
+        if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40) {
           activeId = sections[sections.length - 1].id;
         }
+      }
 
-        navLinks.forEach(function (a) {
-          if (activeId && a.getAttribute("href") === "#" + activeId) {
-            a.setAttribute("aria-current", "true");
-          } else {
-            a.removeAttribute("aria-current");
-          }
-        });
-      },
-      { rootMargin: "-30% 0px -55% 0px", threshold: 0 }
-    );
+      navLinks.forEach(function (a) {
+        if (activeId && a.getAttribute("href") === "#" + activeId) {
+          a.setAttribute("aria-current", "true");
+        } else {
+          a.removeAttribute("aria-current");
+        }
+      });
+    }
 
-    sections.forEach(function (section) {
-      spy.observe(section);
-    });
+    updateActiveNav();
+    window.addEventListener("scroll", updateActiveNav, { passive: true });
   }
 
   /* ---------- reveal on scroll ---------- */
