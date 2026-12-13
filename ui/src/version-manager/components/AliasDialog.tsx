@@ -72,9 +72,24 @@ export function AliasDialog({
         {validationError ? (
           <p className="mt-1.5 text-xs text-destructive">{validationError}</p>
         ) : (
-          <p className="mt-1.5 text-xs text-muted-foreground">
-            Run it in any new terminal: <code className="rounded bg-muted px-1.5 py-0.5">{example}</code>
-          </p>
+          <div className="mt-1.5 space-y-1 text-xs text-muted-foreground">
+            <p>
+              Run it in any new terminal:{' '}
+              <code className="rounded bg-muted px-1.5 py-0.5">{example}</code>
+            </p>
+            {tool === 'node' && (() => {
+              const suffix = previewName.toLowerCase().startsWith('node') && previewName.length > 4
+                ? previewName.slice(4)
+                : `-${previewName}`
+              return (
+                <p>
+                  Also creates:{' '}
+                  <code className="rounded bg-muted px-1.5 py-0.5">npm{suffix}</code> and{' '}
+                  <code className="rounded bg-muted px-1.5 py-0.5">npx{suffix}</code>
+                </p>
+              )
+            })()}
+          </div>
         )}
 
         {warning && (

@@ -255,6 +255,17 @@ impl PathMgr {
                 if !cmd_p.exists() || !sh_p.exists() {
                     if let Ok(t) = Tool::parse(&a.tool) {
                         let _ = alias::write_shims(&a_dir, &a.name, dir, t.exe());
+                        if t == Tool::Node {
+                            let _ = alias::write_node_companion_shims(&a_dir, &a.name, dir);
+                        }
+                    }
+                } else if a.tool == Tool::Node.id() {
+                    for (comp, cmd_exe, _) in alias::node_companion_names(&a.name) {
+                        let (c_cmd, c_sh) = alias::shim_paths(&a_dir, &comp);
+                        if dir.join(cmd_exe).is_file() && (!c_cmd.exists() || !c_sh.exists()) {
+                            let _ = alias::write_node_companion_shims(&a_dir, &a.name, dir);
+                            break;
+                        }
                     }
                 }
             }
@@ -398,6 +409,9 @@ impl PathMgr {
 
         self.ensure_path_entries()?;
         alias::write_shims(&aliases_dir(&self.paths), &valid_name, &bin_dir, tool.exe())?;
+        if tool == Tool::Node {
+            alias::write_node_companion_shims(&aliases_dir(&self.paths), &valid_name, &bin_dir)?;
+        }
 
         let mut st = state::load(&self.state_path())?;
         let lower = valid_name.to_ascii_lowercase();
@@ -429,6 +443,9 @@ impl PathMgr {
             .collect();
         for a in &removed {
             alias::remove_shims(&aliases_dir(&self.paths), &a.name)?;
+            if a.tool == Tool::Node.id() {
+                let _ = alias::remove_node_companion_shims(&aliases_dir(&self.paths), &a.name);
+            }
         }
         // Also clean up if caller passed exact name even if state was out of sync.
         if removed.is_empty() {
@@ -510,6 +527,9 @@ impl PathMgr {
             let mut next = st;
             for name in &matching_aliases {
                 alias::remove_shims(&aliases_dir(&self.paths), name)?;
+                if tool == Tool::Node {
+                    let _ = alias::remove_node_companion_shims(&aliases_dir(&self.paths), name);
+                }
             }
             next.aliases
                 .retain(|a| !(a.tool == tool.id() && a.version == version));

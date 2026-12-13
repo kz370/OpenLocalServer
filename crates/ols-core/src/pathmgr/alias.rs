@@ -287,3 +287,62 @@ pub fn remove_shims(aliases_dir: &Path, name: &str) -> Result<(), Diagnostic> {
     }
     Ok(())
 }
+
+/// Companion alias names for Node.js (e.g. `node18` -> `["npm18", "npx18"]`).
+/// Returns `(companion_name, target_cmd_name, target_sh_name)` tuples that pass `validate_name`.
+pub fn node_companion_names(name: &str) -> Vec<(String, &'static str, &'static str)> {
+    let lower = name.to_ascii_lowercase();
+    let suffix = if lower.starts_with("node") && name.len() > 4 {
+        &name[4..]
+    } else {
+        ""
+    };
+    let mut out = Vec::new();
+    for (prefix, cmd_exe, sh_exe) in [("npm", "npm.cmd", "npm"), ("npx", "npx.cmd", "npx")] {
+        let candidate = if !suffix.is_empty() {
+            format!("{prefix}{suffix}")
+        } else {
+            format!("{prefix}-{name}")
+        };
+        if validate_name(&candidate).is_ok() {
+            out.push((candidate, cmd_exe, sh_exe));
+        }
+    }
+    out
+}
+
+/// Write companion `npm`/`npx` shims for a Node.js alias when present in `bin_dir`.
+pub fn write_node_companion_shims(
+    aliases_dir: &Path,
+    name: &str,
+    bin_dir: &Path,
+) -> Result<(), Diagnostic> {
+    for (comp_name, cmd_exe, sh_exe) in node_companion_names(name) {
+        if !bin_dir.join(cmd_exe).is_file() {
+            continue;
+        }
+        let (cmd_path, sh_path) = shim_paths(aliases_dir, &comp_name);
+        check_inside_aliases_dir(aliases_dir, &cmd_path)?;
+        check_inside_aliases_dir(aliases_dir, &sh_path)?;
+
+        let raw_dir = sanitize_shim_dir(bin_dir)?;
+        let escaped = raw_dir.replace('%', "%%");
+        let cmd_content = format!(
+            "@echo off\r\nsetlocal\r\nset \"PATH={escaped};%PATH%\"\r\ncall \"{escaped}\\{cmd_exe}\" %*\r\nexit /b %ERRORLEVEL%\r\n"
+        );
+        let posix = windows_to_posix(&raw_dir).replace('$', "\\$");
+        let sh_content =
+            format!("#!/bin/sh\nPATH=\"{posix}:$PATH\" exec \"{posix}/{sh_exe}\" \"$@\"\n");
+        write_atomic(&cmd_path, &cmd_content)?;
+        write_atomic(&sh_path, &sh_content)?;
+    }
+    Ok(())
+}
+
+/// Remove companion `npm`/`npx` shims for a Node.js alias.
+pub fn remove_node_companion_shims(aliases_dir: &Path, name: &str) -> Result<(), Diagnostic> {
+    for (comp_name, _, _) in node_companion_names(name) {
+        let _ = remove_shims(aliases_dir, &comp_name);
+    }
+    Ok(())
+}

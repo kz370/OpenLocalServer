@@ -333,3 +333,25 @@ fn python_enable_site_packages_and_repair_path() {
     assert!(st.path_ok);
     assert!(store.broadcast_count() >= 1);
 }
+
+#[test]
+fn node_alias_creates_and_removes_npm_npx_companions() {
+    let (dir, mgr, _store) = make_mgr(r"%SystemRoot%\system32", r"C:\Windows\System32");
+    let node_dir = fake_install(dir.path(), "node", "18.20.4", "node.exe");
+    std::fs::write(node_dir.join("npm.cmd"), b"@echo off\r\n").unwrap();
+    std::fs::write(node_dir.join("npx.cmd"), b"@echo off\r\n").unwrap();
+
+    mgr.set_alias("node18", Tool::Node, "18.20.4").unwrap();
+    let a_dir = aliases_dir(mgr.paths());
+    assert!(a_dir.join("node18.cmd").exists());
+    assert!(a_dir.join("npm18.cmd").exists());
+    assert!(a_dir.join("npx18.cmd").exists());
+    assert!(std::fs::read_to_string(a_dir.join("npm18.cmd"))
+        .unwrap()
+        .contains("call "));
+
+    mgr.remove_alias("node18").unwrap();
+    assert!(!a_dir.join("node18.cmd").exists());
+    assert!(!a_dir.join("npm18.cmd").exists());
+    assert!(!a_dir.join("npx18.cmd").exists());
+}
