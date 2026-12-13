@@ -288,9 +288,9 @@ p {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 9px;
-  border: 1px solid transparent;
-  border-radius: 9px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 7px;
   background: transparent;
   color: var(--fg-muted);
   font: inherit;
@@ -299,8 +299,7 @@ p {
   cursor: pointer;
   transition:
     color 0.18s var(--ease),
-    background 0.18s var(--ease),
-    border-color 0.18s var(--ease);
+    background 0.18s var(--ease);
 }
 
 .nav__dropbtn:hover {
@@ -310,8 +309,11 @@ p {
 
 .nav__dropbtn[aria-expanded="true"] {
   color: var(--fg);
-  border-color: var(--primary);
-  background: oklch(1 0 0 / 4%);
+  background: oklch(1 0 0 / 6%);
+}
+
+.nav__dropbtn:focus {
+  outline: none;
 }
 
 .nav__dropbtn svg {
