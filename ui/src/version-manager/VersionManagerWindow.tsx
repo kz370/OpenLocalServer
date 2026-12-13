@@ -448,6 +448,7 @@ export function VersionManagerWindow() {
               <PluginToolPage
                 entry={activePlugin}
                 busy={busy}
+                onToast={(msg) => showToast(msg)}
                 onInstall={(ver) => {
                   void runAction(
                     `Downloading & verifying ${activePlugin.name} ${ver}…`,

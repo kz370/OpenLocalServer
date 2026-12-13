@@ -4,17 +4,20 @@ import { TechTile } from '@/components/TechIcon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type { VmRuntimeEntry } from './api'
+import { CommandUsageCard } from './components/CommandUsageCard'
 
 export function PluginToolPage({
   entry,
   busy,
   onInstall,
   onRemove,
+  onToast,
 }: {
   entry: VmRuntimeEntry
   busy: boolean
   onInstall: (version: string) => void
   onRemove: (version: string) => void
+  onToast?: (msg: string) => void
 }) {
   const installedSet = new Set(entry.installed)
 
@@ -34,6 +37,12 @@ export function PluginToolPage({
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6">
+        <CommandUsageCard
+          entry={entry}
+          installedVersion={entry.installed[0]}
+          onToast={onToast}
+        />
+
       <section className="space-y-2.5">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Versions in YAML manifest ({entry.versions.length})

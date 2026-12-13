@@ -430,13 +430,17 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 ## 17. Version 2.14.0 Specific Notes & What's New
 
 ### What's New in v2.14.0
-- **Added:** Standalone **Windows PATH Version Manager** (`OLS.exe --version-manager`) with **Python**, **Node.js**, and **PHP** pages. Opens from the Start Menu (**OLS Version Manager**) when OLS is closed, or from the tray (**Open Version Manager**) while OLS runs. Syncs live with the app's theme.
-- **Added:** Junction-based per-user Windows PATH management (**Set as default**), one-time PATH backup, opt-in UAC **Take priority…** for shadowed system installs, and automatic cleanup (`--pathmgr-revert`) on uninstall.
-- **Added:** Automatic **Composer** on PATH: latest stable for PHP `>= 7.2.5`, or **2.2 LTS** for PHP `< 7.2.5` (SHA-256 verified).
-- **Added:** Custom command-name **aliases** (e.g. `php83 artisan serve`) pinned to exact installed versions for cmd, PowerShell, and Git Bash, with collision warnings and self-healing shims.
-- **Added:** CLI commands `olsc version list|install|default|alias add|remove|list` and `olsc run <alias|tool@version> <command> [args...]`.
-- **Added:** MCP tools `runtime_versions_list`, `runtime_install_status`, `runtime_alias_list`, `runtime_version_install`, `runtime_default_set`, `runtime_default_clear`, `runtime_version_remove`, `runtime_alias_set`, and `runtime_alias_remove`. Write tools obey the **Allow AI tools (MCP) to change versions** toggle (`pathmgr.mcp_write.enabled`, default on). Requires OLS or `olsc daemon` to be running.
-- **Note:** OLS installs the Windows embeddable Python package, which does not include `pip` by default. Open a new terminal after changing default versions or adding aliases.
+- **Added:** Standalone **OLS Version Manager** (`ols-version-manager.exe`) with its own circular icon, custom titlebar, live theme sync, Start Menu shortcut, tray item (**Open Version Manager**), and quick-open button on **Runtimes**.
+- **Added:** Junction-based per-user Windows PATH management (**Set as default**), **Repair PATH**, opt-in UAC **Take priority…**, and automatic cleanup (`--pathmgr-revert`) on uninstall.
+- **Added:** Automatic **Composer** on PATH (latest for PHP `>= 7.2.5`, **2.2 LTS** for PHP `< 7.2.5`) and one-click **Install pip** for embeddable Python.
+- **Added:** Custom command-name **aliases** (e.g. `php83`, `node18`) with automatic `npm`/`npx` companion shims for Node aliases.
+- **Added:** **In-place patch updates** across both Version Manager (core + 12 OLS tools) and the main app **Runtimes** page, with **Update all**, optional **Auto-update**, and migration of PHP extensions/`php.ini`, Python packages, and Node global packages.
+- **Added:** **Runtimes & Plugins** page supporting built-in runtimes, 12 OLS CLI/server tools, official/custom YAML plugins, local folder runtimes, and copyable command usage guides.
+- **Added:** **App cache cleaner** in both **Settings → Resources** and Version Manager Settings.
+- **Added:** CLI (`olsc version`, `olsc run`) and MCP (`runtime_*`) tools controlled by `pathmgr.mcp_write.enabled`.
+- **Fixed:** Runtime download progress toast no longer stays stuck at `0%`.
+- **Fixed:** Tools without online release feeds (`git`, `sqlite`, `k6`, `caddy`) show an inline note instead of an internet error, and patch replacement warnings show the exact reason.
+- **Changed:** Compacted Version Manager lists into a table view with pinned headers, aligned badges, and enabled plugins sorted to the top.
 
 ### What's New in v2.13.0
 - **Added:** Search box on the Runtimes page.

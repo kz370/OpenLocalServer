@@ -5,17 +5,24 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [2.14.0] — 2026-12-13
+## [2.14.0] — 2026-12-14
 
 Feature release. Full notes: [`release-notes/v2.14.0.md`](./release-notes/v2.14.0.md).
 
 ### Added
-- Standalone **Windows PATH Version Manager** (`OLS.exe --version-manager`) with Python, Node.js, and PHP pages, live theme sync, Start Menu shortcut, and tray **Open Version Manager** item.
-- Junction-based per-user PATH management with **Set as default**, one-time backup, opt-in system PATH priority (UAC), and `--pathmgr-revert` cleanup on uninstall.
-- Automatic **Composer** on PATH: latest for PHP `>= 7.2.5`, or **2.2 LTS** for PHP `< 7.2.5` (SHA-256 verified).
-- Custom command-name **aliases** (e.g. `php83 artisan serve`, `node22 app.js`, `py311 -m venv .venv`) pinned to exact installed versions for cmd, PowerShell, and Git Bash.
-- CLI commands: `olsc version list|install|default|alias add|remove|list` and `olsc run <alias|tool@version> <command> [args...]`.
-- MCP tools: `runtime_versions_list`, `runtime_install_status`, `runtime_alias_list`, `runtime_version_install`, `runtime_default_set`, `runtime_default_clear`, `runtime_version_remove`, `runtime_alias_set`, and `runtime_alias_remove` (write access controlled by `pathmgr.mcp_write.enabled`).
+- Standalone **OLS Version Manager** (`ols-version-manager.exe`) with its own circular icon, custom titlebar, live theme sync, Start Menu shortcut, tray item, and quick-open button on **Runtimes**.
+- Junction-based per-user Windows PATH management (**Set as default**), **Repair PATH**, opt-in UAC system priority, and `--pathmgr-revert` cleanup on uninstall.
+- Automatic **Composer** on PATH (latest or **2.2 LTS** for PHP `< 7.2.5`) and one-click **Install pip** for embeddable Python.
+- Custom command-name **aliases** (e.g. `php83`, `node18`) with automatic `npm`/`npx` companion shims for Node aliases.
+- **In-place patch updates** across both Version Manager (core + 12 OLS tools) and the main app **Runtimes** page, with **Update all**, optional **Auto-update**, and migration of PHP extensions/`php.ini`, Python packages, and Node global packages.
+- **Runtimes & Plugins** page supporting built-in runtimes, 12 OLS CLI/server tools, official/custom YAML plugins, local folder runtimes, and copyable command usage guides.
+- **App cache cleaner** in both **Settings → Resources** and Version Manager Settings.
+- CLI (`olsc version`, `olsc run`) and MCP (`runtime_*`) tools controlled by `pathmgr.mcp_write.enabled`.
+
+### Fixed
+- Fixed runtime download progress notifications staying stuck at `0%`.
+- Handled OLS tools without online release feeds (`git`, `sqlite`, `k6`, `caddy`) gracefully and showed the exact error when an old patch folder cannot be removed.
+- Compacted Version Manager lists into a table view with pinned headers, aligned badges, and enabled plugins sorted to the top.
 
 ## [2.13.0] — 2026-12-03
 

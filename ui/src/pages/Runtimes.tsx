@@ -1,9 +1,10 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { open } from '@tauri-apps/plugin-dialog'
-import { ArrowUpRight, Bug, Check, Download, FolderSearch, Pause, Play, Puzzle, Search, Settings2, Square, Trash2, X } from 'lucide-react'
+import { ArrowUpCircle, ArrowUpRight, Bug, Check, Download, FolderSearch, Pause, Play, Puzzle, Search, Settings2, Square, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import vmIcon from '@/version-manager/vm-icon.png'
+import { findPatchUpdates } from '@/version-manager/api'
 
 import { PageLayout } from '@/components/PageLayout'
 import { ScrollableList } from '@/components/ScrollableList'
@@ -134,6 +135,9 @@ export function RuntimesPage() {
   const [extVersion, setExtVersion] = useState<string | null>(null)
   const [xdebugVersion, setXdebugVersion] = useState<string | null>(null)
   const lastProgressPaint = useRef(0)
+  const pendingPatchUpdates = useRef<
+    Record<string, { id: string; name: string; oldVersion: string; newVersion: string; wasDefault: boolean }>
+  >({})
 
   async function refresh() {
     const res = await runCommand({ type: 'list_runtime_catalog' })
@@ -319,6 +323,62 @@ export function RuntimesPage() {
           runtimeCatalogCache.set(next)
           return next
         })
+        const patchPlan = pendingPatchUpdates.current[key]
+        if (patchPlan) {
+          delete pendingPatchUpdates.current[key]
+          void (async () => {
+            try {
+              if (['php', 'node', 'python'].includes(patchPlan.id)) {
+                await runCommand({
+                  type: 'migrate_runtime_patch',
+                  tool: patchPlan.id,
+                  old_version: patchPlan.oldVersion,
+                  new_version: patchPlan.newVersion,
+                })
+              }
+              if (patchPlan.wasDefault) {
+                await runCommand({
+                  type: 'set_setting',
+                  key: `runtime.${patchPlan.id}.global`,
+                  value: patchPlan.newVersion,
+                })
+              }
+              const using = await runCommand({
+                type: 'list_runtime_processes',
+                id: patchPlan.id,
+                version: patchPlan.oldVersion,
+              })
+              const running = using.type === 'processes' ? using.processes : []
+              if (running.length === 0) {
+                await runCommand({
+                  type: 'remove_runtime',
+                  id: patchPlan.id,
+                  version: patchPlan.oldVersion,
+                  stop_running: false,
+                })
+                notify.success(
+                  `Updated ${patchPlan.name} ${patchPlan.oldVersion} → ${patchPlan.newVersion}.`,
+                )
+              } else {
+                notify.warning(
+                  `Installed ${patchPlan.name} ${patchPlan.newVersion}. ${patchPlan.oldVersion} is still running and was kept until stopped.`,
+                )
+              }
+            } catch (err) {
+              const diag = err as Diagnostic
+              const reason = diag?.cause || diag?.problem || String(err)
+              notify.warning(
+                `Installed ${patchPlan.name} ${patchPlan.newVersion}, but could not remove ${patchPlan.oldVersion}: ${reason}`,
+                { details: diag?.fix || undefined },
+              )
+            } finally {
+              void refresh()
+            }
+          })()
+        }
+      }
+      if (e.kind === 'failed' || e.kind === 'cancelled') {
+        delete pendingPatchUpdates.current[key]
       }
       if (e.kind === 'installed' || e.kind === 'failed' || e.kind === 'cancelled') void refresh()
     })
@@ -344,6 +404,31 @@ export function RuntimesPage() {
       }
     })
 
+  const startPatchReplace = (
+    group: Group,
+    oldVersion: string,
+    newVersion: string,
+    wasDefault: boolean,
+  ) => {
+    pendingPatchUpdates.current[`${group.id}@${newVersion}`] = {
+      id: group.id,
+      name: group.name,
+      oldVersion,
+      newVersion,
+      wasDefault,
+    }
+    const row = group.rows.find((r) => r.version === newVersion && r.kind === 'managed')
+    const entry: CatalogEntry = row?.entry ?? {
+      id: group.id,
+      name: group.name,
+      version: newVersion,
+      installed: false,
+      is_default: false,
+      system: null,
+    }
+    void install(entry)
+  }
+
   const handleUpdate = async (group: Group, version: string, isMajor: boolean) => {
     if (isMajor) {
       const ok = await confirmAction(
@@ -352,6 +437,18 @@ export function RuntimesPage() {
         `Upgrade to ${version}`,
       )
       if (!ok) return
+    } else {
+      const managedInstalled = group.rows.filter((r) => r.kind === 'managed' && r.entry?.installed)
+      const updates = findPatchUpdates(
+        group.id === 'node' ? 'node' : 'php',
+        managedInstalled.map((r) => r.version),
+        [version],
+      )
+      const oldMatch = managedInstalled.find((r) => updates[r.version] === version)
+      if (oldMatch) {
+        startPatchReplace(group, oldMatch.version, version, !!oldMatch.entry?.is_default)
+        return
+      }
     }
     const row = group.rows.find((r) => r.version === version && r.kind === 'managed')
     const entry: CatalogEntry = row?.entry ?? {
@@ -572,6 +669,19 @@ export function RuntimesPage() {
     for (const g of updatable) {
       const s = groupStatuses.get(g.id)
       if (s?.targetUpdateVersion) {
+        if (!s.isMajorUpgrade) {
+          const managedInstalled = g.rows.filter((r) => r.kind === 'managed' && r.entry?.installed)
+          const updates = findPatchUpdates(
+            g.id === 'node' ? 'node' : 'php',
+            managedInstalled.map((r) => r.version),
+            [s.targetUpdateVersion],
+          )
+          const oldMatch = managedInstalled.find((r) => updates[r.version] === s.targetUpdateVersion)
+          if (oldMatch) {
+            startPatchReplace(g, oldMatch.version, s.targetUpdateVersion, !!oldMatch.entry?.is_default)
+            continue
+          }
+        }
         const row = g.rows.find((r) => r.version === s.targetUpdateVersion && r.kind === 'managed')
         const entry: CatalogEntry = row?.entry ?? {
           id: g.id,
@@ -594,9 +704,28 @@ export function RuntimesPage() {
 
   const verifiedManaged = managedGroup?.rows.filter((r) => r.kind === 'managed' && verifiedKeys.has(r.key)) ?? []
   const visibleManaged = verifiedManaged.filter((r) => showPrerelease || !isPrerelease(r.version))
-  const installable = visibleManaged.filter((r) => !r.entry?.installed)
+  const installedRows = managedGroup?.rows.filter((r) => r.kind === 'custom' || r.entry?.installed) ?? []
+  const managedPatchUpdates = useMemo(() => {
+    if (!managedGroup) return {} as Record<string, string>
+    const installedVers = installedRows
+      .filter((r) => r.kind === 'managed' && r.entry?.installed)
+      .map((r) => r.version)
+    const availVers = visibleManaged
+      .filter((r) => !r.entry?.installed)
+      .map((r) => r.version)
+    return findPatchUpdates(managedGroup.id === 'node' ? 'node' : 'php', installedVers, availVers)
+  }, [managedGroup, installedRows, visibleManaged])
+  const patchUpdateTargets = new Set(Object.values(managedPatchUpdates))
+  const isSearchingVersions = versionSearch.trim() !== ''
+  const installable = visibleManaged.filter(
+    (r) => !r.entry?.installed && (isSearchingVersions || !patchUpdateTargets.has(r.version)),
+  )
   const unverifiedCount = managedGroup?.rows.filter((r) => r.kind === 'managed' && !r.entry?.installed && !verifiedKeys.has(r.key)).length ?? 0
-  const filteredOptions = visibleManaged.filter((row) => row.version.toLowerCase().includes(versionSearch.trim().toLowerCase()))
+  const filteredOptions = visibleManaged.filter(
+    (row) =>
+      (isSearchingVersions || !patchUpdateTargets.has(row.version)) &&
+      row.version.toLowerCase().includes(versionSearch.trim().toLowerCase()),
+  )
   const optionsByMajor = new Map<string, Row[]>()
   for (const row of filteredOptions) {
     const major = row.version.match(/^\d+/)?.[0] ?? 'Other'
@@ -614,7 +743,6 @@ export function RuntimesPage() {
   const selectedInstallPending = !!manageId && pending.has(`${manageId}@${selectedInstall}`)
   const isSelectedPrerelease = isPrerelease(selectedInstall)
   const installingChoice = selectedInstallEvent?.kind === 'progress' || selectedInstallPending
-  const installedRows = managedGroup?.rows.filter((r) => r.kind === 'custom' || r.entry?.installed) ?? []
   const eolFor = (version: string) => {
     const item = eolItems.find((i) => i.runtime === managedGroup?.id && i.version === version)
     return item ? eolLabel(item.status) : null
@@ -1041,7 +1169,8 @@ export function RuntimesPage() {
               >
                 {filteredOptions.length === 0 && dialogChecking && <option value="">Checking vendor list…</option>}
                 {filteredOptions.length === 0 && !dialogChecking && unverifiedCount > 0 && <option value="">Verifying cached versions…</option>}
-                {filteredOptions.length === 0 && !dialogChecking && unverifiedCount === 0 && installable.length === 0 && <option value="">All catalog versions are installed</option>}
+                {filteredOptions.length === 0 && !dialogChecking && unverifiedCount === 0 && installable.length === 0 && patchUpdateTargets.size > 0 && <option value="">Patch updates are shown below</option>}
+                {filteredOptions.length === 0 && !dialogChecking && unverifiedCount === 0 && installable.length === 0 && patchUpdateTargets.size === 0 && <option value="">All catalog versions are installed</option>}
                 {filteredOptions.length === 0 && !dialogChecking && versionSearch.trim() !== '' && verifiedManaged.length > 0 && <option value="">No versions match your search</option>}
                 {[...optionsByMajor].map(([major, rows]) => (
                   <optgroup key={major} label={major === 'Other' ? major : `Major ${major}`}>
@@ -1239,6 +1368,24 @@ export function RuntimesPage() {
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-0.5">
+                      {row.kind === 'managed' && managedPatchUpdates[row.version] && (() => {
+                        const patchVer = managedPatchUpdates[row.version]
+                        const patchKey = `${managedGroup.id}@${patchVer}`
+                        const isPatching = progress[patchKey]?.kind === 'progress' || pending.has(patchKey)
+                        return (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={isPatching}
+                            className="mr-1 h-7 gap-1 border-primary/40 bg-primary/10 px-2 text-xs font-medium text-primary hover:bg-primary hover:text-primary-foreground"
+                            onClick={() => startPatchReplace(managedGroup, row.version, patchVer, !!row.entry?.is_default)}
+                            title={`Install ${patchVer}, migrate settings/extensions, and replace ${row.version}`}
+                          >
+                            {isPatching ? <Spinner className="size-3" /> : <ArrowUpCircle className="size-3.5" />}
+                            {isPatching ? 'Updating…' : `Update ${patchVer}`}
+                          </Button>
+                        )
+                      })()}
                       {managedGroup.id === 'php' && (row.entry?.installed || row.kind === 'custom') && <>
                         <Button size="sm" variant="ghost" className="h-7 px-2 text-xs font-normal text-muted-foreground hover:text-foreground" onClick={() => setExtVersion(row.version)}><Puzzle className="size-3.5 opacity-70" /> Extensions</Button>
                         <Button size="sm" variant="ghost" className="h-7 px-2 text-xs font-normal text-muted-foreground hover:text-foreground" onClick={() => setXdebugVersion(row.version)}><Bug className="size-3.5 opacity-70" /> Xdebug</Button>

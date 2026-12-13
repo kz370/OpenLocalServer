@@ -804,7 +804,7 @@ export function initGlobalNotificationListeners() {
     )
 
     // Listen to runtime events (downloads, installs)
-    void listen<{ kind: string; id: string; version: string; state?: string; total?: number; done?: number; message?: string }>(
+    void listen<{ kind: string; id: string; version: string; state?: string; total?: number; downloaded?: number; message?: string }>(
       'runtime-event',
       (event) => {
         const e = event.payload
@@ -813,13 +813,18 @@ export function initGlobalNotificationListeners() {
         if (e.kind === 'progress') {
           let handle = activeProgressHandles.get(key)
           const title = `${e.id.toUpperCase()} ${e.version}`
+          const pct =
+            e.total && e.total > 0
+              ? Math.min(100, Math.round(((e.downloaded ?? 0) / e.total) * 100))
+              : null
+          const statusText = `${e.state ?? 'downloading'}${pct !== null ? ` (${pct}%)` : ''}`
           if (!handle) {
-            handle = notify.progress(title, e.state)
+            handle = notify.progress(title, statusText)
+            handle.update({ statusText, progress: pct })
             activeProgressHandles.set(key, handle)
           } else {
-            const pct = e.total && e.total > 0 ? Math.round(((e.done || 0) / e.total) * 100) : null
             handle.update({
-              statusText: `${e.state}${pct !== null ? ` (${pct}%)` : ''}`,
+              statusText,
               progress: pct,
             })
           }

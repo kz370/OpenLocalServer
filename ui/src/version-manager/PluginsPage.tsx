@@ -27,7 +27,12 @@ export function PluginsPage({
   const official = entries.filter((e) => e.source === 'official')
   const custom = entries.filter((e) => e.source === 'custom' || e.source === 'local')
 
-  const renderSection = (title: string, subtitle: string, list: VmRuntimeEntry[], emptyText?: string) => (
+  const renderSection = (
+    title: string,
+    subtitle: string,
+    list: VmRuntimeEntry[],
+    emptyAction?: { text: string; buttonLabel: string; onClick: () => void },
+  ) => (
     <section className="space-y-2.5">
       <div>
         <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -36,33 +41,40 @@ export function PluginsPage({
         <p className="text-xs text-muted-foreground/80">{subtitle}</p>
       </div>
       {list.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-card/50 px-4 py-5 text-center text-xs text-muted-foreground">
-          {emptyText}
-        </div>
+        emptyAction ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={emptyAction.onClick}
+            className="flex w-full flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-border bg-card/50 px-4 py-6 text-center text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:bg-card disabled:opacity-50"
+          >
+            <span>{emptyAction.text}</span>
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background/80 px-3 py-1.5 text-xs font-medium text-foreground shadow-sm">
+              <Plus className="size-3.5 text-primary" />
+              {emptyAction.buttonLabel}
+            </span>
+          </button>
+        ) : (
+          <div className="rounded-xl border border-dashed border-border bg-card/50 px-4 py-5 text-center text-xs text-muted-foreground" />
+        )
       ) : (
         <div className="space-y-2">
-          {list.map((entry) => (
+          {[...list]
+            .sort((a, b) => Number(b.enabled) - Number(a.enabled))
+            .map((entry) => (
             <div
               key={entry.id}
               className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card/80 px-4 py-3 transition-colors hover:border-border hover:bg-card"
             >
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <TechTile id={entry.id} className="size-9" />
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-foreground">{entry.name}</span>
-                    <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-                      {entry.source}
-                    </Badge>
                     {entry.versions.length > 0 && (
                       <span className="font-mono text-[11px] text-muted-foreground">
                         {entry.versions.length} version{entry.versions.length === 1 ? '' : 's'}
                       </span>
-                    )}
-                    {entry.installed.length > 0 && (
-                      <Badge variant="success" className="px-1.5 py-0 text-[10px]">
-                        {entry.installed.length} installed
-                      </Badge>
                     )}
                   </div>
                   <p className="truncate text-xs text-muted-foreground">{entry.description}</p>
@@ -70,6 +82,18 @@ export function PluginsPage({
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
+                <span className="flex w-16 justify-end">
+                  <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                    {entry.source}
+                  </Badge>
+                </span>
+                <span className="flex w-20 justify-end">
+                  {entry.installed.length > 0 && (
+                    <Badge variant="success" className="px-1.5 py-0 text-[10px] tabular-nums">
+                      {entry.installed.length} installed
+                    </Badge>
+                  )}
+                </span>
                 {entry.raw_yaml && (
                   <Button
                     size="sm"
@@ -148,7 +172,11 @@ export function PluginsPage({
         'Custom runtimes & plugins',
         'Added via Form, Local folder, or YAML. Duplicate IDs are prevented automatically.',
         custom,
-        'No custom runtimes yet. Click "Add runtime" to add one with a form, folder, or YAML.',
+        {
+          text: 'No custom runtimes yet. Click here to add one with a form, local folder, or YAML.',
+          buttonLabel: 'Add runtime',
+          onClick: onOpenAdd,
+        },
       )}
 
       </div>

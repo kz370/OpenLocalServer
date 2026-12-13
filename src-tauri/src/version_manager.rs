@@ -430,10 +430,17 @@ fn vm_refresh(tool: String, state: State<'_, VmState>) -> Result<(), Diagnostic>
     state
         .rt
         .refresh_online_catalog(&lower)
-        .map_err(|e| Diagnostic {
-            problem: format!("Could not refresh {lower} versions."),
-            cause: e,
-            fix: Some("Check your internet connection and try again.".into()),
+        .map_err(|e| {
+            let fix = if e.contains("Online version lists are not available") {
+                "This tool uses the built-in OLS catalog versions."
+            } else {
+                "Check your internet connection and try again."
+            };
+            Diagnostic {
+                problem: format!("Could not refresh {lower} versions."),
+                cause: e,
+                fix: Some(fix.into()),
+            }
         })
 }
 
@@ -461,13 +468,22 @@ fn vm_pause(
     paused: bool,
     state: State<'_, VmState>,
 ) -> Result<(), Diagnostic> {
-    let t = Tool::parse(&tool)?;
+    let lower = tool.trim().to_ascii_lowercase();
+    if !matches!(lower.as_str(), "python" | "node" | "php")
+        && !pathmgr::plugins::is_ols_cli_tool(&lower)
+    {
+        return Err(Diagnostic {
+            problem: format!("Unsupported runtime \"{tool}\"."),
+            cause: "Not a built-in or OLS-managed CLI runtime.".into(),
+            fix: None,
+        });
+    }
     let v = pathmgr::validate_version(&version)?;
     state
         .rt
-        .pause_install(t.id(), &v, paused)
+        .pause_install(&lower, &v, paused)
         .map_err(|e| Diagnostic {
-            problem: format!("Could not pause/resume {} {v}.", t.display_name()),
+            problem: format!("Could not pause/resume {lower} {v}."),
             cause: e,
             fix: None,
         })
@@ -475,10 +491,19 @@ fn vm_pause(
 
 #[tauri::command]
 fn vm_cancel(tool: String, version: String, state: State<'_, VmState>) -> Result<(), Diagnostic> {
-    let t = Tool::parse(&tool)?;
+    let lower = tool.trim().to_ascii_lowercase();
+    if !matches!(lower.as_str(), "python" | "node" | "php")
+        && !pathmgr::plugins::is_ols_cli_tool(&lower)
+    {
+        return Err(Diagnostic {
+            problem: format!("Unsupported runtime \"{tool}\"."),
+            cause: "Not a built-in or OLS-managed CLI runtime.".into(),
+            fix: None,
+        });
+    }
     let v = pathmgr::validate_version(&version)?;
-    state.rt.cancel_install(t.id(), &v).map_err(|e| Diagnostic {
-        problem: format!("Could not cancel {} {v}.", t.display_name()),
+    state.rt.cancel_install(&lower, &v).map_err(|e| Diagnostic {
+        problem: format!("Could not cancel {lower} {v}."),
         cause: e,
         fix: None,
     })

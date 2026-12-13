@@ -206,7 +206,12 @@ export function ToolPage({
             No OLS-managed {meta.label} versions installed yet. Install one below.
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/80 bg-card/60">
+            <div className="hidden items-center gap-3 bg-muted/40 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground sm:flex">
+              <span className="w-36 shrink-0">Version</span>
+              <span className="min-w-0 flex-1">Command / Alias</span>
+              <span className="shrink-0 text-right">Actions</span>
+            </div>
             {installed.map((ver) => {
               const rowAliases: AliasStatus[] = aliases.filter((a) => a.version === ver)
               const updateVer = patchUpdates[ver] ?? null
@@ -214,16 +219,17 @@ export function ToolPage({
               const updateActive = updateVer ? activeInstalls[`${tool}@${updateVer}`] : undefined
               if (updateActive && updateVer) {
                 return (
-                  <InstallProgress
-                    key={ver}
-                    version={ver}
-                    targetVersion={updateVer}
-                    install={updateActive}
-                    onPauseToggle={() =>
-                      onPauseToggle(updateVer, updateActive.state !== 'paused')
-                    }
-                    onCancel={() => onCancelInstall(updateVer)}
-                  />
+                  <div key={ver} className="p-2">
+                    <InstallProgress
+                      version={ver}
+                      targetVersion={updateVer}
+                      install={updateActive}
+                      onPauseToggle={() =>
+                        onPauseToggle(updateVer, updateActive.state !== 'paused')
+                      }
+                      onCancel={() => onCancelInstall(updateVer)}
+                    />
+                  </div>
                 )
               }
               return (
@@ -326,33 +332,34 @@ export function ToolPage({
               : 'No additional versions listed. Click Refresh to load the online catalog.'}
           </div>
         ) : (
-          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+          <div className="max-h-72 divide-y divide-border/60 overflow-y-auto rounded-xl border border-border/80 bg-card/60">
             {available.slice(0, 80).map((ver) => {
               const key = `${tool}@${ver}`
               const active = activeInstalls[key]
               if (active) {
                 return (
-                  <InstallProgress
-                    key={ver}
-                    version={ver}
-                    install={active}
-                    onPauseToggle={() => onPauseToggle(ver, active.state !== 'paused')}
-                    onCancel={() => onCancelInstall(ver)}
-                  />
+                  <div key={ver} className="p-2">
+                    <InstallProgress
+                      version={ver}
+                      install={active}
+                      onPauseToggle={() => onPauseToggle(ver, active.state !== 'paused')}
+                      onCancel={() => onCancelInstall(ver)}
+                    />
+                  </div>
                 )
               }
               return (
                 <div
                   key={ver}
-                  className="flex items-center justify-between gap-4 rounded-xl border border-border/80 bg-card/80 px-4 py-3 transition-colors hover:border-border hover:bg-card"
+                  className="flex items-center justify-between gap-4 px-3 py-2 transition-colors hover:bg-muted/40"
                 >
-                  <span className="min-w-24 shrink-0 font-mono text-sm font-semibold tracking-tight">
+                  <span className="min-w-24 shrink-0 font-mono text-[13px] font-semibold tracking-tight">
                     {ver}
                   </span>
                   <Button
                     size="sm"
                     variant="outline"
-                    className="h-8 rounded-lg text-xs"
+                    className="h-7 rounded-md px-2.5 text-[11px]"
                     onClick={() => onInstall(ver)}
                     disabled={busy}
                   >

@@ -225,4 +225,14 @@ export type CoreResponse =
       type: 'app_cache_cleaned'
       report: { freed_bytes: number; removed_files: number; warnings: string[] }
     }
+  | {
+      type: 'runtime_patch_migrated'
+      report: {
+        tool: string
+        from: string
+        to: string
+        copied_items: string[]
+        warnings: string[]
+      }
+    }
 // @@ts-responses-end

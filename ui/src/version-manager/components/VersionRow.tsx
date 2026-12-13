@@ -46,40 +46,40 @@ export function VersionRow({
   return (
     <div
       className={cn(
-        'flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 transition-colors',
-        isDefault
-          ? 'border-primary/40 bg-primary/5 shadow-xs'
-          : 'border-border/80 bg-card/80 hover:border-border hover:bg-card',
+        'flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 text-xs transition-colors sm:flex-nowrap',
+        isDefault ? 'bg-primary/8 hover:bg-primary/12' : 'hover:bg-muted/40',
       )}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-        <span className="min-w-24 shrink-0 font-mono text-sm font-semibold tracking-tight text-foreground">
+      <div className="flex w-36 shrink-0 items-center gap-2">
+        <span className="font-mono text-[13px] font-semibold tracking-tight text-foreground">
           {version}
         </span>
 
         {isDefault && (
-          <Badge variant="success" className="gap-1 px-2 py-0.5 text-[11px]">
-            <Check className="size-3" />
+          <Badge variant="success" className="gap-1 px-1.5 py-0 text-[10px]">
+            <Check className="size-2.5" />
             Default
           </Badge>
         )}
+      </div>
 
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
         {aliases.length === 0 && (
           <div
-            className="inline-flex items-center gap-2 rounded-full border border-dashed border-border/80 bg-muted/40 px-2.5 py-1 text-[11px] text-muted-foreground"
+            className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-dashed border-border/70 bg-muted/30 px-2 py-0.5 text-[11px] text-muted-foreground"
             title={
               isDefault
                 ? `Default command on PATH: ${fallbackCmd}`
                 : `No alias set — run this version with: ${fallbackCmd}`
             }
           >
-            <span className="font-mono">{fallbackCmd}</span>
+            <span className="truncate font-mono">{fallbackCmd}</span>
             <button
               type="button"
               onClick={() => copyName(fallbackCmd)}
               aria-label={`Copy ${fallbackCmd}`}
               title={`Copy ${fallbackCmd}`}
-              className="rounded p-0.5 text-primary/80 transition-colors hover:bg-primary/15 hover:text-primary"
+              className="shrink-0 rounded p-0.5 text-primary/80 transition-colors hover:bg-primary/15 hover:text-primary"
             >
               {copied === fallbackCmd ? (
                 <Check className="size-3 text-success" />
@@ -94,7 +94,7 @@ export function VersionRow({
           <div
             key={a.name}
             className={cn(
-              'inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs',
+              'inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px]',
               a.broken
                 ? 'border-destructive/50 bg-destructive/10 text-destructive'
                 : 'border-border bg-muted/60 text-foreground',
@@ -109,7 +109,7 @@ export function VersionRow({
             >
               {a.name}
             </button>
-            <span className="flex items-center gap-1.5 border-l border-border/70 pl-1.5">
+            <span className="flex items-center gap-1 border-l border-border/70 pl-1">
               <button
                 type="button"
                 onClick={() => copyName(a.name)}
@@ -148,18 +148,18 @@ export function VersionRow({
         ))}
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center justify-end gap-1">
         {updateVersion && onUpdate && (
           <Button
             size="sm"
             variant="outline"
             onClick={onUpdate}
             disabled={busy}
-            className="h-8 gap-1.5 rounded-lg border-primary/40 bg-primary/10 text-xs font-medium text-primary hover:bg-primary hover:text-primary-foreground"
+            className="h-7 gap-1 rounded-md border-primary/40 bg-primary/10 px-2 text-[11px] font-medium text-primary hover:bg-primary hover:text-primary-foreground"
             title={`Download ${updateVersion}, move default/aliases over, and remove ${version}`}
           >
-            <ArrowUpCircle className="size-3.5" />
-            Update to {updateVersion}
+            <ArrowUpCircle className="size-3" />
+            Update {updateVersion}
           </Button>
         )}
         {!isDefault && (
@@ -168,7 +168,7 @@ export function VersionRow({
             variant="outline"
             onClick={onSetDefault}
             disabled={busy}
-            className="h-8 rounded-lg text-xs font-medium hover:border-primary hover:bg-primary hover:text-primary-foreground"
+            className="h-7 rounded-md px-2.5 text-[11px] font-medium hover:border-primary hover:bg-primary hover:text-primary-foreground"
             title="Set as the default version used by plain php / node / python commands."
           >
             Set as default
@@ -179,10 +179,10 @@ export function VersionRow({
           variant="ghost"
           onClick={onAddAlias}
           disabled={busy}
-          className="h-8 rounded-lg px-2.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="h-7 gap-1 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
           title="Add a custom command name (e.g. php83, node18, py311)"
         >
-          <Plus className="size-3.5" />
+          <Plus className="size-3" />
           Alias
         </Button>
         <Button
@@ -190,7 +190,7 @@ export function VersionRow({
           variant="ghost"
           onClick={onRemoveVersion}
           disabled={busy || isDefault}
-          className="h-8 w-8 rounded-lg p-0 text-destructive/80 hover:bg-destructive/15 hover:text-destructive disabled:text-muted-foreground disabled:opacity-35"
+          className="h-7 w-7 rounded-md p-0 text-destructive/80 hover:bg-destructive/15 hover:text-destructive disabled:text-muted-foreground disabled:opacity-35"
           title={
             isDefault
               ? 'Set another version as default before removing this one.'
