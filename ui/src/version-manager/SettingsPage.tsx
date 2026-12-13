@@ -28,13 +28,15 @@ export function SettingsPage({
   const realShadows = status?.shadowed.filter((s) => !s.alias_stub) ?? []
 
   return (
-    <div className="flex flex-col gap-5 p-6">
-      <header>
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="shrink-0 border-b border-border/60 bg-background/95 px-6 py-4 backdrop-blur-md">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">Settings</h1>
         <p className="text-sm text-muted-foreground">
           Configure AI tool permissions, system PATH priority, and managed files.
         </p>
       </header>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6">
 
       <section className="rounded-lg border border-border bg-card p-4">
         <div className="flex items-start justify-between gap-4">
@@ -141,6 +143,7 @@ export function SettingsPage({
           </Button>
         </div>
       </section>
+      </div>
     </div>
   )
 }

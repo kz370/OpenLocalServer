@@ -404,7 +404,7 @@ export function VersionManagerWindow() {
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 overflow-y-auto">
+        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {activeView === 'plugins' ? (
             <PluginsPage
               entries={pluginEntries}

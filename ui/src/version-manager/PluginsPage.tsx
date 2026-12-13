@@ -110,8 +110,8 @@ export function PluginsPage({
   )
 
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-border/60 bg-background/95 px-6 py-4 backdrop-blur-md">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-foreground">
             Runtimes &amp; Plugins
@@ -126,6 +126,8 @@ export function PluginsPage({
           Add runtime
         </Button>
       </header>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
 
       {renderSection(
         'Built-in runtimes',
@@ -148,6 +150,8 @@ export function PluginsPage({
         custom,
         'No custom runtimes yet. Click "Add runtime" to add one with a form, folder, or YAML.',
       )}
+
+      </div>
 
       {viewingYaml && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">

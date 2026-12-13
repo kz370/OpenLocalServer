@@ -19,8 +19,8 @@ export function PluginToolPage({
   const installedSet = new Set(entry.installed)
 
   return (
-    <div className="flex flex-col gap-5 p-6">
-      <header className="flex items-center gap-3">
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex shrink-0 items-center gap-3 border-b border-border/60 bg-background/95 px-6 py-4 backdrop-blur-md">
         <TechTile id={entry.id} className="size-10" />
         <div>
           <div className="flex items-center gap-2">
@@ -33,6 +33,7 @@ export function PluginToolPage({
         </div>
       </header>
 
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6">
       <section className="space-y-2.5">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Versions in YAML manifest ({entry.versions.length})
@@ -87,6 +88,7 @@ export function PluginToolPage({
           })}
         </div>
       </section>
+      </div>
     </div>
   )
 }
