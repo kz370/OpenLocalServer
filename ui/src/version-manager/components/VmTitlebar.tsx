@@ -1,4 +1,5 @@
 import { Copy, Minus, Square, X } from 'lucide-react'
+import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
 import { useWindowState } from '@/lib/hooks'
@@ -55,7 +56,12 @@ export function VmTitlebar() {
           </button>
           <button
             type="button"
-            onClick={action((win) => void win.close().catch(() => undefined))}
+            onClick={() => {
+              if (!isTauri()) return
+              void invoke('vm_close_window').catch(() =>
+                void getCurrentWindow().close().catch(() => undefined),
+              )
+            }}
             title="Close"
             aria-label="Close"
             className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-destructive hover:text-destructive-foreground"

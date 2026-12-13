@@ -1,6 +1,7 @@
 //! Standalone Windows PATH Version Manager window (`OLS.exe --version-manager`)
 //! and headless CLI modes (`--pathmgr-revert`, `--pathmgr-system apply|revert`).
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -17,6 +18,7 @@ const VM_WINDOW_TITLE: &str = "OLS Version Manager";
 struct VmState {
     paths: AppPaths,
     rt: Arc<RuntimeManager>,
+    close_to_tray: Arc<AtomicBool>,
 }
 
 impl VmState {
@@ -100,7 +102,7 @@ fn acquire_vm_single_instance() -> Option<windows::Win32::Foundation::HANDLE> {
     use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
     use windows::Win32::System::Threading::CreateMutexW;
     use windows::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE,
+        FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
     };
 
     let mutex_name: Vec<u16> = OsStr::new(r"Local\OLS.VersionManager")
@@ -116,6 +118,7 @@ fn acquire_vm_single_instance() -> Option<windows::Win32::Foundation::HANDLE> {
                 .collect();
             if let Ok(hwnd) = FindWindowW(None, PCWSTR(title.as_ptr())) {
                 if !hwnd.0.is_null() {
+                    let _ = ShowWindow(hwnd, SW_SHOW);
                     let _ = ShowWindow(hwnd, SW_RESTORE);
                     let _ = SetForegroundWindow(hwnd);
                 }
@@ -238,9 +241,11 @@ fn run_version_manager() {
     }
 
     let rt = Arc::new(RuntimeManager::new(paths.clone()));
+    let close_to_tray = Arc::new(AtomicBool::new(read_close_to_tray(&paths)));
     let state = VmState {
         paths: paths.clone(),
         rt: rt.clone(),
+        close_to_tray: close_to_tray.clone(),
     };
 
     let bg_paths = paths.clone();
@@ -281,6 +286,7 @@ fn run_version_manager() {
             vm_set_mcp_write,
             vm_get_close_to_tray,
             vm_set_close_to_tray,
+            vm_close_window,
         ])
         .setup(move |app| {
             // Destroy the auto-created hidden `main` window from tauri.conf.json.
@@ -310,11 +316,11 @@ fn run_version_manager() {
             let win = builder.build()?;
 
             let handle_for_close = app.handle().clone();
-            let close_paths = bg_paths.clone();
+            let close_flag = close_to_tray.clone();
             let win_for_close = win.clone();
             win.on_window_event(move |event| {
                 if let WindowEvent::CloseRequested { api, .. } = event {
-                    if read_close_to_tray(&close_paths) {
+                    if close_flag.load(Ordering::Relaxed) {
                         api.prevent_close();
                         let _ = ensure_vm_tray(&handle_for_close);
                         let _ = win_for_close.hide();
@@ -788,7 +794,7 @@ fn ensure_vm_tray(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
 
 #[tauri::command]
 fn vm_get_close_to_tray(state: State<'_, VmState>) -> bool {
-    read_close_to_tray(&state.paths)
+    state.close_to_tray.load(Ordering::Relaxed)
 }
 
 #[tauri::command]
@@ -807,8 +813,21 @@ fn vm_set_close_to_tray(
         cause: e.to_string(),
         fix: None,
     })?;
+    state.close_to_tray.store(enabled, Ordering::Relaxed);
     if !enabled {
         let _ = app.remove_tray_by_id(VM_TRAY_ID);
     }
     Ok(())
+}
+
+#[tauri::command]
+fn vm_close_window(app: tauri::AppHandle, state: State<'_, VmState>) {
+    if state.close_to_tray.load(Ordering::Relaxed) {
+        let _ = ensure_vm_tray(&app);
+        if let Some(w) = app.get_webview_window(VM_WINDOW_LABEL) {
+            let _ = w.hide();
+        }
+    } else {
+        app.exit(0);
+    }
 }
