@@ -206,4 +206,22 @@ export type CoreResponse =
   | { type: 'site_bundle_preview'; preview: BundlePreview }
   | { type: 'site_bundle_imported'; result: BundleImportResult }
   | { type: 'app_guide'; markdown: string; version: string }
+  | {
+      type: 'app_cache_scan'
+      report: {
+        items: {
+          id: string
+          label: string
+          description: string
+          bytes: number
+          files: number
+          default_selected: boolean
+        }[]
+        total_bytes: number
+      }
+    }
+  | {
+      type: 'app_cache_cleaned'
+      report: { freed_bytes: number; removed_files: number; warnings: string[] }
+    }
 // @@ts-responses-end

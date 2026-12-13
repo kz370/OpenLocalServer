@@ -1599,4 +1599,8 @@ pub enum CoreCommand {
         old_version: String,
         new_version: String,
     },
+    ScanAppCache,
+    CleanAppCache {
+        item_ids: Vec<String>,
+    },
 }

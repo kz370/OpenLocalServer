@@ -490,4 +490,6 @@ export type CoreCommand =
   | { type: 'dismiss_task'; id: string }
   | { type: 'clear_finished_tasks' }
   | { type: 'get_app_guide'; version?: string | null }
+  | { type: 'scan_app_cache' }
+  | { type: 'clean_app_cache'; item_ids: string[] }
 // @@ts-commands-end

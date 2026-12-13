@@ -703,5 +703,11 @@ pub enum CoreResponse {
     RuntimePatchMigrated {
         report: crate::pathmgr::migrate::MigrationReport,
     },
+    AppCacheScan {
+        report: crate::pathmgr::cache::CacheScanReport,
+    },
+    AppCacheCleaned {
+        report: crate::pathmgr::cache::CacheCleanReport,
+    },
     // @@responses-end
 }

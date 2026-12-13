@@ -47,6 +47,14 @@ impl Core {
                 old_version,
                 new_version,
             } => self.cmd_migrate_runtime_patch(&tool, &old_version, &new_version),
+            CoreCommand::ScanAppCache => Ok(CoreResponse::AppCacheScan {
+                report: crate::pathmgr::cache::scan_app_cache(&self.inner.paths),
+            }),
+            CoreCommand::CleanAppCache { item_ids } => {
+                crate::pathmgr::cache::clean_app_cache(&self.inner.paths, &item_ids)
+                    .map(|report| CoreResponse::AppCacheCleaned { report })
+                    .map_err(diag_err)
+            }
             other => return Err(other),
         };
         Ok(res)
