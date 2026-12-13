@@ -250,7 +250,7 @@ export interface VmRuntimeEntry {
   id: string
   name: string
   description: string
-  source: 'core' | 'official' | 'custom'
+  source: 'core' | 'official' | 'ols' | 'local' | 'custom'
   enabled: boolean
   removable: boolean
   author: string
@@ -292,6 +292,13 @@ export const vmApi = {
   pluginSetEnabled: (id: string, enabled: boolean) =>
     invoke<VmRuntimeEntry[]>('vm_plugin_set_enabled', { id, enabled }),
   pluginAddYaml: (yaml: string) => invoke<VmRuntimeEntry>('vm_plugin_add_yaml', { yaml }),
+  pluginAddLocal: (params: {
+    id: string
+    name: string
+    version: string
+    binDir: string
+    binary: string
+  }) => invoke<VmRuntimeEntry>('vm_plugin_add_local', params),
   pluginRemove: (id: string) => invoke<VmRuntimeEntry[]>('vm_plugin_remove', { id }),
   pluginInstallVersion: (pluginId: string, version: string) =>
     invoke<string>('vm_plugin_install_version', { pluginId, version }),

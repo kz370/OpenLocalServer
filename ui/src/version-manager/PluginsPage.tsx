@@ -23,8 +23,9 @@ export function PluginsPage({
   const [viewingYaml, setViewingYaml] = useState<VmRuntimeEntry | null>(null)
 
   const core = entries.filter((e) => e.source === 'core')
+  const olsTools = entries.filter((e) => e.source === 'ols')
   const official = entries.filter((e) => e.source === 'official')
-  const custom = entries.filter((e) => e.source === 'custom')
+  const custom = entries.filter((e) => e.source === 'custom' || e.source === 'local')
 
   const renderSection = (title: string, subtitle: string, list: VmRuntimeEntry[], emptyText?: string) => (
     <section className="space-y-2.5">
@@ -122,7 +123,7 @@ export function PluginsPage({
         </div>
         <Button size="sm" onClick={onOpenAdd} disabled={busy} className="gap-1.5 rounded-lg">
           <Plus className="size-3.5" />
-          Add plugin (YAML)
+          Add runtime
         </Button>
       </header>
 
@@ -132,15 +133,20 @@ export function PluginsPage({
         core,
       )}
       {renderSection(
+        'OLS-managed CLI & server tools',
+        'Already managed by OLS with online release feeds and SHA-256 verification.',
+        olsTools,
+      )}
+      {renderSection(
         'Official YAML plugins',
-        'Curated manifests shipped with OLS (SHA-256 verified).',
+        'Curated single-version manifests shipped with OLS (SHA-256 verified).',
         official,
       )}
       {renderSection(
-        'Custom YAML plugins',
-        'User-added plugins stored in pathmgr/plugins/. Duplicate IDs are prevented automatically.',
+        'Custom runtimes & plugins',
+        'Added via Form, Local folder, or YAML. Duplicate IDs are prevented automatically.',
         custom,
-        'No custom plugins yet. Click "Add plugin (YAML)" to import or paste one.',
+        'No custom runtimes yet. Click "Add runtime" to add one with a form, folder, or YAML.',
       )}
 
       {viewingYaml && (

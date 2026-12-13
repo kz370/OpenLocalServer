@@ -44,14 +44,50 @@ const OFFICIAL_PLUGINS: &[(&str, &str)] = &[
     ("dotnet", include_str!("../../catalog/plugins/dotnet.yaml")),
 ];
 
+pub const OLS_CLI_TOOLS: &[(&str, &str, &str)] = &[
+    ("git", "Git", "Portable Git command-line tools (git.exe)."),
+    ("sqlite", "SQLite", "SQLite CLI (sqlite3.exe)."),
+    ("k6", "k6", "Load testing CLI (k6.exe)."),
+    ("caddy", "Caddy", "Caddy web server CLI (caddy.exe)."),
+    ("nginx", "Nginx", "Nginx web server CLI (nginx.exe)."),
+    ("mariadb", "MariaDB", "MariaDB database server & CLI."),
+    (
+        "postgres",
+        "PostgreSQL",
+        "PostgreSQL database server & psql CLI.",
+    ),
+    ("mongodb", "MongoDB", "MongoDB database server."),
+    ("redis", "Redis", "Redis server & redis-cli."),
+    ("apache", "Apache", "Apache HTTP Server."),
+    ("memcached", "Memcached", "Memcached server."),
+    ("mailpit", "Mailpit", "Mailpit local SMTP & web UI."),
+];
+
+pub fn is_ols_cli_tool(id: &str) -> bool {
+    let lower = id.trim().to_ascii_lowercase();
+    OLS_CLI_TOOLS.iter().any(|(tid, _, _)| *tid == lower)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LocalRuntimeEntry {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub bin_dir: String,
+    pub binary: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VmPluginConfig {
     /// Core runtimes (`python`, `node`, `php`) disabled by the user.
     #[serde(default)]
     pub disabled_core: Vec<String>,
-    /// Official or custom plugin IDs enabled in the Version Manager sidebar.
+    /// Official, OLS CLI tool, local, or custom plugin IDs enabled in the Version Manager sidebar.
     #[serde(default)]
     pub enabled_plugins: Vec<String>,
+    /// User-registered local folder runtimes (no YAML or download required).
+    #[serde(default)]
+    pub local_runtimes: Vec<LocalRuntimeEntry>,
 }
 
 impl Default for VmPluginConfig {
@@ -59,6 +95,7 @@ impl Default for VmPluginConfig {
         Self {
             disabled_core: Vec::new(),
             enabled_plugins: Vec::new(),
+            local_runtimes: Vec::new(),
         }
     }
 }
@@ -255,6 +292,51 @@ pub fn list_entries(paths: &AppPaths, rt: &RuntimeManager) -> Vec<VmRuntimeEntry
         }
     }
 
+    for &(id, name, desc) in OLS_CLI_TOOLS {
+        let enabled = cfg
+            .enabled_plugins
+            .iter()
+            .any(|e| e.eq_ignore_ascii_case(id));
+        out.push(VmRuntimeEntry {
+            id: id.into(),
+            name: name.into(),
+            description: desc.into(),
+            source: "ols".into(),
+            enabled,
+            removable: false,
+            author: "OpenLocalServer".into(),
+            plugin_version: env!("CARGO_PKG_VERSION").into(),
+            versions: Vec::new(),
+            installed: rt.installed_versions(id),
+            raw_yaml: None,
+        });
+    }
+
+    for local in &cfg.local_runtimes {
+        let enabled = cfg
+            .enabled_plugins
+            .iter()
+            .any(|e| e.eq_ignore_ascii_case(&local.id));
+        let exists = Path::new(&local.bin_dir).join(&local.binary).is_file();
+        out.push(VmRuntimeEntry {
+            id: local.id.clone(),
+            name: local.name.clone(),
+            description: format!("Local folder: {}", local.bin_dir),
+            source: "local".into(),
+            enabled,
+            removable: true,
+            author: "Local".into(),
+            plugin_version: local.version.clone(),
+            versions: vec![local.version.clone()],
+            installed: if exists {
+                vec![local.version.clone()]
+            } else {
+                Vec::new()
+            },
+            raw_yaml: None,
+        });
+    }
+
     for (m, raw) in load_custom_manifests(paths) {
         let enabled = cfg
             .enabled_plugins
@@ -303,6 +385,11 @@ pub fn set_enabled(
         }
     } else {
         let exists = OFFICIAL_PLUGINS.iter().any(|(pid, _)| *pid == lower)
+            || is_ols_cli_tool(&lower)
+            || cfg
+                .local_runtimes
+                .iter()
+                .any(|l| l.id.eq_ignore_ascii_case(&lower))
             || load_custom_manifests(paths)
                 .iter()
                 .any(|(m, _)| m.id.eq_ignore_ascii_case(&lower));
@@ -437,7 +524,87 @@ pub fn add_custom_yaml(
         })
 }
 
-/// Remove a custom YAML plugin (built-in runtimes and official plugins cannot be removed).
+/// Register a local folder runtime (no YAML or download required).
+pub fn add_local_runtime(
+    paths: &AppPaths,
+    raw_id: &str,
+    name: &str,
+    version: &str,
+    bin_dir: &str,
+    binary: &str,
+    rt: &RuntimeManager,
+) -> Result<VmRuntimeEntry, Diagnostic> {
+    let id = validate_plugin_id(raw_id)?;
+    let trimmed_name = name.trim();
+    if trimmed_name.is_empty() {
+        return Err(Diagnostic {
+            problem: "Runtime name is required.".into(),
+            cause: "The name field was empty.".into(),
+            fix: Some("Enter a display name such as Flutter or PostgreSQL CLI.".into()),
+        });
+    }
+    let ver = super::validate_version(version)?;
+    let dir_path = Path::new(bin_dir.trim());
+    if !dir_path.is_dir() {
+        return Err(Diagnostic {
+            problem: "The selected folder does not exist.".into(),
+            cause: dir_path.display().to_string(),
+            fix: Some("Choose a valid folder containing the runtime executable.".into()),
+        });
+    }
+    let exe_name = binary.trim();
+    if exe_name.is_empty() || exe_name.contains(['/', '\\']) || exe_name.contains("..") {
+        return Err(Diagnostic {
+            problem: "Invalid executable filename.".into(),
+            cause: format!("\"{exe_name}\" must be a plain filename."),
+            fix: Some("Enter just the filename, e.g. flutter.bat or go.exe.".into()),
+        });
+    }
+    if !dir_path.join(exe_name).is_file() {
+        return Err(Diagnostic {
+            problem: format!("Could not find \"{exe_name}\" inside the selected folder."),
+            cause: dir_path.join(exe_name).display().to_string(),
+            fix: Some("Check the executable name and folder path.".into()),
+        });
+    }
+
+    let existing = list_entries(paths, rt);
+    if existing.iter().any(|e| e.id.eq_ignore_ascii_case(&id)) {
+        return Err(Diagnostic {
+            problem: format!("Duplicate runtime id \"{id}\"."),
+            cause: "A runtime or plugin with this id already exists.".into(),
+            fix: Some("Choose a unique id or remove the existing custom entry first.".into()),
+        });
+    }
+
+    let mut cfg = load_config(paths);
+    cfg.local_runtimes.push(LocalRuntimeEntry {
+        id: id.clone(),
+        name: trimmed_name.to_string(),
+        version: ver,
+        bin_dir: dir_path.display().to_string(),
+        binary: exe_name.to_string(),
+    });
+    if !cfg
+        .enabled_plugins
+        .iter()
+        .any(|e| e.eq_ignore_ascii_case(&id))
+    {
+        cfg.enabled_plugins.push(id.clone());
+    }
+    save_config(paths, &cfg)?;
+
+    list_entries(paths, rt)
+        .into_iter()
+        .find(|e| e.id.eq_ignore_ascii_case(&id))
+        .ok_or_else(|| Diagnostic {
+            problem: "Local runtime was saved but could not be reloaded.".into(),
+            cause: id,
+            fix: None,
+        })
+}
+
+/// Remove a custom YAML plugin or local folder runtime (built-ins and official plugins cannot be removed).
 pub fn remove_custom(
     paths: &AppPaths,
     id: &str,
@@ -446,10 +613,11 @@ pub fn remove_custom(
     let lower = validate_plugin_id(id)?;
     if CORE_RUNTIMES.iter().any(|(cid, _, _)| *cid == lower)
         || OFFICIAL_PLUGINS.iter().any(|(pid, _)| *pid == lower)
+        || is_ols_cli_tool(&lower)
     {
         return Err(Diagnostic {
             problem: format!("Cannot remove built-in runtime/plugin \"{id}\"."),
-            cause: "Only user-added custom YAML plugins can be deleted.".into(),
+            cause: "Only user-added custom YAML plugins and local runtimes can be deleted.".into(),
             fix: Some("Disable it instead using the toggle switch.".into()),
         });
     }
@@ -467,6 +635,8 @@ pub fn remove_custom(
     }
 
     let mut cfg = load_config(paths);
+    cfg.local_runtimes
+        .retain(|l| l.id.to_ascii_lowercase() != lower);
     cfg.enabled_plugins
         .retain(|e| e.to_ascii_lowercase() != lower);
     save_config(paths, &cfg)?;

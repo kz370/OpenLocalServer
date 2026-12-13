@@ -22,6 +22,7 @@ import { CleanCacheDialog } from './components/CleanCacheDialog'
 import { SystemPriorityDialog } from './components/SystemPriorityDialog'
 import { VmTitlebar } from './components/VmTitlebar'
 import type { ActiveInstall } from './components/InstallProgress'
+import { OlsToolPage } from './OlsToolPage'
 import { PluginsPage } from './PluginsPage'
 import { PluginToolPage } from './PluginToolPage'
 import { SettingsPage } from './SettingsPage'
@@ -425,29 +426,49 @@ export function VersionManagerWindow() {
               onRequestRemove={(entry) => setConfirmRemovePlugin(entry)}
             />
           ) : activePlugin ? (
-            <PluginToolPage
-              entry={activePlugin}
-              busy={busy}
-              onInstall={(ver) => {
-                void runAction(
-                  `Downloading & verifying ${activePlugin.name} ${ver}…`,
-                  async () => {
-                    await vmApi.pluginInstallVersion(activePlugin.id, ver)
+            activePlugin.source === 'ols' ? (
+              <OlsToolPage
+                entry={activePlugin}
+                activeInstalls={activeInstalls}
+                busy={busy}
+                onError={(d) => setError(d)}
+                onToast={(msg) => showToast(msg)}
+                onPauseToggle={(id, ver, paused) =>
+                  void vmApi
+                    .pause(id as VmTool, ver, paused)
+                    .catch((e) => setError(parseDiagnostic(e)))
+                }
+                onCancelInstall={(id, ver) =>
+                  void vmApi
+                    .cancel(id as VmTool, ver)
+                    .catch((e) => setError(parseDiagnostic(e)))
+                }
+              />
+            ) : (
+              <PluginToolPage
+                entry={activePlugin}
+                busy={busy}
+                onInstall={(ver) => {
+                  void runAction(
+                    `Downloading & verifying ${activePlugin.name} ${ver}…`,
+                    async () => {
+                      await vmApi.pluginInstallVersion(activePlugin.id, ver)
+                      const updated = await vmApi.pluginsList()
+                      setPluginEntries(updated)
+                      showToast(`Installed ${activePlugin.name} ${ver}.`)
+                    },
+                  )
+                }}
+                onRemove={(ver) => {
+                  void runAction(`Removing ${activePlugin.name} ${ver}…`, async () => {
+                    await vmApi.pluginRemoveVersion(activePlugin.id, ver)
                     const updated = await vmApi.pluginsList()
                     setPluginEntries(updated)
-                    showToast(`Installed ${activePlugin.name} ${ver}.`)
-                  },
-                )
-              }}
-              onRemove={(ver) => {
-                void runAction(`Removing ${activePlugin.name} ${ver}…`, async () => {
-                  await vmApi.pluginRemoveVersion(activePlugin.id, ver)
-                  const updated = await vmApi.pluginsList()
-                  setPluginEntries(updated)
-                  showToast(`Removed ${activePlugin.name} ${ver}.`)
-                })
-              }}
-            />
+                    showToast(`Removed ${activePlugin.name} ${ver}.`)
+                  })
+                }}
+              />
+            )
           ) : activeView === 'settings' ? (
             <SettingsPage
               status={status}
@@ -643,13 +664,22 @@ export function VersionManagerWindow() {
         open={addPluginOpen}
         busy={busy}
         onCancel={() => setAddPluginOpen(false)}
-        onSave={async (yaml) => {
+        onSaveYaml={async (yaml) => {
           await runAction('Validating and adding plugin YAML…', async () => {
             const added = await vmApi.pluginAddYaml(yaml)
             const updated = await vmApi.pluginsList()
             setPluginEntries(updated)
             setAddPluginOpen(false)
             showToast(`Added plugin "${added.name}".`)
+          })
+        }}
+        onSaveLocal={async (params) => {
+          await runAction(`Adding local runtime "${params.name}"…`, async () => {
+            const added = await vmApi.pluginAddLocal(params)
+            const updated = await vmApi.pluginsList()
+            setPluginEntries(updated)
+            setAddPluginOpen(false)
+            showToast(`Added local runtime "${added.name}".`)
           })
         }}
       />

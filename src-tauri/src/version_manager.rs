@@ -271,6 +271,7 @@ fn run_version_manager() {
             vm_plugins_list,
             vm_plugin_set_enabled,
             vm_plugin_add_yaml,
+            vm_plugin_add_local,
             vm_plugin_remove,
             vm_plugin_install_version,
             vm_plugin_remove_version,
@@ -371,23 +372,31 @@ fn vm_status(state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
 
 #[tauri::command]
 fn vm_list(tool: String, state: State<'_, VmState>) -> Result<ToolListResponse, Diagnostic> {
-    let t = Tool::parse(&tool)?;
+    let lower = tool.trim().to_ascii_lowercase();
+    let is_core = matches!(lower.as_str(), "python" | "node" | "php");
+    if !is_core && !pathmgr::plugins::is_ols_cli_tool(&lower) {
+        return Err(Diagnostic {
+            problem: format!("Unsupported runtime \"{tool}\"."),
+            cause: "Not a built-in or OLS-managed CLI runtime.".into(),
+            fix: None,
+        });
+    }
     let status = state.mgr().status()?;
-    let installed = state.rt.installed_versions(t.id());
+    let installed = state.rt.installed_versions(&lower);
     let available = state
         .rt
         .catalog()
         .into_iter()
-        .filter(|e| e.id == t.id() && !e.installed)
+        .filter(|e| e.id == lower && !e.installed)
         .map(|e| e.version)
         .collect();
-    let default = status.defaults.get(t.id()).cloned().flatten();
+    let default = status.defaults.get(&lower).cloned().flatten();
     let aliases = status
         .aliases
         .into_iter()
-        .filter(|a| a.tool == t.id())
+        .filter(|a| a.tool == lower)
         .collect();
-    let pip_installed = if t == Tool::Python {
+    let pip_installed = if lower == "python" {
         default
             .as_deref()
             .and_then(|v| state.rt.bin_dir("python", v))
@@ -396,7 +405,7 @@ fn vm_list(tool: String, state: State<'_, VmState>) -> Result<ToolListResponse, 
         false
     };
     Ok(ToolListResponse {
-        tool: t.id().to_string(),
+        tool: lower,
         installed,
         available,
         default,
@@ -408,12 +417,21 @@ fn vm_list(tool: String, state: State<'_, VmState>) -> Result<ToolListResponse, 
 
 #[tauri::command]
 fn vm_refresh(tool: String, state: State<'_, VmState>) -> Result<(), Diagnostic> {
-    let t = Tool::parse(&tool)?;
+    let lower = tool.trim().to_ascii_lowercase();
+    if !matches!(lower.as_str(), "python" | "node" | "php")
+        && !pathmgr::plugins::is_ols_cli_tool(&lower)
+    {
+        return Err(Diagnostic {
+            problem: format!("Unsupported runtime \"{tool}\"."),
+            cause: "Not a built-in or OLS-managed CLI runtime.".into(),
+            fix: None,
+        });
+    }
     state
         .rt
-        .refresh_online_catalog(t.id())
+        .refresh_online_catalog(&lower)
         .map_err(|e| Diagnostic {
-            problem: format!("Could not refresh {} versions.", t.display_name()),
+            problem: format!("Could not refresh {lower} versions."),
             cause: e,
             fix: Some("Check your internet connection and try again.".into()),
         })
@@ -421,9 +439,18 @@ fn vm_refresh(tool: String, state: State<'_, VmState>) -> Result<(), Diagnostic>
 
 #[tauri::command]
 fn vm_install(tool: String, version: String, state: State<'_, VmState>) -> Result<(), Diagnostic> {
-    let t = Tool::parse(&tool)?;
+    let lower = tool.trim().to_ascii_lowercase();
+    if !matches!(lower.as_str(), "python" | "node" | "php")
+        && !pathmgr::plugins::is_ols_cli_tool(&lower)
+    {
+        return Err(Diagnostic {
+            problem: format!("Unsupported runtime \"{tool}\"."),
+            cause: "Not a built-in or OLS-managed CLI runtime.".into(),
+            fix: None,
+        });
+    }
     let v = pathmgr::validate_version(&version)?;
-    state.rt.install(t.id(), &v);
+    state.rt.install(&lower, &v);
     Ok(())
 }
 
@@ -574,6 +601,26 @@ fn vm_plugin_add_yaml(
     state: State<'_, VmState>,
 ) -> Result<pathmgr::plugins::VmRuntimeEntry, Diagnostic> {
     pathmgr::plugins::add_custom_yaml(&state.paths, &yaml, &state.rt)
+}
+
+#[tauri::command]
+fn vm_plugin_add_local(
+    id: String,
+    name: String,
+    version: String,
+    bin_dir: String,
+    binary: String,
+    state: State<'_, VmState>,
+) -> Result<pathmgr::plugins::VmRuntimeEntry, Diagnostic> {
+    pathmgr::plugins::add_local_runtime(
+        &state.paths,
+        &id,
+        &name,
+        &version,
+        &bin_dir,
+        &binary,
+        &state.rt,
+    )
 }
 
 #[tauri::command]
