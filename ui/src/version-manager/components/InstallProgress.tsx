@@ -37,49 +37,61 @@ export function InstallProgress({
       : install.state === 'paused'
         ? 'Paused'
         : install.state === 'verifying'
-          ? 'Verifying SHA-256'
+          ? 'Verifying'
           : install.state === 'extracting'
             ? 'Extracting'
             : install.state
 
   return (
-    <div className="flex flex-1 items-center gap-3">
-      <div className="min-w-0 flex-1">
-        <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
-          <span>{label}</span>
-          <span>
+    <div className="flex min-w-0 flex-1 items-center gap-3">
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span
+            className={`font-medium ${
+              isPaused ? 'text-warning' : 'text-foreground/85'
+            }`}
+          >
+            {label}
+          </span>
+          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
             {formatBytes(install.downloaded)}
-            {install.total ? ` / ${formatBytes(install.total)} (${pct}%)` : ''}
+            {install.total ? ` / ${formatBytes(install.total)} · ${pct}%` : ''}
           </span>
         </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+        <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
           <div
-            className="h-full rounded-full bg-primary transition-all"
+            className={`h-full rounded-full transition-all duration-300 ${
+              isPaused ? 'bg-warning' : 'bg-primary'
+            }`}
             style={{ width: pct !== null ? `${pct}%` : '40%' }}
           />
         </div>
       </div>
 
-      {canPause && (
+      <div className="flex shrink-0 items-center gap-1.5">
+        {canPause && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 w-8 rounded-lg p-0"
+            onClick={onPauseToggle}
+            title={isPaused ? 'Resume download' : 'Pause download'}
+            aria-label={isPaused ? 'Resume download' : 'Pause download'}
+          >
+            {isPaused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
+          </Button>
+        )}
         <Button
           size="sm"
-          variant="outline"
-          onClick={onPauseToggle}
-          title={isPaused ? 'Resume download' : 'Pause download'}
-          aria-label={isPaused ? 'Resume download' : 'Pause download'}
+          variant="ghost"
+          className="h-8 w-8 rounded-lg p-0 text-destructive/80 hover:bg-destructive/15 hover:text-destructive"
+          onClick={onCancel}
+          title="Cancel install"
+          aria-label="Cancel install"
         >
-          {isPaused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
+          <X className="size-3.5" />
         </Button>
-      )}
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={onCancel}
-        title="Cancel install"
-        aria-label="Cancel install"
-      >
-        <X className="size-3.5" />
-      </Button>
+      </div>
     </div>
   )
 }

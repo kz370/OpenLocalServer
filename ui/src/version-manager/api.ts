@@ -151,6 +151,16 @@ export function compareVersions(a: string, b: string): number {
   return 0
 }
 
+/** Branch key: major for Node.js, major.minor for Python and PHP. */
+export function branchKey(tool: VmTool, version: string): string {
+  const parts = version.trim().split('.')
+  return tool === 'node'
+    ? parts[0] ?? version
+    : parts.length >= 2
+      ? `${parts[0]}.${parts[1]}`
+      : parts[0] ?? version
+}
+
 /**
  * Keep only the latest patched version per release line:
  * - Node.js: per major (`22.x`, `20.x`, `18.x`, ...)
@@ -160,19 +170,41 @@ export function compareVersions(a: string, b: string): number {
 export function filterLatestPatchPerBranch(tool: VmTool, versions: string[]): string[] {
   const byBranch = new Map<string, string>()
   for (const v of versions) {
-    const parts = v.trim().split('.')
-    const key =
-      tool === 'node'
-        ? parts[0] ?? v
-        : parts.length >= 2
-          ? `${parts[0]}.${parts[1]}`
-          : parts[0] ?? v
+    const key = branchKey(tool, v)
     const current = byBranch.get(key)
     if (!current || compareVersions(v, current) > 0) {
       byBranch.set(key, v)
     }
   }
   return Array.from(byBranch.values()).sort((a, b) => compareVersions(b, a))
+}
+
+/**
+ * Map each installed version to the newest available patch in its same release line
+ * (when strictly newer than the installed version).
+ */
+export function findPatchUpdates(
+  tool: VmTool,
+  installed: string[],
+  available: string[],
+): Record<string, string> {
+  const latestAvail = new Map<string, string>()
+  for (const v of available) {
+    const key = branchKey(tool, v)
+    const cur = latestAvail.get(key)
+    if (!cur || compareVersions(v, cur) > 0) {
+      latestAvail.set(key, v)
+    }
+  }
+  const updates: Record<string, string> = {}
+  for (const inst of installed) {
+    const key = branchKey(tool, inst)
+    const newest = latestAvail.get(key)
+    if (newest && compareVersions(newest, inst) > 0) {
+      updates[inst] = newest
+    }
+  }
+  return updates
 }
 
 /** Convert an unknown Tauri rejection into a structured `Diagnostic`. */

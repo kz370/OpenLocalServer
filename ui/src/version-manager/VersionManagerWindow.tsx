@@ -41,6 +41,9 @@ export function VersionManagerWindow() {
   const [busyLabel, setBusyLabel] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const autoRefreshed = useRef<Partial<Record<VmTool, boolean>>>({})
+  const pendingUpdates = useRef<
+    Record<string, { tool: VmTool; oldVersion: string; aliases: string[]; wasDefault: boolean }>
+  >({})
   const [error, setError] = useState<Diagnostic | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [showSysDialog, setShowSysDialog] = useState(false)
@@ -148,8 +151,29 @@ export function VersionManagerWindow() {
           delete next[key]
           return next
         })
-        showToast(`${evt.id} ${evt.version} installed.`)
-        void loadAll(activeTool)
+        const replacement = pendingUpdates.current[key]
+        if (replacement) {
+          delete pendingUpdates.current[key]
+          void (async () => {
+            try {
+              for (const name of replacement.aliases) {
+                await vmApi.aliasSet(name, replacement.tool, evt.version)
+              }
+              if (replacement.wasDefault) {
+                await vmApi.setDefault(replacement.tool, evt.version)
+              }
+              await vmApi.remove(replacement.tool, replacement.oldVersion, false)
+              showToast(`Updated ${evt.id} ${replacement.oldVersion} → ${evt.version}.`)
+            } catch (err) {
+              setError(parseDiagnostic(err))
+            } finally {
+              await loadAll(replacement.tool)
+            }
+          })()
+        } else {
+          showToast(`${evt.id} ${evt.version} installed.`)
+          void loadAll(activeTool)
+        }
       } else if (evt.kind === 'failed') {
         setActiveInstalls((prev) => {
           const next = { ...prev }
@@ -304,6 +328,21 @@ export function VersionManagerWindow() {
                 }
                 onOpenSystemPriority={() => setShowSysDialog(true)}
                 onSetDefault={(version) => setConfirmDefault({ tool: activeTool, version })}
+                onUpdateVersion={(oldVersion, newVersion, aliasNames, wasDefault) => {
+                  const key = `${activeTool}@${newVersion}`
+                  pendingUpdates.current[key] = {
+                    tool: activeTool,
+                    oldVersion,
+                    aliases: aliasNames,
+                    wasDefault,
+                  }
+                  void runAction(
+                    `Starting update ${TOOL_META[activeTool].label} ${oldVersion} → ${newVersion}…`,
+                    async () => {
+                      await vmApi.install(activeTool, newVersion)
+                    },
+                  )
+                }}
                 onClearDefault={() =>
                   void runAction(
                     `Clearing default ${TOOL_META[activeTool].label} version…`,

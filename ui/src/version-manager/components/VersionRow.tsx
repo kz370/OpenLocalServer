@@ -1,4 +1,4 @@
-import { Check, Copy, Plus, Trash2, Wrench, X } from 'lucide-react'
+import { ArrowUpCircle, Check, Copy, Plus, Trash2, Wrench, X } from 'lucide-react'
 import { useState } from 'react'
 
 import { Badge } from '@/components/ui/badge'
@@ -11,8 +11,10 @@ export function VersionRow({
   version,
   isDefault,
   aliases,
+  updateVersion,
   busy,
   onSetDefault,
+  onUpdate,
   onAddAlias,
   onEditAlias,
   onRemoveAlias,
@@ -22,8 +24,10 @@ export function VersionRow({
   version: string
   isDefault: boolean
   aliases: AliasStatus[]
+  updateVersion?: string | null
   busy: boolean
   onSetDefault: () => void
+  onUpdate?: () => void
   onAddAlias: () => void
   onEditAlias: (alias: AliasStatus) => void
   onRemoveAlias: (name: string) => void
@@ -145,6 +149,19 @@ export function VersionRow({
       </div>
 
       <div className="flex items-center gap-1.5">
+        {updateVersion && onUpdate && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={onUpdate}
+            disabled={busy}
+            className="h-8 gap-1.5 rounded-lg border-primary/40 bg-primary/10 text-xs font-medium text-primary hover:bg-primary hover:text-primary-foreground"
+            title={`Download ${updateVersion}, move default/aliases over, and remove ${version}`}
+          >
+            <ArrowUpCircle className="size-3.5" />
+            Update to {updateVersion}
+          </Button>
+        )}
         {!isDefault && (
           <Button
             size="sm"

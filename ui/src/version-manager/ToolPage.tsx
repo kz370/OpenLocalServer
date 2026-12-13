@@ -5,7 +5,9 @@ import { TechTile } from '@/components/TechIcon'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
+  branchKey,
   filterLatestPatchPerBranch,
+  findPatchUpdates,
   TOOL_META,
   type AliasStatus,
   type PathStatus,
@@ -28,6 +30,7 @@ export function ToolPage({
   onRepairPath,
   onOpenSystemPriority,
   onSetDefault,
+  onUpdateVersion,
   onClearDefault,
   onInstall,
   onPauseToggle,
@@ -47,6 +50,7 @@ export function ToolPage({
   onRepairPath: () => void
   onOpenSystemPriority: () => void
   onSetDefault: (version: string) => void
+  onUpdateVersion: (oldVersion: string, newVersion: string, aliasNames: string[], wasDefault: boolean) => void
   onClearDefault: () => void
   onInstall: (version: string) => void
   onPauseToggle: (version: string, paused: boolean) => void
@@ -67,11 +71,13 @@ export function ToolPage({
 
   const installed = data?.installed ?? []
   const allAvailable = data?.available ?? []
-  const available = (
-    search.trim()
-      ? allAvailable.filter((v) => v.toLowerCase().includes(search.trim().toLowerCase()))
-      : filterLatestPatchPerBranch(tool, allAvailable)
-  )
+  const patchUpdates = findPatchUpdates(tool, installed, allAvailable)
+  const installedBranches = new Set(installed.map((v) => branchKey(tool, v)))
+  const available = search.trim()
+    ? allAvailable.filter((v) => v.toLowerCase().includes(search.trim().toLowerCase()))
+    : filterLatestPatchPerBranch(tool, allAvailable).filter(
+        (v) => !installedBranches.has(branchKey(tool, v)),
+      )
   const defaultVersion = data?.default ?? null
   const aliases = data?.aliases ?? []
 
@@ -176,15 +182,50 @@ export function ToolPage({
           <div className="space-y-2">
             {installed.map((ver) => {
               const rowAliases: AliasStatus[] = aliases.filter((a) => a.version === ver)
+              const updateVer = patchUpdates[ver] ?? null
+              const isDefaultRow = defaultVersion === ver
+              const updateActive = updateVer ? activeInstalls[`${tool}@${updateVer}`] : undefined
+              if (updateActive && updateVer) {
+                return (
+                  <div
+                    key={ver}
+                    className="flex items-center justify-between gap-4 rounded-xl border border-primary/40 bg-primary/5 px-4 py-3"
+                  >
+                    <div className="min-w-24 shrink-0">
+                      <div className="font-mono text-sm font-semibold tracking-tight">{ver}</div>
+                      <div className="font-mono text-[10px] text-primary">→ {updateVer}</div>
+                    </div>
+                    <InstallProgress
+                      install={updateActive}
+                      onPauseToggle={() =>
+                        onPauseToggle(updateVer, updateActive.state !== 'paused')
+                      }
+                      onCancel={() => onCancelInstall(updateVer)}
+                    />
+                  </div>
+                )
+              }
               return (
                 <VersionRow
                   key={ver}
                   tool={tool}
                   version={ver}
-                  isDefault={defaultVersion === ver}
+                  isDefault={isDefaultRow}
                   aliases={rowAliases}
+                  updateVersion={updateVer}
                   busy={busy}
                   onSetDefault={() => onSetDefault(ver)}
+                  onUpdate={
+                    updateVer
+                      ? () =>
+                          onUpdateVersion(
+                            ver,
+                            updateVer,
+                            rowAliases.map((a) => a.name),
+                            isDefaultRow,
+                          )
+                      : undefined
+                  }
                   onAddAlias={() => setAliasDialog({ version: ver })}
                   onEditAlias={(a) =>
                     setAliasDialog({
@@ -271,9 +312,11 @@ export function ToolPage({
               return (
                 <div
                   key={ver}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5"
+                  className="flex items-center justify-between gap-4 rounded-xl border border-border/80 bg-card/80 px-4 py-3 transition-colors hover:border-border hover:bg-card"
                 >
-                  <span className="font-mono text-sm">{ver}</span>
+                  <span className="min-w-24 shrink-0 font-mono text-sm font-semibold tracking-tight">
+                    {ver}
+                  </span>
                   {active ? (
                     <InstallProgress
                       install={active}
@@ -281,7 +324,13 @@ export function ToolPage({
                       onCancel={() => onCancelInstall(ver)}
                     />
                   ) : (
-                    <Button size="sm" variant="outline" onClick={() => onInstall(ver)} disabled={busy}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 rounded-lg text-xs"
+                      onClick={() => onInstall(ver)}
+                      disabled={busy}
+                    >
                       <Download className="size-3.5" />
                       Install
                     </Button>

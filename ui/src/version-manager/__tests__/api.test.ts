@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 
 import {
   filterLatestPatchPerBranch,
+  findPatchUpdates,
   parseDiagnostic,
   suggestAliasName,
   validateAliasName,
@@ -49,6 +50,17 @@ describe('version manager api helpers', () => {
     assert.deepEqual(
       filterLatestPatchPerBranch('node', ['20.11.0', '20.18.1', '22.9.0', '22.11.0', '18.20.4']),
       ['22.11.0', '20.18.1', '18.20.4'],
+    )
+  })
+
+  it('finds newer patch updates per installed release line', () => {
+    assert.deepEqual(
+      findPatchUpdates('php', ['8.3.35', '8.4.26'], ['8.3.36', '8.3.34', '8.4.26', '8.5.0']),
+      { '8.3.35': '8.3.36' },
+    )
+    assert.deepEqual(
+      findPatchUpdates('node', ['20.11.0', '22.11.0'], ['20.18.1', '22.11.0', '23.0.0']),
+      { '20.11.0': '20.18.1' },
     )
   })
 })
