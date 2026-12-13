@@ -1,0 +1,262 @@
+import { ChevronDown, ChevronRight, Download, Info, RefreshCw, Terminal } from 'lucide-react'
+import { useState } from 'react'
+
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  TOOL_META,
+  type AliasStatus,
+  type PathStatus,
+  type ToolListResponse,
+  type VmTool,
+} from './api'
+import { AliasDialog } from './components/AliasDialog'
+import { InstallProgress, type ActiveInstall } from './components/InstallProgress'
+import { PathStatusBanner } from './components/PathStatusBanner'
+import { VersionRow } from './components/VersionRow'
+
+export function ToolPage({
+  tool,
+  status,
+  data,
+  activeInstalls,
+  busy,
+  refreshing,
+  onRefresh,
+  onRepairPath,
+  onOpenSystemPriority,
+  onSetDefault,
+  onClearDefault,
+  onInstall,
+  onPauseToggle,
+  onCancelInstall,
+  onRemoveVersion,
+  onSaveAlias,
+  onRemoveAlias,
+}: {
+  tool: VmTool
+  status: PathStatus
+  data: ToolListResponse | null
+  activeInstalls: Record<string, ActiveInstall>
+  busy: boolean
+  refreshing: boolean
+  onRefresh: () => void
+  onRepairPath: () => void
+  onOpenSystemPriority: () => void
+  onSetDefault: (version: string) => void
+  onClearDefault: () => void
+  onInstall: (version: string) => void
+  onPauseToggle: (version: string, paused: boolean) => void
+  onCancelInstall: (version: string) => void
+  onRemoveVersion: (version: string, aliasNames: string[]) => void
+  onSaveAlias: (name: string, version: string) => Promise<void>
+  onRemoveAlias: (name: string) => void
+}) {
+  const meta = TOOL_META[tool]
+  const [search, setSearch] = useState('')
+  const [showRunHelp, setShowRunHelp] = useState(false)
+  const [aliasDialog, setAliasDialog] = useState<{
+    version: string
+    initialName?: string
+    warning?: string | null
+  } | null>(null)
+
+  const installed = data?.installed ?? []
+  const available = (data?.available ?? []).filter((v) =>
+    search.trim() ? v.toLowerCase().includes(search.trim().toLowerCase()) : true,
+  )
+  const defaultVersion = data?.default ?? null
+  const aliases = data?.aliases ?? []
+
+  return (
+    <div className="flex flex-col gap-5 p-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">{meta.label}</h1>
+          <p className="text-sm text-muted-foreground">
+            Default version:{' '}
+            <span className="font-mono font-medium text-foreground">
+              {defaultVersion ?? 'none'}
+            </span>
+          </p>
+        </div>
+        {defaultVersion && (
+          <Button size="sm" variant="outline" onClick={onClearDefault} disabled={busy}>
+            Clear default
+          </Button>
+        )}
+      </header>
+
+      <PathStatusBanner
+        tool={tool}
+        status={status}
+        onTakePriority={onOpenSystemPriority}
+        onRepair={onRepairPath}
+        busy={busy}
+      />
+
+      {tool === 'php' && data?.composer && (
+        <div className="flex items-center gap-2.5 rounded-lg border border-border bg-card px-4 py-2.5 text-sm">
+          <Terminal className="size-4 shrink-0 text-primary" />
+          <span>
+            <strong>Composer:</strong>{' '}
+            {data.composer.channel === 'lts'
+              ? '2.2 LTS (PHP < 7.2.5)'
+              : `${data.composer.version || 'latest'} (latest)`}
+          </span>
+        </div>
+      )}
+
+      {tool === 'python' && (
+        <div className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
+          <Info className="mt-0.5 size-4 shrink-0" />
+          <span>
+            OLS installs the Windows embeddable Python package, which does not include{' '}
+            <code>pip</code> by default.
+          </span>
+        </div>
+      )}
+
+      <section className="space-y-2.5">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Installed ({installed.length})
+        </h2>
+        {installed.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-border bg-card/50 px-4 py-6 text-center text-sm text-muted-foreground">
+            No OLS-managed {meta.label} versions installed yet. Install one below.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {installed.map((ver) => {
+              const rowAliases: AliasStatus[] = aliases.filter((a) => a.version === ver)
+              return (
+                <VersionRow
+                  key={ver}
+                  version={ver}
+                  isDefault={defaultVersion === ver}
+                  aliases={rowAliases}
+                  busy={busy}
+                  onSetDefault={() => onSetDefault(ver)}
+                  onAddAlias={() => setAliasDialog({ version: ver })}
+                  onEditAlias={(a) =>
+                    setAliasDialog({
+                      version: ver,
+                      initialName: a.name,
+                      warning: a.warning,
+                    })
+                  }
+                  onRemoveAlias={onRemoveAlias}
+                  onRemoveVersion={() =>
+                    onRemoveVersion(
+                      ver,
+                      rowAliases.map((a) => a.name),
+                    )
+                  }
+                />
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-lg border border-border bg-card/60">
+        <button
+          type="button"
+          className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-medium text-foreground"
+          onClick={() => setShowRunHelp((v) => !v)}
+          aria-expanded={showRunHelp}
+        >
+          {showRunHelp ? (
+            <ChevronDown className="size-3.5 text-muted-foreground" />
+          ) : (
+            <ChevronRight className="size-3.5 text-muted-foreground" />
+          )}
+          Run a specific version
+        </button>
+        {showRunHelp && (
+          <div className="space-y-1.5 border-t border-border px-4 py-3 text-xs text-muted-foreground">
+            <p>
+              Add a custom <strong>Command name</strong> (for example <code>php83</code>) on any
+              installed version to call it directly in any new terminal, independent of the default.
+            </p>
+            <p>
+              For a one-off command without creating an alias:{' '}
+              <code className="rounded bg-muted px-1.5 py-0.5 text-foreground">
+                {meta.runExample}
+              </code>
+            </p>
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Available ({available.length})
+          </h2>
+          <div className="flex items-center gap-2">
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Filter versions…"
+              aria-label="Filter available versions"
+              className="h-8 w-44 text-xs"
+            />
+            <Button size="sm" variant="outline" onClick={onRefresh} disabled={refreshing || busy}>
+              <RefreshCw className={`size-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
+          </div>
+        </div>
+
+        {available.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-border bg-card/50 px-4 py-5 text-center text-xs text-muted-foreground">
+            No additional versions listed. Click Refresh to load the online catalog.
+          </div>
+        ) : (
+          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+            {available.slice(0, 80).map((ver) => {
+              const key = `${tool}@${ver}`
+              const active = activeInstalls[key]
+              return (
+                <div
+                  key={ver}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5"
+                >
+                  <span className="font-mono text-sm">{ver}</span>
+                  {active ? (
+                    <InstallProgress
+                      install={active}
+                      onPauseToggle={() => onPauseToggle(ver, active.state !== 'paused')}
+                      onCancel={() => onCancelInstall(ver)}
+                    />
+                  ) : (
+                    <Button size="sm" variant="outline" onClick={() => onInstall(ver)} disabled={busy}>
+                      <Download className="size-3.5" />
+                      Install
+                    </Button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      <AliasDialog
+        open={Boolean(aliasDialog)}
+        tool={tool}
+        version={aliasDialog?.version ?? ''}
+        initialName={aliasDialog?.initialName}
+        warning={aliasDialog?.warning}
+        busy={busy}
+        onCancel={() => setAliasDialog(null)}
+        onSave={async (name) => {
+          if (!aliasDialog) return
+          await onSaveAlias(name, aliasDialog.version)
+          setAliasDialog(null)
+        }}
+      />
+    </div>
+  )
+}

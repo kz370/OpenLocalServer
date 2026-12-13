@@ -5,6 +5,7 @@ import './index.css'
 import App from './App.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { TrayConfirmationWindow } from './components/TrayConfirmationWindow'
+import { VersionManagerWindow } from './version-manager/VersionManagerWindow'
 import { disableNativeContextMenu } from './lib/nativeContextMenu'
 import { installSiteCacheInvalidation } from './lib/siteCaches'
 import { ThemeProvider } from './lib/theme'
@@ -13,11 +14,12 @@ import { ThemeProvider } from './lib/theme'
 disableNativeContextMenu()
 
 const isTrayConfirmationWindow = window.location.hash === '#tray-confirmation'
+const isVersionManagerWindow = window.location.hash === '#version-manager'
 if (isTrayConfirmationWindow) {
   document.documentElement.classList.add('tray-confirmation-window')
 }
 
-if (!isTrayConfirmationWindow) {
+if (!isTrayConfirmationWindow && !isVersionManagerWindow) {
   // A delete or edit anywhere (another page, the CLI, the API) clears the cached site and
   // project lists, so the next page that opens rebuilds them instead of painting stale rows.
   installSiteCacheInvalidation()
@@ -26,9 +28,13 @@ if (!isTrayConfirmationWindow) {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary window>
-      <ThemeProvider>
-        {isTrayConfirmationWindow ? <TrayConfirmationWindow /> : <App />}
-      </ThemeProvider>
+      {isVersionManagerWindow ? (
+        <VersionManagerWindow />
+      ) : (
+        <ThemeProvider>
+          {isTrayConfirmationWindow ? <TrayConfirmationWindow /> : <App />}
+        </ThemeProvider>
+      )}
     </ErrorBoundary>
   </StrictMode>,
 )
@@ -39,7 +45,7 @@ createRoot(document.getElementById('root')!).render(
 requestAnimationFrame(() => {
   requestAnimationFrame(() => {
     document.documentElement.classList.remove('booting')
-    if (!isTrayConfirmationWindow) {
+    if (!isTrayConfirmationWindow && !isVersionManagerWindow) {
       void emit('ols:ui-ready').catch((error: unknown) => {
         console.error('Could not report that the main window is ready:', error)
       })

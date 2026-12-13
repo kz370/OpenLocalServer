@@ -1,0 +1,176 @@
+import { invoke } from '@tauri-apps/api/core'
+
+export type VmTool = 'python' | 'node' | 'php'
+
+export interface Diagnostic {
+  problem: string
+  cause: string
+  fix?: string | null
+}
+
+export interface Shadow {
+  dir: string
+  tool: string
+  alias_stub: boolean
+}
+
+export interface AliasStatus {
+  name: string
+  tool: string
+  version: string
+  broken: boolean
+  warning?: string | null
+}
+
+export interface ComposerState {
+  channel: string
+  version: string
+  sha256: string
+}
+
+export interface PathStatus {
+  defaults: Record<string, string | null>
+  aliases: AliasStatus[]
+  composer?: ComposerState | null
+  path_ok: boolean
+  system_priority: boolean
+  shadowed: Shadow[]
+  managed_dirs: string[]
+}
+
+export interface ToolListResponse {
+  tool: VmTool
+  installed: string[]
+  available: string[]
+  default: string | null
+  aliases: AliasStatus[]
+  composer?: ComposerState | null
+}
+
+export type InstallState =
+  | 'downloading'
+  | 'paused'
+  | 'verifying'
+  | 'extracting'
+  | 'installed'
+  | 'cancelled'
+  | 'failed'
+
+export type RuntimeEvent =
+  | {
+      kind: 'progress'
+      id: string
+      version: string
+      state: InstallState
+      downloaded: number
+      total?: number | null
+    }
+  | { kind: 'installed'; id: string; version: string; path: string }
+  | { kind: 'failed'; id: string; version: string; message: string }
+  | { kind: 'cancelled'; id: string; version: string }
+
+export const TOOL_META: Record<
+  VmTool,
+  { id: VmTool; label: string; exe: string; exampleCmd: string; runExample: string }
+> = {
+  python: {
+    id: 'python',
+    label: 'Python',
+    exe: 'python.exe',
+    exampleCmd: '-m venv .venv',
+    runExample: 'olsc run python@3.12 -- python --version',
+  },
+  node: {
+    id: 'node',
+    label: 'Node.js',
+    exe: 'node.exe',
+    exampleCmd: 'app.js',
+    runExample: 'olsc run node@22 -- node -v',
+  },
+  php: {
+    id: 'php',
+    label: 'PHP',
+    exe: 'php.exe',
+    exampleCmd: 'artisan serve',
+    runExample: 'olsc run php@8.3 -- composer install',
+  },
+}
+
+const RESERVED_WIN_NAMES = new Set([
+  'con', 'prn', 'aux', 'nul',
+  'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
+  'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9',
+])
+
+const OWNED_NAMES = new Set([
+  'php', 'python', 'python3', 'py', 'pip', 'pip3',
+  'node', 'npm', 'npx', 'corepack', 'composer',
+  'cmd', 'powershell', 'pwsh', 'olsc', 'ols',
+])
+
+const ALIAS_RE = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/
+
+/** Pure mirror of backend `alias::validate_name` for instant inline feedback. */
+export function validateAliasName(raw: string): string | null {
+  const name = raw.trim()
+  if (!name) return 'Enter a command name.'
+  if (!ALIAS_RE.test(name)) {
+    return "Start with a letter, use only letters, numbers, '-' or '_' (max 32 characters)."
+  }
+  const lower = name.toLowerCase()
+  if (RESERVED_WIN_NAMES.has(lower)) {
+    return `"${name}" is a Windows reserved device name.`
+  }
+  if (OWNED_NAMES.has(lower)) {
+    return `"${name}" is already owned by OLS or Windows. Add a version number (e.g. php83).`
+  }
+  return null
+}
+
+/** Suggest a default alias command name such as `php83`, `node22`, `py312`. */
+export function suggestAliasName(tool: VmTool, version: string): string {
+  const digits = version
+    .split('.')
+    .map((p) => p.replace(/^v/i, ''))
+    .filter((p) => p.length > 0 && /^\d+$/.test(p))
+  if (tool === 'php') return `php${digits[0] ?? ''}${digits[1] ?? ''}`
+  if (tool === 'node') return `node${digits[0] ?? ''}`
+  return `py${digits[0] ?? ''}${digits[1] ?? ''}`
+}
+
+/** Convert an unknown Tauri rejection into a structured `Diagnostic`. */
+export function parseDiagnostic(err: unknown): Diagnostic {
+  if (err && typeof err === 'object' && 'problem' in err && 'cause' in err) {
+    const d = err as Diagnostic
+    return { problem: String(d.problem), cause: String(d.cause), fix: d.fix ?? null }
+  }
+  return {
+    problem: 'Operation failed.',
+    cause: err instanceof Error ? err.message : String(err),
+    fix: null,
+  }
+}
+
+export const vmApi = {
+  status: () => invoke<PathStatus>('vm_status'),
+  list: (tool: VmTool) => invoke<ToolListResponse>('vm_list', { tool }),
+  refresh: (tool: VmTool) => invoke<void>('vm_refresh', { tool }),
+  install: (tool: VmTool, version: string) => invoke<void>('vm_install', { tool, version }),
+  pause: (tool: VmTool, version: string, paused: boolean) =>
+    invoke<void>('vm_pause', { tool, version, paused }),
+  cancel: (tool: VmTool, version: string) => invoke<void>('vm_cancel', { tool, version }),
+  setDefault: (tool: VmTool, version: string) =>
+    invoke<PathStatus>('vm_set_default', { tool, version }),
+  clearDefault: (tool: VmTool) => invoke<PathStatus>('vm_clear_default', { tool }),
+  remove: (tool: VmTool, version: string, removeAliases: boolean) =>
+    invoke<PathStatus>('vm_remove', { tool, version, removeAliases }),
+  aliasSet: (name: string, tool: VmTool, version: string) =>
+    invoke<PathStatus>('vm_alias_set', { name, tool, version }),
+  aliasRemove: (name: string) => invoke<PathStatus>('vm_alias_remove', { name }),
+  aliasList: () => invoke<AliasStatus[]>('vm_alias_list'),
+  systemPriority: (apply: boolean) => invoke<PathStatus>('vm_system_priority', { apply }),
+  openFolder: () => invoke<void>('vm_open_folder'),
+  getTheme: () => invoke<unknown>('vm_get_theme'),
+  getMcpWrite: () => invoke<boolean>('vm_get_mcp_write'),
+  setMcpWrite: (enabled: boolean) => invoke<void>('vm_set_mcp_write', { enabled }),
+}

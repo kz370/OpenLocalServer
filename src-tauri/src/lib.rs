@@ -946,6 +946,13 @@ fn tray_menu(
         .count();
 
     let open = MenuItem::with_id(app, "open", "Open OpenLocalServer", true, None::<&str>)?;
+    let open_vm = MenuItem::with_id(
+        app,
+        "open-version-manager",
+        "Open Version Manager",
+        true,
+        None::<&str>,
+    )?;
     let bulk_actions_enabled = !TRAY_OPERATION_IN_PROGRESS.load(Ordering::Relaxed);
     let start_all_label = if aggregate.running > 0 {
         "■ Stop all"
@@ -1226,6 +1233,7 @@ fn tray_menu(
         app,
         &[
             &open,
+            &open_vm,
             &toggle_all,
             &separator,
             &sites,
@@ -1515,6 +1523,26 @@ fn build_tray(app: &AppHandle, core: Core) -> tauri::Result<()> {
             let core = core.clone();
             match event.id.as_ref() {
                 "open" => show_main_window(app),
+                "open-version-manager" => {
+                    match std::env::current_exe() {
+                        Ok(exe) => {
+                            if let Err(err) = std::process::Command::new(exe)
+                                .arg("--version-manager")
+                                .spawn()
+                            {
+                                tracing::error!(error = %err, "could not launch OLS Version Manager");
+                                notify::show(
+                                    "Could not open Version Manager",
+                                    &err.to_string(),
+                                );
+                            }
+                        }
+                        Err(err) => {
+                            tracing::error!(error = %err, "could not locate current executable for Version Manager");
+                            notify::show("Could not open Version Manager", &err.to_string());
+                        }
+                    }
+                }
                 "toggle_all" => {
                     if core.service_aggregate().running > 0 {
                         request_stop_all_or_confirm(app, &core);
