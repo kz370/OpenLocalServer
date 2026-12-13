@@ -5,6 +5,7 @@ import { TechTile } from '@/components/TechIcon'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
+  filterLatestPatchPerBranch,
   TOOL_META,
   type AliasStatus,
   type PathStatus,
@@ -65,8 +66,11 @@ export function ToolPage({
   } | null>(null)
 
   const installed = data?.installed ?? []
-  const available = (data?.available ?? []).filter((v) =>
-    search.trim() ? v.toLowerCase().includes(search.trim().toLowerCase()) : true,
+  const allAvailable = data?.available ?? []
+  const available = (
+    search.trim()
+      ? allAvailable.filter((v) => v.toLowerCase().includes(search.trim().toLowerCase()))
+      : filterLatestPatchPerBranch(tool, allAvailable)
   )
   const defaultVersion = data?.default ?? null
   const aliases = data?.aliases ?? []
@@ -255,7 +259,9 @@ export function ToolPage({
 
         {available.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border bg-card/50 px-4 py-5 text-center text-xs text-muted-foreground">
-            No additional versions listed. Click Refresh to load the online catalog.
+            {refreshing
+              ? `Loading available ${meta.label} versions…`
+              : 'No additional versions listed. Click Refresh to load the online catalog.'}
           </div>
         ) : (
           <div className="max-h-72 space-y-2 overflow-y-auto pr-1">

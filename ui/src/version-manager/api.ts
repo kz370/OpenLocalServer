@@ -139,6 +139,42 @@ export function suggestAliasName(tool: VmTool, version: string): string {
   return `py${digits[0] ?? ''}${digits[1] ?? ''}`
 }
 
+/** Compare two version strings numerically (descending-friendly when called as b, a). */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split('.').map((p) => Number.parseInt(p, 10) || 0)
+  const pb = b.split('.').map((p) => Number.parseInt(p, 10) || 0)
+  const len = Math.max(pa.length, pb.length)
+  for (let i = 0; i < len; i++) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (diff !== 0) return diff
+  }
+  return 0
+}
+
+/**
+ * Keep only the latest patched version per release line:
+ * - Node.js: per major (`22.x`, `20.x`, `18.x`, ...)
+ * - Python / PHP: per major.minor (`8.4.x`, `8.3.x`, `3.12.x`, ...)
+ * Sorted newest first.
+ */
+export function filterLatestPatchPerBranch(tool: VmTool, versions: string[]): string[] {
+  const byBranch = new Map<string, string>()
+  for (const v of versions) {
+    const parts = v.trim().split('.')
+    const key =
+      tool === 'node'
+        ? parts[0] ?? v
+        : parts.length >= 2
+          ? `${parts[0]}.${parts[1]}`
+          : parts[0] ?? v
+    const current = byBranch.get(key)
+    if (!current || compareVersions(v, current) > 0) {
+      byBranch.set(key, v)
+    }
+  }
+  return Array.from(byBranch.values()).sort((a, b) => compareVersions(b, a))
+}
+
 /** Convert an unknown Tauri rejection into a structured `Diagnostic`. */
 export function parseDiagnostic(err: unknown): Diagnostic {
   if (err && typeof err === 'object' && 'problem' in err && 'cause' in err) {

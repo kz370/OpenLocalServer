@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { parseDiagnostic, suggestAliasName, validateAliasName } from '../api.ts'
+import {
+  filterLatestPatchPerBranch,
+  parseDiagnostic,
+  suggestAliasName,
+  validateAliasName,
+} from '../api.ts'
 
 describe('version manager api helpers', () => {
   it('validates alias names identically to core rules', () => {
@@ -30,5 +35,20 @@ describe('version manager api helpers', () => {
     const fallback = parseDiagnostic(new Error('boom'))
     assert.equal(fallback.problem, 'Operation failed.')
     assert.equal(fallback.cause, 'boom')
+  })
+
+  it('keeps only latest patch per release line (major for node, major.minor for php/python)', () => {
+    assert.deepEqual(
+      filterLatestPatchPerBranch('php', ['8.3.10', '8.3.14', '8.4.1', '8.4.3', '8.2.20']),
+      ['8.4.3', '8.3.14', '8.2.20'],
+    )
+    assert.deepEqual(
+      filterLatestPatchPerBranch('python', ['3.12.1', '3.12.7', '3.13.0', '3.11.9', '3.11.10']),
+      ['3.13.0', '3.12.7', '3.11.10'],
+    )
+    assert.deepEqual(
+      filterLatestPatchPerBranch('node', ['20.11.0', '20.18.1', '22.9.0', '22.11.0', '18.20.4']),
+      ['22.11.0', '20.18.1', '18.20.4'],
+    )
   })
 })

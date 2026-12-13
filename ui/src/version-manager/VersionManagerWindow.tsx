@@ -1,5 +1,5 @@
 import { CheckCircle2, Loader2, Settings as SettingsIcon, ShieldAlert, X } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 
 import { TechIcon } from '@/components/TechIcon'
@@ -40,6 +40,7 @@ export function VersionManagerWindow() {
   const [mcpWrite, setMcpWrite] = useState(true)
   const [busyLabel, setBusyLabel] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const autoRefreshed = useRef<Partial<Record<VmTool, boolean>>>({})
   const [error, setError] = useState<Diagnostic | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [showSysDialog, setShowSysDialog] = useState(false)
@@ -83,6 +84,26 @@ export function VersionManagerWindow() {
   useEffect(() => {
     void loadAll(activeTool)
   }, [activeTool, loadAll])
+
+  // Auto-load the online catalog once per tool so "Available" is populated on first visit.
+  useEffect(() => {
+    if (activeView === 'settings') return
+    const current = lists[activeTool]
+    if (!current || autoRefreshed.current[activeTool]) return
+    if (current.available.length === 0) {
+      autoRefreshed.current[activeTool] = true
+      setRefreshing(true)
+      void vmApi
+        .refresh(activeTool)
+        .then(() => loadAll(activeTool))
+        .catch(() => {
+          // Stay quiet if offline; user can retry with Refresh button.
+        })
+        .finally(() => setRefreshing(false))
+    } else {
+      autoRefreshed.current[activeTool] = true
+    }
+  }, [activeTool, activeView, lists, loadAll])
 
   // Live sync on window focus and external state.json changes (MCP / CLI).
   useEffect(() => {
