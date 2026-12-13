@@ -220,6 +220,11 @@ export function parseDiagnostic(err: unknown): Diagnostic {
   }
 }
 
+export interface CacheFileEntry {
+  name: string
+  bytes: number
+}
+
 export interface CacheItem {
   id: string
   label: string
@@ -227,6 +232,7 @@ export interface CacheItem {
   bytes: number
   files: number
   default_selected: boolean
+  entries?: CacheFileEntry[]
 }
 
 export interface CacheScanReport {

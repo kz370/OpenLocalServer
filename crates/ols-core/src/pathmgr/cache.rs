@@ -13,6 +13,12 @@ use crate::paths::AppPaths;
 const OLD_LOG_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CacheFileEntry {
+    pub name: String,
+    pub bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CacheItem {
     pub id: String,
     pub label: String,
@@ -20,6 +26,8 @@ pub struct CacheItem {
     pub bytes: u64,
     pub files: u64,
     pub default_selected: bool,
+    #[serde(default)]
+    pub entries: Vec<CacheFileEntry>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -191,12 +199,39 @@ fn unused_composer_phars(paths: &AppPaths) -> Vec<(std::path::PathBuf, u64)> {
 }
 
 fn webview_cache_dirs(paths: &AppPaths) -> Vec<std::path::PathBuf> {
-    let base = paths.data_dir().join("webview-vm").join("EBWebView").join("Default");
+    let base = paths
+        .data_dir()
+        .join("webview-vm")
+        .join("EBWebView")
+        .join("Default");
     vec![
         base.join("Cache"),
         base.join("Code Cache"),
         base.join("GPUCache"),
     ]
+}
+
+fn list_dir_entries(dir: &Path) -> Vec<CacheFileEntry> {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in rd.flatten() {
+        let p = entry.path();
+        let Ok(m) = std::fs::symlink_metadata(&p) else {
+            continue;
+        };
+        if m.file_type().is_symlink() {
+            continue;
+        }
+        let (bytes, _) = dir_size(&p);
+        out.push(CacheFileEntry {
+            name: entry.file_name().to_string_lossy().to_string(),
+            bytes,
+        });
+    }
+    out.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+    out
 }
 
 /// Scan all cleanable OLS app caches and return sizes + counts.
@@ -205,18 +240,31 @@ pub fn scan_app_cache(paths: &AppPaths) -> CacheScanReport {
 
     // 1. Download archive cache
     let (dl_bytes, dl_files) = dir_size(&paths.cache_dir());
+    let dl_entries = list_dir_entries(&paths.cache_dir());
     items.push(CacheItem {
         id: "downloads".into(),
         label: "Downloaded runtime archives".into(),
-        description: "Cached zip downloads and partial transfers in cache/ (safe to re-download).".into(),
+        description: "Cached zip downloads and partial transfers in cache/ (safe to re-download)."
+            .into(),
         bytes: dl_bytes,
         files: dl_files,
         default_selected: dl_bytes > 0,
+        entries: dl_entries,
     });
 
     // 2. Unused Composer phars
     let unused_phars = unused_composer_phars(paths);
     let phar_bytes: u64 = unused_phars.iter().map(|(_, s)| *s).sum();
+    let phar_entries: Vec<CacheFileEntry> = unused_phars
+        .iter()
+        .map(|(p, s)| CacheFileEntry {
+            name: p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            bytes: *s,
+        })
+        .collect();
     items.push(CacheItem {
         id: "composer_unused".into(),
         label: "Unused Composer archives".into(),
@@ -224,6 +272,7 @@ pub fn scan_app_cache(paths: &AppPaths) -> CacheScanReport {
         bytes: phar_bytes,
         files: unused_phars.len() as u64,
         default_selected: phar_bytes > 0,
+        entries: phar_entries,
     });
 
     // 3. WebView2 cache (Version Manager window)
@@ -241,11 +290,22 @@ pub fn scan_app_cache(paths: &AppPaths) -> CacheScanReport {
         bytes: wv_bytes,
         files: wv_files,
         default_selected: false,
+        entries: Vec::new(),
     });
 
     // 4. Old logs (> 7 days)
     let old_logs = find_old_logs(&paths.logs_dir());
     let log_bytes: u64 = old_logs.iter().map(|(_, s)| *s).sum();
+    let log_entries: Vec<CacheFileEntry> = old_logs
+        .iter()
+        .map(|(p, s)| CacheFileEntry {
+            name: p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            bytes: *s,
+        })
+        .collect();
     items.push(CacheItem {
         id: "old_logs".into(),
         label: "Old log files (7+ days)".into(),
@@ -253,12 +313,23 @@ pub fn scan_app_cache(paths: &AppPaths) -> CacheScanReport {
         bytes: log_bytes,
         files: old_logs.len() as u64,
         default_selected: log_bytes > 0,
+        entries: log_entries,
     });
 
     // 5. Leftover temp files
     let mut temps = Vec::new();
     find_temp_files(&pathmgr_dir(paths), &mut temps);
     let tmp_bytes: u64 = temps.iter().map(|(_, s)| *s).sum();
+    let tmp_entries: Vec<CacheFileEntry> = temps
+        .iter()
+        .map(|(p, s)| CacheFileEntry {
+            name: p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            bytes: *s,
+        })
+        .collect();
     items.push(CacheItem {
         id: "temp_files".into(),
         label: "Leftover temporary files".into(),
@@ -266,6 +337,7 @@ pub fn scan_app_cache(paths: &AppPaths) -> CacheScanReport {
         bytes: tmp_bytes,
         files: temps.len() as u64,
         default_selected: tmp_bytes > 0,
+        entries: tmp_entries,
     });
 
     let total_bytes = items.iter().map(|i| i.bytes).sum();
@@ -273,7 +345,10 @@ pub fn scan_app_cache(paths: &AppPaths) -> CacheScanReport {
 }
 
 /// Delete only the selected allow-listed cache item IDs.
-pub fn clean_app_cache(paths: &AppPaths, item_ids: &[String]) -> Result<CacheCleanReport, Diagnostic> {
+pub fn clean_app_cache(
+    paths: &AppPaths,
+    item_ids: &[String],
+) -> Result<CacheCleanReport, Diagnostic> {
     let mut freed_bytes = 0u64;
     let mut removed_files = 0u64;
     let mut warnings = Vec::new();

@@ -1,4 +1,4 @@
-import { Loader2, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Loader2, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -28,6 +28,16 @@ export function CleanCacheDialog({
   onCancel: () => void
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+
+  const toggleExpand = (id: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
 
   useEffect(() => {
     if (report) {
@@ -116,6 +126,40 @@ export function CleanCacheDialog({
                       {item.description}
                       {item.files > 0 ? ` (${item.files} file${item.files === 1 ? '' : 's'})` : ''}
                     </p>
+                    {item.entries && item.entries.length > 0 && (
+                      <div className="mt-2">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            toggleExpand(item.id)
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                        >
+                          {expanded.has(item.id) ? (
+                            <ChevronDown className="size-3" />
+                          ) : (
+                            <ChevronRight className="size-3" />
+                          )}
+                          {expanded.has(item.id) ? 'Hide files' : `Show files (${item.entries.length})`}
+                        </button>
+                        {expanded.has(item.id) && (
+                          <ul className="mt-1.5 max-h-40 space-y-1 overflow-y-auto rounded-md border border-border/70 bg-background/60 p-2 font-mono text-[11px]">
+                            {item.entries.map((entry) => (
+                              <li
+                                key={entry.name}
+                                className="flex items-center justify-between gap-3 text-muted-foreground"
+                              >
+                                <span className="truncate text-foreground/90">{entry.name}</span>
+                                <span className="shrink-0 tabular-nums">
+                                  {formatSize(entry.bytes)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </label>
               )

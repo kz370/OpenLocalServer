@@ -216,6 +216,7 @@ export type CoreResponse =
           bytes: number
           files: number
           default_selected: boolean
+          entries?: { name: string; bytes: number }[]
         }[]
         total_bytes: number
       }
