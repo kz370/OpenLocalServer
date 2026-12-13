@@ -1,5 +1,5 @@
 import { Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -14,22 +14,43 @@ export function AppCacheCard() {
   const [busy, setBusy] = useState(false)
   const [report, setReport] = useState<CacheScanReport | null>(null)
 
-  const handleOpen = () => {
-    setOpen(true)
+  const scan = useCallback((openIfFound = false) => {
     setScanning(true)
-    setReport(null)
     void runCommand({ type: 'scan_app_cache' })
       .then((res) => {
         if (res.type === 'app_cache_scan') {
-          setReport((res as { report: CacheScanReport }).report)
+          const r = (res as { report: CacheScanReport }).report
+          setReport(r)
+          if (openIfFound) {
+            if (r.total_bytes > 0) setOpen(true)
+            else notify.info('Cache is already clean — nothing to remove.')
+          }
         }
       })
       .catch((err: unknown) => {
-        notify.error('Could not scan app cache', {
-          details: err instanceof Error ? err.message : String(err),
-        })
+        if (openIfFound) {
+          notify.error('Could not scan app cache', {
+            details: err instanceof Error ? err.message : String(err),
+          })
+        }
       })
       .finally(() => setScanning(false))
+  }, [])
+
+  useEffect(() => {
+    scan(false)
+  }, [scan])
+
+  const nothingToClean = report !== null && report.total_bytes === 0
+
+  const handleOpen = () => {
+    if (nothingToClean) return
+    if (report && report.total_bytes > 0) {
+      setOpen(true)
+      scan(false)
+      return
+    }
+    scan(true)
   }
 
   const handleClean = (itemIds: string[]) => {
@@ -49,6 +70,7 @@ export function AppCacheCard() {
           }
         }
         setOpen(false)
+        scan(false)
       })
       .catch((err: unknown) => {
         notify.error('Cache cleanup failed', {
@@ -72,9 +94,15 @@ export function AppCacheCard() {
               leftover temp files.
             </CardDescription>
           </div>
-          <Button size="sm" variant="outline" onClick={handleOpen}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={scanning || nothingToClean}
+            title={nothingToClean ? 'Nothing to clean right now.' : 'Inspect and clean cached files'}
+            onClick={handleOpen}
+          >
             <Trash2 className="size-3.5 text-destructive" />
-            Clean cache…
+            {nothingToClean ? 'Nothing to clean' : 'Clean cache…'}
           </Button>
         </CardHeader>
         <CardContent className="pt-0 text-xs text-muted-foreground">

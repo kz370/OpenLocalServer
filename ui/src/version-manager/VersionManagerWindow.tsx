@@ -37,16 +37,51 @@ const TOOLS: { id: VmTool; label: string }[] = [
   { id: 'php', label: 'PHP' },
 ]
 
+const VM_SNAPSHOT_KEY = 'ols-vm-snapshot-v1'
+
+interface VmSnapshot {
+  status?: PathStatus | null
+  lists?: Partial<Record<VmTool, ToolListResponse>>
+  pluginEntries?: VmRuntimeEntry[]
+  mcpWrite?: boolean
+  closeToTray?: boolean
+  lastTool?: VmTool
+}
+
+function readVmSnapshot(): VmSnapshot {
+  try {
+    const raw = localStorage.getItem(VM_SNAPSHOT_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as VmSnapshot
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeVmSnapshot(next: VmSnapshot) {
+  try {
+    localStorage.setItem(VM_SNAPSHOT_KEY, JSON.stringify(next))
+  } catch {
+    // ignore storage quota or privacy errors
+  }
+}
+
 export function VersionManagerWindow() {
   useVmTheme()
 
-  const [activeView, setActiveView] = useState<VmView>('php')
-  const [lastTool, setLastTool] = useState<VmTool>('php')
-  const [status, setStatus] = useState<PathStatus | null>(null)
-  const [lists, setLists] = useState<Partial<Record<VmTool, ToolListResponse>>>({})
+  const initialSnap = useRef<VmSnapshot>(readVmSnapshot()).current
+  const [activeView, setActiveView] = useState<VmView>(initialSnap.lastTool ?? 'php')
+  const [lastTool, setLastTool] = useState<VmTool>(initialSnap.lastTool ?? 'php')
+  const [status, setStatus] = useState<PathStatus | null>(initialSnap.status ?? null)
+  const [lists, setLists] = useState<Partial<Record<VmTool, ToolListResponse>>>(
+    initialSnap.lists ?? {},
+  )
   const [activeInstalls, setActiveInstalls] = useState<Record<string, ActiveInstall>>({})
-  const [mcpWrite, setMcpWrite] = useState(true)
-  const [pluginEntries, setPluginEntries] = useState<VmRuntimeEntry[]>([])
+  const [mcpWrite, setMcpWrite] = useState(initialSnap.mcpWrite ?? true)
+  const [pluginEntries, setPluginEntries] = useState<VmRuntimeEntry[]>(
+    initialSnap.pluginEntries ?? [],
+  )
   const [addPluginOpen, setAddPluginOpen] = useState(false)
   const [confirmRemovePlugin, setConfirmRemovePlugin] = useState<VmRuntimeEntry | null>(null)
   const [autoUpdate, setAutoUpdate] = useState<boolean>(() => {
@@ -56,7 +91,7 @@ export function VersionManagerWindow() {
       return false
     }
   })
-  const [closeToTray, setCloseToTray] = useState(false)
+  const [closeToTray, setCloseToTray] = useState(initialSnap.closeToTray ?? false)
   const autoUpdatedTools = useRef<Partial<Record<VmTool, boolean>>>({})
   const [busyLabel, setBusyLabel] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -79,6 +114,7 @@ export function VersionManagerWindow() {
     tool: VmTool
     version: string
   } | null>(null)
+  const [confirmClearDefault, setConfirmClearDefault] = useState<VmTool | null>(null)
   const [confirmRemoveAlias, setConfirmRemoveAlias] = useState<{
     name: string
     tool: VmTool
@@ -113,7 +149,18 @@ export function VersionManagerWindow() {
         vmApi.pluginsList(),
       ])
       setStatus(st)
-      setLists((prev) => ({ ...prev, [tool]: list }))
+      setLists((prev) => {
+        const nextLists = { ...prev, [tool]: list }
+        writeVmSnapshot({
+          status: st,
+          lists: nextLists,
+          pluginEntries: plugins,
+          mcpWrite: mcp,
+          closeToTray: tray,
+          lastTool: tool,
+        })
+        return nextLists
+      })
       setMcpWrite(mcp)
       setCloseToTray(tray)
       setPluginEntries(plugins)
@@ -170,6 +217,17 @@ export function VersionManagerWindow() {
       runUpdates(activeTool, entries)
     }
   }, [autoUpdate, activeTool, activeView, lists, runUpdates])
+
+  // Auto-scan app cache when viewing Settings so "Clean cache…" disables when nothing is left.
+  useEffect(() => {
+    if (activeView !== 'settings') return
+    setCacheScanning(true)
+    void vmApi
+      .scanCache()
+      .then((r) => setCacheReport(r))
+      .catch(() => undefined)
+      .finally(() => setCacheScanning(false))
+  }, [activeView])
 
   // Auto-load the online catalog once per tool so "Available" is populated on first visit.
   useEffect(() => {
@@ -324,7 +382,7 @@ export function VersionManagerWindow() {
   }
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
+    <div className="vm-window-enter flex h-screen flex-col overflow-hidden bg-background text-foreground">
       <VmTitlebar />
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-48 shrink-0 flex-col border-r border-sidebar-border bg-sidebar p-3 text-sidebar-foreground">
@@ -527,13 +585,24 @@ export function VersionManagerWindow() {
                 })
               }}
               onOpenSystemPriority={() => setShowSysDialog(true)}
+              cacheReport={cacheReport}
+              cacheScanning={cacheScanning}
               onOpenCleanCache={() => {
+                if (cacheReport && cacheReport.total_bytes === 0) {
+                  showToast('Cache is already clean — nothing to remove.')
+                  return
+                }
                 setCacheDialogOpen(true)
                 setCacheScanning(true)
-                setCacheReport(null)
                 void vmApi
                   .scanCache()
-                  .then((r) => setCacheReport(r))
+                  .then((r) => {
+                    setCacheReport(r)
+                    if (r.total_bytes === 0) {
+                      setCacheDialogOpen(false)
+                      showToast('Cache is already clean — nothing to remove.')
+                    }
+                  })
                   .catch((e) => setError(parseDiagnostic(e)))
                   .finally(() => setCacheScanning(false))
               }}
@@ -571,17 +640,7 @@ export function VersionManagerWindow() {
                   runUpdates(activeTool, [{ oldVersion, newVersion, aliasNames, wasDefault }])
                 }
                 onUpdateAll={(updates) => runUpdates(activeTool, updates)}
-                onClearDefault={() =>
-                  void runAction(
-                    `Clearing default ${TOOL_META[activeTool].label} version…`,
-                    async () => {
-                      const st = await vmApi.clearDefault(activeTool)
-                      setStatus(st)
-                      await loadAll(activeTool)
-                      showToast(`Cleared default ${TOOL_META[activeTool].label} version.`)
-                    },
-                  )
-                }
+                onClearDefault={() => setConfirmClearDefault(activeTool)}
                 onInstall={(version) =>
                   void runAction(
                     `Starting ${TOOL_META[activeTool].label} ${version} download…`,
@@ -764,6 +823,10 @@ export function VersionManagerWindow() {
           void runAction('Cleaning selected cache files…', async () => {
             const res = await vmApi.cleanCache(itemIds)
             setCacheDialogOpen(false)
+            void vmApi
+              .scanCache()
+              .then((r) => setCacheReport(r))
+              .catch(() => undefined)
             const freedMb = (res.freed_bytes / (1024 * 1024)).toFixed(1)
             showToast(
               `Cleaned ${res.removed_files} file${res.removed_files === 1 ? '' : 's'} (${freedMb} MB freed).`,
@@ -905,6 +968,60 @@ export function VersionManagerWindow() {
               >
                 {busy && <Loader2 className="size-3.5 animate-spin" />}
                 {busy ? 'Removing…' : 'Remove alias'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmClearDefault && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            style={{ backgroundColor: 'var(--dialog-surface, var(--card))' }}
+            className="w-full max-w-md rounded-xl border border-border p-5 text-card-foreground shadow-2xl"
+          >
+            <h2 className="mb-2 text-base font-semibold">
+              Clear default {TOOL_META[confirmClearDefault].label} version?
+            </h2>
+            <p className="mb-4 text-sm text-muted-foreground">
+              The default junction for{' '}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
+                {confirmClearDefault}
+              </code>{' '}
+              will be removed from your PATH. Installed versions and custom aliases will stay on
+              disk.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirmClearDefault(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  const targetTool = confirmClearDefault
+                  void runAction(
+                    `Clearing default ${TOOL_META[targetTool].label} version…`,
+                    async () => {
+                      const st = await vmApi.clearDefault(targetTool)
+                      setStatus(st)
+                      await loadAll(targetTool)
+                      setConfirmClearDefault(null)
+                      showToast(`Cleared default ${TOOL_META[targetTool].label} version.`)
+                    },
+                  )
+                }}
+              >
+                {busy && <Loader2 className="size-3.5 animate-spin" />}
+                {busy ? 'Clearing…' : 'Clear default'}
               </Button>
             </div>
           </div>

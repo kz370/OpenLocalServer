@@ -1,6 +1,7 @@
 import { Loader2, ShieldAlert } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { usePresence } from '@/lib/hooks'
 import type { Shadow } from '../api'
 
 export function SystemPriorityDialog({
@@ -18,16 +19,23 @@ export function SystemPriorityDialog({
   onConfirm: () => void
   onCancel: () => void
 }) {
-  if (!open) return null
+  const { mounted, state } = usePresence(open)
+  if (!mounted) return null
   const real = shadowed.filter((s) => !s.alias_stub)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
+        data-state={state}
+        className="modal-backdrop absolute inset-0 bg-black/65 backdrop-blur-sm"
+        onClick={() => !busy && onCancel()}
+      />
+      <div
+        data-state={state}
         role="dialog"
         aria-modal="true"
         aria-labelledby="sys-prio-title"
-        className="w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl"
+        className="modal-panel relative w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl"
       >
         <div className="mb-3 flex items-center gap-2">
           <ShieldAlert className="size-5 text-warning" />

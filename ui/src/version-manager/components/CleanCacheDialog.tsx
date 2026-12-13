@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight, Loader2, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { usePresence } from '@/lib/hooks'
 import type { CacheScanReport } from '../api'
 
 function formatSize(bytes: number): string {
@@ -47,7 +48,8 @@ export function CleanCacheDialog({
     }
   }, [report])
 
-  if (!open) return null
+  const { mounted, state } = usePresence(open)
+  if (!mounted) return null
 
   const toggle = (id: string) => {
     setSelected((prev) => {
@@ -63,13 +65,19 @@ export function CleanCacheDialog({
     .reduce((acc, i) => acc + i.bytes, 0)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
+        data-state={state}
+        className="modal-backdrop absolute inset-0 bg-black/65 backdrop-blur-sm"
+        onClick={() => !busy && onCancel()}
+      />
+      <div
+        data-state={state}
         role="dialog"
         aria-modal="true"
         aria-labelledby="clean-cache-title"
         style={{ backgroundColor: 'var(--dialog-surface, var(--card))' }}
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-border p-6 text-card-foreground shadow-2xl"
+        className="modal-panel relative flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-border p-6 text-card-foreground shadow-2xl"
       >
         <div className="mb-1 flex items-center gap-2">
           <Trash2 className="size-4 text-destructive" />

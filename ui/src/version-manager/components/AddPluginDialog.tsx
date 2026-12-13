@@ -5,6 +5,7 @@ import { readTextFile } from '@tauri-apps/plugin-fs'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { usePresence } from '@/lib/hooks'
 
 type Tab = 'form' | 'local' | 'yaml'
 
@@ -74,7 +75,8 @@ export function AddPluginDialog({
   // Raw YAML tab
   const [yaml, setYaml] = useState('')
 
-  if (!open) return null
+  const { mounted, state } = usePresence(open)
+  if (!mounted) return null
 
   const handlePickYaml = async () => {
     setLocalError(null)
@@ -150,13 +152,19 @@ contributes:
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
+        data-state={state}
+        className="modal-backdrop absolute inset-0 bg-black/65 backdrop-blur-sm"
+        onClick={() => !busy && onCancel()}
+      />
+      <div
+        data-state={state}
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-plugin-title"
         style={{ backgroundColor: 'var(--dialog-surface, var(--card))' }}
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col rounded-xl border border-border p-6 text-card-foreground shadow-2xl"
+        className="modal-panel relative flex max-h-[88vh] w-full max-w-2xl flex-col rounded-xl border border-border p-6 text-card-foreground shadow-2xl"
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>

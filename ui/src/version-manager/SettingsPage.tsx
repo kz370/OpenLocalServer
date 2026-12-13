@@ -13,6 +13,8 @@ export function SettingsPage({
   onToggleAutoUpdate,
   closeToTray,
   onToggleCloseToTray,
+  cacheReport,
+  cacheScanning,
   onOpenSystemPriority,
   onOpenCleanCache,
   onOpenFolder,
@@ -25,11 +27,14 @@ export function SettingsPage({
   onToggleAutoUpdate: (enabled: boolean) => void
   closeToTray: boolean
   onToggleCloseToTray: (enabled: boolean) => void
+  cacheReport: { total_bytes: number } | null
+  cacheScanning: boolean
   onOpenSystemPriority: () => void
   onOpenCleanCache: () => void
   onOpenFolder: () => void
 }) {
   const realShadows = status?.shadowed.filter((s) => !s.alias_stub) ?? []
+  const nothingToClean = cacheReport !== null && cacheReport.total_bytes === 0
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -144,9 +149,15 @@ export function SettingsPage({
               </p>
             </div>
           </div>
-          <Button size="sm" variant="outline" disabled={busy} onClick={onOpenCleanCache}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy || cacheScanning || nothingToClean}
+            title={nothingToClean ? 'Nothing to clean right now.' : 'Inspect and clean cached files'}
+            onClick={onOpenCleanCache}
+          >
             <Trash2 className="size-3.5 text-destructive" />
-            Clean cache…
+            {nothingToClean ? 'Nothing to clean' : 'Clean cache…'}
           </Button>
         </div>
       </section>

@@ -382,71 +382,87 @@ fn run_version_manager() {
 }
 
 #[tauri::command]
-fn vm_status(state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
-    state.mgr().status()
+async fn vm_status(state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
+    let paths = state.paths.clone();
+    let rt = state.rt.clone();
+    tauri::async_runtime::spawn_blocking(move || PathMgr::system(paths, rt).status())
+        .await
+        .map_err(|e| Diagnostic {
+            problem: "Could not read PATH status.".into(),
+            cause: e.to_string(),
+            fix: None,
+        })?
 }
 
 #[tauri::command]
-fn vm_list(tool: String, state: State<'_, VmState>) -> Result<ToolListResponse, Diagnostic> {
-    let lower = tool.trim().to_ascii_lowercase();
-    let is_core = matches!(lower.as_str(), "python" | "node" | "php");
-    if !is_core && !pathmgr::plugins::is_ols_cli_tool(&lower) {
-        return Err(Diagnostic {
-            problem: format!("Unsupported runtime \"{tool}\"."),
-            cause: "Not a built-in or OLS-managed CLI runtime.".into(),
-            fix: None,
-        });
-    }
-    let status = state.mgr().status()?;
-    let installed = state.rt.installed_versions(&lower);
-    let available = state
-        .rt
-        .catalog()
-        .into_iter()
-        .filter(|e| e.id == lower && !e.installed)
-        .map(|e| e.version)
-        .collect();
-    let default = status.defaults.get(&lower).cloned().flatten();
-    let aliases = status
-        .aliases
-        .into_iter()
-        .filter(|a| a.tool == lower)
-        .collect();
-    let pip_installed = if lower == "python" {
-        default
-            .as_deref()
-            .and_then(|v| state.rt.bin_dir("python", v))
-            .is_some_and(|dir| pathmgr::python_pip::has_pip(&dir))
-    } else {
-        false
-    };
-    Ok(ToolListResponse {
-        tool: lower,
-        installed,
-        available,
-        default,
-        aliases,
-        composer: status.composer,
-        pip_installed,
+async fn vm_list(tool: String, state: State<'_, VmState>) -> Result<ToolListResponse, Diagnostic> {
+    let paths = state.paths.clone();
+    let rt = state.rt.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let lower = tool.trim().to_ascii_lowercase();
+        let is_core = matches!(lower.as_str(), "python" | "node" | "php");
+        if !is_core && !pathmgr::plugins::is_ols_cli_tool(&lower) {
+            return Err(Diagnostic {
+                problem: format!("Unsupported runtime \"{tool}\"."),
+                cause: "Not a built-in or OLS-managed CLI runtime.".into(),
+                fix: None,
+            });
+        }
+        let status = PathMgr::system(paths, rt.clone()).status()?;
+        let installed = rt.installed_versions(&lower);
+        let available = rt
+            .catalog()
+            .into_iter()
+            .filter(|e| e.id == lower && !e.installed)
+            .map(|e| e.version)
+            .collect();
+        let default = status.defaults.get(&lower).cloned().flatten();
+        let aliases = status
+            .aliases
+            .into_iter()
+            .filter(|a| a.tool == lower)
+            .collect();
+        let pip_installed = if lower == "python" {
+            default
+                .as_deref()
+                .and_then(|v| rt.bin_dir("python", v))
+                .is_some_and(|dir| pathmgr::python_pip::has_pip(&dir))
+        } else {
+            false
+        };
+        Ok(ToolListResponse {
+            tool: lower,
+            installed,
+            available,
+            default,
+            aliases,
+            composer: status.composer,
+            pip_installed,
+        })
     })
+    .await
+    .map_err(|e| Diagnostic {
+        problem: "Could not list runtime versions.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?
 }
 
 #[tauri::command]
-fn vm_refresh(tool: String, state: State<'_, VmState>) -> Result<(), Diagnostic> {
-    let lower = tool.trim().to_ascii_lowercase();
-    if !matches!(lower.as_str(), "python" | "node" | "php")
-        && !pathmgr::plugins::is_ols_cli_tool(&lower)
-    {
-        return Err(Diagnostic {
-            problem: format!("Unsupported runtime \"{tool}\"."),
-            cause: "Not a built-in or OLS-managed CLI runtime.".into(),
-            fix: None,
-        });
-    }
-    state
-        .rt
-        .refresh_online_catalog(&lower)
-        .map_err(|e| {
+async fn vm_refresh(tool: String, state: State<'_, VmState>) -> Result<(), Diagnostic> {
+    let rt = state.rt.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let lower = tool.trim().to_ascii_lowercase();
+        if !matches!(lower.as_str(), "python" | "node" | "php")
+            && !pathmgr::plugins::is_ols_cli_tool(&lower)
+        {
+            return Err(Diagnostic {
+                problem: format!("Unsupported runtime \"{tool}\"."),
+                cause: "Not a built-in or OLS-managed CLI runtime.".into(),
+                fix: None,
+            });
+        }
+        rt.refresh_online_catalog(&lower).map_err(|e| {
             let fix = if e.contains("Online version lists are not available") {
                 "This tool uses the built-in OLS catalog versions."
             } else {
@@ -458,6 +474,13 @@ fn vm_refresh(tool: String, state: State<'_, VmState>) -> Result<(), Diagnostic>
                 fix: Some(fix.into()),
             }
         })
+    })
+    .await
+    .map_err(|e| Diagnostic {
+        problem: "Could not refresh versions.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?
 }
 
 #[tauri::command]
@@ -610,21 +633,45 @@ fn vm_migrate_patch(
 }
 
 #[tauri::command]
-fn vm_scan_cache(state: State<'_, VmState>) -> pathmgr::cache::CacheScanReport {
-    pathmgr::cache::scan_app_cache(&state.paths)
+async fn vm_scan_cache(state: State<'_, VmState>) -> Result<pathmgr::cache::CacheScanReport, Diagnostic> {
+    let paths = state.paths.clone();
+    tauri::async_runtime::spawn_blocking(move || pathmgr::cache::scan_app_cache(&paths))
+        .await
+        .map_err(|e| Diagnostic {
+            problem: "Could not scan app cache.".into(),
+            cause: e.to_string(),
+            fix: None,
+        })
 }
 
 #[tauri::command]
-fn vm_clean_cache(
+async fn vm_clean_cache(
     item_ids: Vec<String>,
     state: State<'_, VmState>,
 ) -> Result<pathmgr::cache::CacheCleanReport, Diagnostic> {
-    pathmgr::cache::clean_app_cache(&state.paths, &item_ids)
+    let paths = state.paths.clone();
+    tauri::async_runtime::spawn_blocking(move || pathmgr::cache::clean_app_cache(&paths, &item_ids))
+        .await
+        .map_err(|e| Diagnostic {
+            problem: "Could not clean app cache.".into(),
+            cause: e.to_string(),
+            fix: None,
+        })?
 }
 
 #[tauri::command]
-fn vm_plugins_list(state: State<'_, VmState>) -> Vec<pathmgr::plugins::VmRuntimeEntry> {
-    pathmgr::plugins::list_entries(&state.paths, &state.rt)
+async fn vm_plugins_list(
+    state: State<'_, VmState>,
+) -> Result<Vec<pathmgr::plugins::VmRuntimeEntry>, Diagnostic> {
+    let paths = state.paths.clone();
+    let rt = state.rt.clone();
+    tauri::async_runtime::spawn_blocking(move || pathmgr::plugins::list_entries(&paths, &rt))
+        .await
+        .map_err(|e| Diagnostic {
+            problem: "Could not list plugins.".into(),
+            cause: e.to_string(),
+            fix: None,
+        })
 }
 
 #[tauri::command]

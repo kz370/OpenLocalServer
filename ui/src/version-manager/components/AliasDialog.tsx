@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { usePresence } from '@/lib/hooks'
 import { suggestAliasName, TOOL_META, validateAliasName, type VmTool } from '../api'
 
 export function AliasDialog({
@@ -32,19 +33,26 @@ export function AliasDialog({
     }
   }, [open, initialName, tool, version])
 
-  if (!open) return null
+  const { mounted, state } = usePresence(open)
+  if (!mounted) return null
 
   const validationError = validateAliasName(name)
   const previewName = name.trim() || suggestAliasName(tool, version)
   const example = `${previewName} ${TOOL_META[tool].exampleCmd}`
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
+        data-state={state}
+        className="modal-backdrop absolute inset-0 bg-black/65 backdrop-blur-sm"
+        onClick={() => !busy && onCancel()}
+      />
+      <div
+        data-state={state}
         role="dialog"
         aria-modal="true"
         aria-labelledby="alias-dialog-title"
-        className="w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl"
+        className="modal-panel relative w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl"
       >
         <h2 id="alias-dialog-title" className="mb-1 text-base font-semibold">
           {initialName ? 'Edit command name' : 'Add command name'}

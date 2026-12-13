@@ -423,6 +423,26 @@ body {
   }
 }
 
+/* Smooth entrance for the standalone Version Manager window. */
+@keyframes vm-window-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.vm-window-enter {
+  animation: vm-window-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vm-window-enter {
+    animation: none !important;
+  }
+}
+
 /* A save button that just committed: the tick arrives rather than appearing, which reads as
    "that was a response" instead of "this is a different label". */
 @keyframes ols-saved-pop {

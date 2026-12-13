@@ -1,4 +1,4 @@
-import { ArrowUpCircle, ChevronDown, ChevronRight, Download, Info, Loader2, RefreshCw, Terminal } from 'lucide-react'
+import { ArrowUpCircle, ChevronDown, ChevronRight, Download, Info, Loader2, RefreshCw, Terminal, XCircle } from 'lucide-react'
 import { useState } from 'react'
 
 import { TechTile } from '@/components/TechIcon'
@@ -109,7 +109,8 @@ export function ToolPage({
           </div>
         </div>
         {defaultVersion && (
-          <Button size="sm" variant="outline" onClick={onClearDefault} disabled={busy}>
+          <Button size="sm" variant="outline" onClick={onClearDefault} disabled={busy} className="gap-1.5">
+            <XCircle className="size-3.5 text-muted-foreground" />
             Clear default
           </Button>
         )}
