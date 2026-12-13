@@ -215,6 +215,11 @@ select optgroup {
   * {
     @apply border-border outline-ring/50;
   }
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='switch']:not(:disabled) {
+    cursor: pointer;
+  }
   html,
   body,
   #root {
