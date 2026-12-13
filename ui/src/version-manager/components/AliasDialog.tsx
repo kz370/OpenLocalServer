@@ -1,3 +1,4 @@
+import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -91,7 +92,8 @@ export function AliasDialog({
             onClick={() => onSave(name.trim())}
             disabled={busy || Boolean(validationError)}
           >
-            Save
+            {busy && <Loader2 className="size-3.5 animate-spin" />}
+            {busy ? 'Saving…' : 'Save'}
           </Button>
         </div>
       </div>

@@ -1,10 +1,12 @@
 import { Copy, Minus, Square, X } from 'lucide-react'
+import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
 import { NotificationsPopover } from '@/components/NotificationsPopover'
 import { useAppMarkPath, useWindowState } from '@/lib/hooks'
 import { backgroundSuitsMode, useThemeSafe } from '@/lib/theme'
 import { cn } from '@/lib/utils'
+import vmIcon from '@/version-manager/vm-icon.png'
 
 function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -51,6 +53,18 @@ export function Titlebar({ onNavigateLogs }: { onNavigateLogs?: (source?: string
       </span>
       <div data-tauri-drag-region className="min-w-0 flex-1" />
       <div className="flex items-center gap-1.5">
+        {isTauri() && (
+          <button
+            type="button"
+            onClick={() => void invoke('open_version_manager').catch(() => undefined)}
+            title="Open Version Manager"
+            aria-label="Open Version Manager"
+            className="flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          >
+            <img src={vmIcon} alt="" className="size-4 rounded-full" aria-hidden />
+            <span className="hidden sm:inline">Versions</span>
+          </button>
+        )}
         <NotificationsPopover onNavigateLogs={onNavigateLogs} />
         {isTauri() && (
           <div className="flex items-center gap-1 ml-1 border-l border-sidebar-border/60 pl-1.5">

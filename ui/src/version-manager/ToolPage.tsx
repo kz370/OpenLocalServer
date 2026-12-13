@@ -1,6 +1,7 @@
-import { ChevronDown, ChevronRight, Download, Info, RefreshCw, Terminal } from 'lucide-react'
+import { ChevronDown, ChevronRight, Download, Info, Loader2, RefreshCw, Terminal } from 'lucide-react'
 import { useState } from 'react'
 
+import { TechTile } from '@/components/TechIcon'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -73,14 +74,17 @@ export function ToolPage({
   return (
     <div className="flex flex-col gap-5 p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">{meta.label}</h1>
-          <p className="text-sm text-muted-foreground">
-            Default version:{' '}
-            <span className="font-mono font-medium text-foreground">
-              {defaultVersion ?? 'none'}
-            </span>
-          </p>
+        <div className="flex items-center gap-3">
+          <TechTile id={tool} className="size-10" />
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">{meta.label}</h1>
+            <p className="text-sm text-muted-foreground">
+              Default version:{' '}
+              <span className="font-mono font-medium text-foreground">
+                {defaultVersion ?? 'none'}
+              </span>
+            </p>
+          </div>
         </div>
         {defaultVersion && (
           <Button size="sm" variant="outline" onClick={onClearDefault} disabled={busy}>
@@ -126,7 +130,8 @@ export function ToolPage({
               disabled={busy}
               onClick={() => onInstallPip(defaultVersion)}
             >
-              Install pip
+              {busy && <Loader2 className="size-3.5 animate-spin" />}
+              {busy ? 'Installing pip…' : 'Install pip'}
             </Button>
           )}
         </div>

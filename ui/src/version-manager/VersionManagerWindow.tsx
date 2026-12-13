@@ -1,9 +1,9 @@
-import { Code2, FolderOpen, Layers, Terminal } from 'lucide-react'
+import { Loader2, Settings as SettingsIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 
+import { TechIcon } from '@/components/TechIcon'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
 import {
   parseDiagnostic,
   TOOL_META,
@@ -17,24 +17,28 @@ import {
 import { SystemPriorityDialog } from './components/SystemPriorityDialog'
 import { VmTitlebar } from './components/VmTitlebar'
 import type { ActiveInstall } from './components/InstallProgress'
+import { SettingsPage } from './SettingsPage'
 import { ToolPage } from './ToolPage'
 import { useVmTheme } from './useVmTheme'
 
-const TOOLS: { id: VmTool; label: string; icon: typeof Code2 }[] = [
-  { id: 'python', label: 'Python', icon: Terminal },
-  { id: 'node', label: 'Node.js', icon: Layers },
-  { id: 'php', label: 'PHP', icon: Code2 },
+type VmView = VmTool | 'settings'
+
+const TOOLS: { id: VmTool; label: string }[] = [
+  { id: 'python', label: 'Python' },
+  { id: 'node', label: 'Node.js' },
+  { id: 'php', label: 'PHP' },
 ]
 
 export function VersionManagerWindow() {
   useVmTheme()
 
-  const [activeTool, setActiveTool] = useState<VmTool>('php')
+  const [activeView, setActiveView] = useState<VmView>('php')
+  const [lastTool, setLastTool] = useState<VmTool>('php')
   const [status, setStatus] = useState<PathStatus | null>(null)
   const [lists, setLists] = useState<Partial<Record<VmTool, ToolListResponse>>>({})
   const [activeInstalls, setActiveInstalls] = useState<Record<string, ActiveInstall>>({})
   const [mcpWrite, setMcpWrite] = useState(true)
-  const [busy, setBusy] = useState(false)
+  const [busyLabel, setBusyLabel] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<Diagnostic | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -44,6 +48,9 @@ export function VersionManagerWindow() {
     version: string
     aliases: string[]
   } | null>(null)
+
+  const busy = busyLabel !== null
+  const activeTool: VmTool = activeView === 'settings' ? lastTool : activeView
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -142,20 +149,20 @@ export function VersionManagerWindow() {
     return () => unlisten?.()
   }, [activeTool, loadAll, showToast])
 
-  const runAction = async (fn: () => Promise<void>) => {
-    setBusy(true)
+  const runAction = async (label: string, fn: () => Promise<void>) => {
+    setBusyLabel(label)
     setError(null)
     try {
       await fn()
     } catch (err) {
       setError(parseDiagnostic(err))
     } finally {
-      setBusy(false)
+      setBusyLabel(null)
     }
   }
 
   const handleRemoveConfirmed = async (tool: VmTool, version: string, removeAliases: boolean) => {
-    await runAction(async () => {
+    await runAction(`Removing ${TOOL_META[tool].label} ${version}…`, async () => {
       const st = await vmApi.remove(tool, version, removeAliases)
       setStatus(st)
       await loadAll(tool)
@@ -174,40 +181,59 @@ export function VersionManagerWindow() {
             <p className="text-xs text-muted-foreground">Windows PATH</p>
           </div>
           <nav className="flex flex-col gap-1" aria-label="Runtimes">
-            {TOOLS.map(({ id, label, icon: Icon }) => {
-              const active = activeTool === id
+            {TOOLS.map(({ id, label }) => {
+              const active = activeView === id
               return (
                 <button
                   key={id}
                   type="button"
                   aria-current={active ? 'page' : undefined}
-                  onClick={() => setActiveTool(id)}
+                  onClick={() => {
+                    setLastTool(id)
+                    setActiveView(id)
+                  }}
                   className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors ${
                     active
                       ? 'bg-sidebar-accent text-sidebar-accent-foreground'
                       : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/50'
                   }`}
                 >
-                  <Icon className="size-4 shrink-0" />
+                  <TechIcon id={id} className="size-4 shrink-0" />
                   {label}
                 </button>
               )
             })}
           </nav>
-          <div className="mt-auto pt-3">
-            <Button
-              size="sm"
-              variant="outline"
-              className="w-full justify-start"
-              onClick={() => void vmApi.openFolder().catch((e) => setError(parseDiagnostic(e)))}
+
+          <div className="mt-auto border-t border-sidebar-border/60 pt-2">
+            <button
+              type="button"
+              aria-current={activeView === 'settings' ? 'page' : undefined}
+              onClick={() => setActiveView('settings')}
+              className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors ${
+                activeView === 'settings'
+                  ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                  : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/50'
+              }`}
             >
-              <FolderOpen className="size-3.5" />
-              Open folder
-            </Button>
+              <SettingsIcon className="size-4 shrink-0" />
+              Settings
+            </button>
           </div>
         </aside>
 
         <main className="min-w-0 flex-1 overflow-y-auto">
+          {busyLabel && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="sticky top-0 z-20 flex items-center gap-2 border-b border-primary/25 bg-primary/10 px-6 py-2 text-xs font-medium text-foreground backdrop-blur-md"
+            >
+              <Loader2 className="size-3.5 animate-spin text-primary" />
+              <span>{busyLabel}</span>
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"
@@ -230,119 +256,132 @@ export function VersionManagerWindow() {
             </div>
           )}
 
-          {status && (
-            <ToolPage
-              tool={activeTool}
+          {activeView === 'settings' ? (
+            <SettingsPage
               status={status}
-              data={lists[activeTool] ?? null}
-              activeInstalls={activeInstalls}
+              mcpWrite={mcpWrite}
               busy={busy}
-              refreshing={refreshing}
-              onRefresh={() => {
-                setRefreshing(true)
-                void vmApi
-                  .refresh(activeTool)
-                  .then(() => loadAll(activeTool))
-                  .catch((err) => setError(parseDiagnostic(err)))
-                  .finally(() => setRefreshing(false))
-              }}
-              onRepairPath={() =>
-                void runAction(async () => {
-                  const st = await vmApi.repairPath()
-                  setStatus(st)
-                  showToast('PATH entries repaired. Open a new terminal to pick up the change.')
+              onToggleMcpWrite={(next) => {
+                setMcpWrite(next)
+                void runAction('Saving AI (MCP) permission…', async () => {
+                  try {
+                    await vmApi.setMcpWrite(next)
+                    showToast(
+                      next
+                        ? 'AI tools (MCP) can now change versions.'
+                        : 'AI tools (MCP) are now read-only.',
+                    )
+                  } catch (e) {
+                    setMcpWrite(!next)
+                    throw e
+                  }
                 })
-              }
+              }}
               onOpenSystemPriority={() => setShowSysDialog(true)}
-              onSetDefault={(version) =>
-                void runAction(async () => {
-                  const st = await vmApi.setDefault(activeTool, version)
-                  setStatus(st)
-                  await loadAll(activeTool)
-                  showToast('Open a new terminal to pick up the change.')
-                })
-              }
-              onClearDefault={() =>
-                void runAction(async () => {
-                  const st = await vmApi.clearDefault(activeTool)
-                  setStatus(st)
-                  await loadAll(activeTool)
-                  showToast(`Cleared default ${TOOL_META[activeTool].label} version.`)
-                })
-              }
-              onInstall={(version) =>
-                void runAction(async () => {
-                  await vmApi.install(activeTool, version)
-                })
-              }
-              onPauseToggle={(version, paused) =>
-                void vmApi
-                  .pause(activeTool, version, paused)
-                  .catch((e) => setError(parseDiagnostic(e)))
-              }
-              onCancelInstall={(version) =>
-                void vmApi.cancel(activeTool, version).catch((e) => setError(parseDiagnostic(e)))
-              }
-              onRemoveVersion={(version, aliasNames) => {
-                if (aliasNames.length > 0) {
-                  setConfirmRemove({ tool: activeTool, version, aliases: aliasNames })
-                } else {
-                  void handleRemoveConfirmed(activeTool, version, false)
-                }
-              }}
-              onSaveAlias={async (name, version) => {
-                await runAction(async () => {
-                  const st = await vmApi.aliasSet(name, activeTool, version)
-                  setStatus(st)
-                  await loadAll(activeTool)
-                  showToast(`Saved command name "${name}". Open a new terminal to use it.`)
-                })
-              }}
-              onRemoveAlias={(name) =>
-                void runAction(async () => {
-                  const st = await vmApi.aliasRemove(name)
-                  setStatus(st)
-                  await loadAll(activeTool)
-                  showToast(`Removed command name "${name}".`)
-                })
-              }
-              onInstallPip={(version) =>
-                void runAction(async () => {
-                  await vmApi.installPip(version)
-                  await loadAll('python')
-                  showToast(`pip installed for Python ${version}. Open a new terminal to use it.`)
-                })
+              onOpenFolder={() =>
+                void vmApi.openFolder().catch((e) => setError(parseDiagnostic(e)))
               }
             />
+          ) : (
+            status && (
+              <ToolPage
+                tool={activeTool}
+                status={status}
+                data={lists[activeTool] ?? null}
+                activeInstalls={activeInstalls}
+                busy={busy}
+                refreshing={refreshing}
+                onRefresh={() => {
+                  setRefreshing(true)
+                  void vmApi
+                    .refresh(activeTool)
+                    .then(() => loadAll(activeTool))
+                    .catch((err) => setError(parseDiagnostic(err)))
+                    .finally(() => setRefreshing(false))
+                }}
+                onRepairPath={() =>
+                  void runAction('Repairing user PATH…', async () => {
+                    const st = await vmApi.repairPath()
+                    setStatus(st)
+                    showToast('PATH entries repaired. Open a new terminal to pick up the change.')
+                  })
+                }
+                onOpenSystemPriority={() => setShowSysDialog(true)}
+                onSetDefault={(version) =>
+                  void runAction(
+                    `Setting ${TOOL_META[activeTool].label} ${version} as default…`,
+                    async () => {
+                      const st = await vmApi.setDefault(activeTool, version)
+                      setStatus(st)
+                      await loadAll(activeTool)
+                      showToast('Open a new terminal to pick up the change.')
+                    },
+                  )
+                }
+                onClearDefault={() =>
+                  void runAction(
+                    `Clearing default ${TOOL_META[activeTool].label} version…`,
+                    async () => {
+                      const st = await vmApi.clearDefault(activeTool)
+                      setStatus(st)
+                      await loadAll(activeTool)
+                      showToast(`Cleared default ${TOOL_META[activeTool].label} version.`)
+                    },
+                  )
+                }
+                onInstall={(version) =>
+                  void runAction(
+                    `Starting ${TOOL_META[activeTool].label} ${version} download…`,
+                    async () => {
+                      await vmApi.install(activeTool, version)
+                    },
+                  )
+                }
+                onPauseToggle={(version, paused) =>
+                  void vmApi
+                    .pause(activeTool, version, paused)
+                    .catch((e) => setError(parseDiagnostic(e)))
+                }
+                onCancelInstall={(version) =>
+                  void vmApi
+                    .cancel(activeTool, version)
+                    .catch((e) => setError(parseDiagnostic(e)))
+                }
+                onRemoveVersion={(version, aliasNames) => {
+                  if (aliasNames.length > 0) {
+                    setConfirmRemove({ tool: activeTool, version, aliases: aliasNames })
+                  } else {
+                    void handleRemoveConfirmed(activeTool, version, false)
+                  }
+                }}
+                onSaveAlias={async (name, version) => {
+                  await runAction(`Saving command name "${name}"…`, async () => {
+                    const st = await vmApi.aliasSet(name, activeTool, version)
+                    setStatus(st)
+                    await loadAll(activeTool)
+                    showToast(`Saved command name "${name}". Open a new terminal to use it.`)
+                  })
+                }}
+                onRemoveAlias={(name) =>
+                  void runAction(`Removing command name "${name}"…`, async () => {
+                    const st = await vmApi.aliasRemove(name)
+                    setStatus(st)
+                    await loadAll(activeTool)
+                    showToast(`Removed command name "${name}".`)
+                  })
+                }
+                onInstallPip={(version) =>
+                  void runAction(`Installing pip for Python ${version}…`, async () => {
+                    await vmApi.installPip(version)
+                    await loadAll('python')
+                    showToast(`pip installed for Python ${version}. Open a new terminal to use it.`)
+                  })
+                }
+              />
+            )
           )}
         </main>
       </div>
-
-      <footer className="flex items-center justify-between gap-4 border-t border-border bg-card/80 px-5 py-2.5 text-xs">
-        <div className="flex items-center gap-2.5">
-          <Switch
-            size="sm"
-            checked={mcpWrite}
-            label="Allow AI tools (MCP) to change versions"
-            onChange={(next) => {
-              setMcpWrite(next)
-              void vmApi.setMcpWrite(next).catch((e) => {
-                setMcpWrite(!next)
-                setError(parseDiagnostic(e))
-              })
-            }}
-          />
-          <span className="text-foreground">Allow AI tools (MCP) to change versions</span>
-          <span className="text-muted-foreground">
-            (when off, MCP can still read versions and aliases)
-          </span>
-        </div>
-        {status?.system_priority && (
-          <Button size="sm" variant="ghost" onClick={() => setShowSysDialog(true)}>
-            System priority on
-          </Button>
-        )}
-      </footer>
 
       <SystemPriorityDialog
         open={showSysDialog}
@@ -352,16 +391,21 @@ export function VersionManagerWindow() {
         onCancel={() => setShowSysDialog(false)}
         onConfirm={() => {
           const apply = !(status?.system_priority ?? false)
-          void runAction(async () => {
-            const st = await vmApi.systemPriority(apply)
-            setStatus(st)
-            setShowSysDialog(false)
-            showToast(
-              apply
-                ? 'System PATH priority enabled. Open a new terminal to pick up the change.'
-                : 'System PATH priority removed.',
-            )
-          })
+          void runAction(
+            apply
+              ? 'Updating system PATH (waiting for administrator approval / UAC)…'
+              : 'Removing OLS from system PATH (waiting for administrator approval / UAC)…',
+            async () => {
+              const st = await vmApi.systemPriority(apply)
+              setStatus(st)
+              setShowSysDialog(false)
+              showToast(
+                apply
+                  ? 'System PATH priority enabled. Open a new terminal to pick up the change.'
+                  : 'System PATH priority removed.',
+              )
+            },
+          )
         }}
       />
 
@@ -393,7 +437,8 @@ export function VersionManagerWindow() {
                   void handleRemoveConfirmed(confirmRemove.tool, confirmRemove.version, true)
                 }
               >
-                Remove version & commands
+                {busy && <Loader2 className="size-3.5 animate-spin" />}
+                {busy ? 'Removing…' : 'Remove version & commands'}
               </Button>
             </div>
           </div>

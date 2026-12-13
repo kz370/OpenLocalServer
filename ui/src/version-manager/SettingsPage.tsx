@@ -1,0 +1,97 @@
+import { FolderOpen, Loader2, ShieldAlert, Sparkles } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import type { PathStatus } from './api'
+
+export function SettingsPage({
+  status,
+  mcpWrite,
+  busy,
+  onToggleMcpWrite,
+  onOpenSystemPriority,
+  onOpenFolder,
+}: {
+  status: PathStatus | null
+  mcpWrite: boolean
+  busy: boolean
+  onToggleMcpWrite: (enabled: boolean) => void
+  onOpenSystemPriority: () => void
+  onOpenFolder: () => void
+}) {
+  const realShadows = status?.shadowed.filter((s) => !s.alias_stub) ?? []
+
+  return (
+    <div className="flex flex-col gap-5 p-6">
+      <header>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">Settings</h1>
+        <p className="text-sm text-muted-foreground">
+          Configure AI tool permissions, system PATH priority, and managed files.
+        </p>
+      </header>
+
+      <section className="rounded-lg border border-border bg-card p-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" />
+            <div>
+              <h2 className="text-sm font-medium text-foreground">
+                Allow AI tools (MCP) to change versions
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                When turned off, MCP clients can still list installed versions, defaults, and
+                aliases, but cannot install, switch, remove, or edit aliases.
+              </p>
+            </div>
+          </div>
+          <Switch
+            checked={mcpWrite}
+            disabled={busy}
+            label="Allow AI tools (MCP) to change versions"
+            onChange={onToggleMcpWrite}
+          />
+        </div>
+      </section>
+
+      <section className="rounded-lg border border-border bg-card p-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" />
+            <div>
+              <h2 className="text-sm font-medium text-foreground">System PATH priority</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {status?.system_priority
+                  ? 'Enabled: OLS entries are placed first on the system PATH.'
+                  : realShadows.length > 0
+                    ? `System installs found that may shadow OLS: ${realShadows.map((s) => s.dir).join(', ')}`
+                    : 'Not needed right now — no conflicting system installs were detected.'}
+              </p>
+            </div>
+          </div>
+          <Button size="sm" variant="outline" disabled={busy} onClick={onOpenSystemPriority}>
+            {busy && <Loader2 className="size-3.5 animate-spin" />}
+            {status?.system_priority ? 'Revert system PATH…' : 'Take priority…'}
+          </Button>
+        </div>
+      </section>
+
+      <section className="rounded-lg border border-border bg-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <FolderOpen className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <div>
+              <h2 className="text-sm font-medium text-foreground">Managed PATH folder</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Contains junctions, alias shims, Composer shims, backups, and state.json.
+              </p>
+            </div>
+          </div>
+          <Button size="sm" variant="outline" onClick={onOpenFolder}>
+            <FolderOpen className="size-3.5" />
+            Open folder
+          </Button>
+        </div>
+      </section>
+    </div>
+  )
+}

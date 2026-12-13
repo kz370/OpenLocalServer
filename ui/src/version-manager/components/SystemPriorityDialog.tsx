@@ -1,4 +1,4 @@
-import { ShieldAlert } from 'lucide-react'
+import { Loader2, ShieldAlert } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import type { Shadow } from '../api'
@@ -59,7 +59,12 @@ export function SystemPriorityDialog({
             Cancel
           </Button>
           <Button size="sm" onClick={onConfirm} disabled={busy}>
-            {systemPriority ? 'Revert system PATH' : 'Continue with Admin (UAC)'}
+            {busy && <Loader2 className="size-3.5 animate-spin" />}
+            {busy
+              ? 'Waiting for UAC…'
+              : systemPriority
+                ? 'Revert system PATH'
+                : 'Continue with Admin (UAC)'}
           </Button>
         </div>
       </div>

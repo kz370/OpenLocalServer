@@ -1524,29 +1524,9 @@ fn build_tray(app: &AppHandle, core: Core) -> tauri::Result<()> {
             match event.id.as_ref() {
                 "open" => show_main_window(app),
                 "open-version-manager" => {
-                    match std::env::current_exe() {
-                        Ok(exe) => {
-                            let sibling_vm = exe.parent().map(|d| d.join("ols-version-manager.exe"));
-                            let spawn_res = match sibling_vm {
-                                Some(vm_exe) if vm_exe.is_file() => {
-                                    std::process::Command::new(vm_exe).spawn()
-                                }
-                                _ => std::process::Command::new(exe)
-                                    .arg("--version-manager")
-                                    .spawn(),
-                            };
-                            if let Err(err) = spawn_res {
-                                tracing::error!(error = %err, "could not launch OLS Version Manager");
-                                notify::show(
-                                    "Could not open Version Manager",
-                                    &err.to_string(),
-                                );
-                            }
-                        }
-                        Err(err) => {
-                            tracing::error!(error = %err, "could not locate current executable for Version Manager");
-                            notify::show("Could not open Version Manager", &err.to_string());
-                        }
+                    if let Err(err) = launch_version_manager() {
+                        tracing::error!(error = %err, "could not launch OLS Version Manager");
+                        notify::show("Could not open Version Manager", &err);
                     }
                 }
                 "toggle_all" => {
@@ -1779,6 +1759,23 @@ fn build_tray(app: &AppHandle, core: Core) -> tauri::Result<()> {
     builder.build(app)?;
     sync_status_icon(app, &menu_core);
     Ok(())
+}
+
+fn launch_version_manager() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let sibling_vm = exe.parent().map(|d| d.join("ols-version-manager.exe"));
+    let res = match sibling_vm {
+        Some(vm_exe) if vm_exe.is_file() => std::process::Command::new(vm_exe).spawn(),
+        _ => std::process::Command::new(exe)
+            .arg("--version-manager")
+            .spawn(),
+    };
+    res.map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_version_manager() -> Result<(), String> {
+    launch_version_manager()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -2331,7 +2328,12 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![run_command, run_health_check, request_exit])
+        .invoke_handler(tauri::generate_handler![
+            run_command,
+            run_health_check,
+            request_exit,
+            open_version_manager
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Loader2, ShieldAlert } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import type { PathStatus, VmTool } from '../api'
@@ -32,7 +32,8 @@ export function PathStatusBanner({
           </div>
         </div>
         <Button size="sm" variant="outline" onClick={onRepair} disabled={busy}>
-          Repair
+          {busy && <Loader2 className="size-3.5 animate-spin" />}
+          {busy ? 'Repairing…' : 'Repair'}
         </Button>
       </div>
     )
@@ -53,7 +54,8 @@ export function PathStatusBanner({
           </div>
         </div>
         <Button size="sm" variant="outline" onClick={onTakePriority} disabled={busy}>
-          Take priority…
+          {busy && <Loader2 className="size-3.5 animate-spin" />}
+          {busy ? 'Working…' : 'Take priority…'}
         </Button>
       </div>
     )
