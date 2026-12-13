@@ -1,4 +1,4 @@
-import { Copy, Minus, Square, X } from 'lucide-react'
+import { ArrowUpRight, Copy, Minus, Square, X } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
@@ -60,11 +60,13 @@ export function Titlebar({ onNavigateLogs }: { onNavigateLogs?: (source?: string
           <button
             type="button"
             onClick={() => void invoke('open_version_manager').catch(() => undefined)}
-            title="Open Version Manager"
+            title="Open Version Manager in a separate window"
             aria-label="Open Version Manager"
-            className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            className="flex h-6 cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border/70 bg-sidebar-accent/35 px-2 text-[11px] font-medium whitespace-nowrap text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
           >
-            <img src={vmIcon} alt="" className="size-4 rounded-full" aria-hidden />
+            <img src={vmIcon} alt="" className="size-3.5 shrink-0 rounded-full" aria-hidden />
+            <span>Version Manager</span>
+            <ArrowUpRight className="size-3 shrink-0 text-muted-foreground" aria-hidden />
           </button>
         )}
         <NotificationsPopover onNavigateLogs={onNavigateLogs} />
