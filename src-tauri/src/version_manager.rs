@@ -265,6 +265,9 @@ fn run_version_manager() {
             vm_system_priority,
             vm_repair_path,
             vm_install_pip,
+            vm_migrate_patch,
+            vm_scan_cache,
+            vm_clean_cache,
             vm_open_folder,
             vm_get_theme,
             vm_get_mcp_write,
@@ -517,6 +520,32 @@ fn vm_repair_path(state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
 #[tauri::command]
 fn vm_install_pip(version: String, state: State<'_, VmState>) -> Result<(), Diagnostic> {
     state.mgr().ensure_python_pip(&version)
+}
+
+#[tauri::command]
+fn vm_migrate_patch(
+    tool: String,
+    old_version: String,
+    new_version: String,
+    state: State<'_, VmState>,
+) -> Result<pathmgr::migrate::MigrationReport, Diagnostic> {
+    let t = Tool::parse(&tool)?;
+    state
+        .mgr()
+        .migrate_patch_state(t, &old_version, &new_version)
+}
+
+#[tauri::command]
+fn vm_scan_cache(state: State<'_, VmState>) -> pathmgr::cache::CacheScanReport {
+    pathmgr::cache::scan_app_cache(&state.paths)
+}
+
+#[tauri::command]
+fn vm_clean_cache(
+    item_ids: Vec<String>,
+    state: State<'_, VmState>,
+) -> Result<pathmgr::cache::CacheCleanReport, Diagnostic> {
+    pathmgr::cache::clean_app_cache(&state.paths, &item_ids)
 }
 
 #[tauri::command]

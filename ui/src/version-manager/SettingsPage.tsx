@@ -1,4 +1,4 @@
-import { FolderOpen, Loader2, ShieldAlert, Sparkles } from 'lucide-react'
+import { FolderOpen, Loader2, ShieldAlert, Sparkles, Trash2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -12,6 +12,7 @@ export function SettingsPage({
   autoUpdate,
   onToggleAutoUpdate,
   onOpenSystemPriority,
+  onOpenCleanCache,
   onOpenFolder,
 }: {
   status: PathStatus | null
@@ -21,6 +22,7 @@ export function SettingsPage({
   autoUpdate: boolean
   onToggleAutoUpdate: (enabled: boolean) => void
   onOpenSystemPriority: () => void
+  onOpenCleanCache: () => void
   onOpenFolder: () => void
 }) {
   const realShadows = status?.shadowed.filter((s) => !s.alias_stub) ?? []
@@ -99,6 +101,25 @@ export function SettingsPage({
           <Button size="sm" variant="outline" disabled={busy} onClick={onOpenSystemPriority}>
             {busy && <Loader2 className="size-3.5 animate-spin" />}
             {status?.system_priority ? 'Revert system PATH…' : 'Take priority…'}
+          </Button>
+        </div>
+      </section>
+
+      <section className="rounded-lg border border-border bg-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Trash2 className="mt-0.5 size-4 shrink-0 text-destructive" />
+            <div>
+              <h2 className="text-sm font-medium text-foreground">App cache &amp; unused files</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Inspect and remove cached runtime downloads, unused Composer archives, old logs,
+                and leftover temp files.
+              </p>
+            </div>
+          </div>
+          <Button size="sm" variant="outline" disabled={busy} onClick={onOpenCleanCache}>
+            <Trash2 className="size-3.5 text-destructive" />
+            Clean cache…
           </Button>
         </div>
       </section>

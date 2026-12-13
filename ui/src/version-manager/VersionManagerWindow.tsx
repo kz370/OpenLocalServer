@@ -9,12 +9,14 @@ import {
   parseDiagnostic,
   TOOL_META,
   vmApi,
+  type CacheScanReport,
   type Diagnostic,
   type PathStatus,
   type RuntimeEvent,
   type ToolListResponse,
   type VmTool,
 } from './api'
+import { CleanCacheDialog } from './components/CleanCacheDialog'
 import { SystemPriorityDialog } from './components/SystemPriorityDialog'
 import { VmTitlebar } from './components/VmTitlebar'
 import type { ActiveInstall } from './components/InstallProgress'
@@ -56,6 +58,9 @@ export function VersionManagerWindow() {
   const [error, setError] = useState<Diagnostic | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [showSysDialog, setShowSysDialog] = useState(false)
+  const [cacheDialogOpen, setCacheDialogOpen] = useState(false)
+  const [cacheScanning, setCacheScanning] = useState(false)
+  const [cacheReport, setCacheReport] = useState<CacheScanReport | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<{
     tool: VmTool
     version: string
@@ -210,6 +215,11 @@ export function VersionManagerWindow() {
           delete pendingUpdates.current[key]
           void (async () => {
             try {
+              const report = await vmApi.migratePatch(
+                replacement.tool,
+                replacement.oldVersion,
+                evt.version,
+              )
               for (const name of replacement.aliases) {
                 await vmApi.aliasSet(name, replacement.tool, evt.version)
               }
@@ -217,7 +227,18 @@ export function VersionManagerWindow() {
                 await vmApi.setDefault(replacement.tool, evt.version)
               }
               await vmApi.remove(replacement.tool, replacement.oldVersion, false)
-              showToast(`Updated ${evt.id} ${replacement.oldVersion} → ${evt.version}.`)
+              const note =
+                report.copied_items.length > 0
+                  ? ` (kept ${report.copied_items.join(', ')})`
+                  : ''
+              showToast(`Updated ${evt.id} ${replacement.oldVersion} → ${evt.version}${note}.`)
+              if (report.warnings.length > 0) {
+                setError({
+                  problem: `Update completed with warnings for ${evt.id} ${evt.version}.`,
+                  cause: report.warnings.join('; '),
+                  fix: 'Check your php.ini / extensions settings.',
+                })
+              }
             } catch (err) {
               setError(parseDiagnostic(err))
             } finally {
@@ -367,6 +388,16 @@ export function VersionManagerWindow() {
                 )
               }}
               onOpenSystemPriority={() => setShowSysDialog(true)}
+              onOpenCleanCache={() => {
+                setCacheDialogOpen(true)
+                setCacheScanning(true)
+                setCacheReport(null)
+                void vmApi
+                  .scanCache()
+                  .then((r) => setCacheReport(r))
+                  .catch((e) => setError(parseDiagnostic(e)))
+                  .finally(() => setCacheScanning(false))
+              }}
               onOpenFolder={() =>
                 void vmApi.openFolder().catch((e) => setError(parseDiagnostic(e)))
               }
@@ -510,6 +541,31 @@ export function VersionManagerWindow() {
           )}
         </div>
       )}
+
+      <CleanCacheDialog
+        open={cacheDialogOpen}
+        report={cacheReport}
+        scanning={cacheScanning}
+        busy={busy}
+        onCancel={() => setCacheDialogOpen(false)}
+        onConfirm={(itemIds) => {
+          void runAction('Cleaning selected cache files…', async () => {
+            const res = await vmApi.cleanCache(itemIds)
+            setCacheDialogOpen(false)
+            const freedMb = (res.freed_bytes / (1024 * 1024)).toFixed(1)
+            showToast(
+              `Cleaned ${res.removed_files} file${res.removed_files === 1 ? '' : 's'} (${freedMb} MB freed).`,
+            )
+            if (res.warnings.length > 0) {
+              setError({
+                problem: 'Some cache files could not be removed.',
+                cause: res.warnings.slice(0, 3).join('; '),
+                fix: 'Close any process using those files and try again.',
+              })
+            }
+          })
+        }}
+      />
 
       <SystemPriorityDialog
         open={showSysDialog}

@@ -42,6 +42,11 @@ impl Core {
             } => self.cmd_runtime_alias_set(&name, &tool, &version),
             CoreCommand::RuntimeAliasRemove { name } => self.cmd_runtime_alias_remove(&name),
             CoreCommand::RuntimeAliasList => self.cmd_runtime_alias_list(),
+            CoreCommand::MigrateRuntimePatch {
+                tool,
+                old_version,
+                new_version,
+            } => self.cmd_migrate_runtime_patch(&tool, &old_version, &new_version),
             other => return Err(other),
         };
         Ok(res)
@@ -194,5 +199,26 @@ impl Core {
     fn cmd_runtime_alias_list(&self) -> Result<CoreResponse, CoreError> {
         let aliases = self.pathmgr().list_aliases().map_err(diag_err)?;
         Ok(CoreResponse::RuntimeAliases { aliases })
+    }
+
+    fn cmd_migrate_runtime_patch(
+        &self,
+        tool: &str,
+        old_version: &str,
+        new_version: &str,
+    ) -> Result<CoreResponse, CoreError> {
+        let t = Tool::parse(tool).map_err(diag_err)?;
+        let report = self
+            .pathmgr()
+            .migrate_patch_state(t, old_version, new_version)
+            .map_err(diag_err)?;
+        tracing::info!(
+            tool = t.id(),
+            from = old_version,
+            to = new_version,
+            copied = ?report.copied_items,
+            "migrated runtime patch state"
+        );
+        Ok(CoreResponse::RuntimePatchMigrated { report })
     }
 }

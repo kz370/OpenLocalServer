@@ -220,6 +220,26 @@ export function parseDiagnostic(err: unknown): Diagnostic {
   }
 }
 
+export interface CacheItem {
+  id: string
+  label: string
+  description: string
+  bytes: number
+  files: number
+  default_selected: boolean
+}
+
+export interface CacheScanReport {
+  items: CacheItem[]
+  total_bytes: number
+}
+
+export interface CacheCleanReport {
+  freed_bytes: number
+  removed_files: number
+  warnings: string[]
+}
+
 export const vmApi = {
   status: () => invoke<PathStatus>('vm_status'),
   list: (tool: VmTool) => invoke<ToolListResponse>('vm_list', { tool }),
@@ -240,6 +260,14 @@ export const vmApi = {
   systemPriority: (apply: boolean) => invoke<PathStatus>('vm_system_priority', { apply }),
   repairPath: () => invoke<PathStatus>('vm_repair_path'),
   installPip: (version: string) => invoke<void>('vm_install_pip', { version }),
+  migratePatch: (tool: VmTool, oldVersion: string, newVersion: string) =>
+    invoke<{ copied_items: string[]; warnings: string[] }>('vm_migrate_patch', {
+      tool,
+      oldVersion,
+      newVersion,
+    }),
+  scanCache: () => invoke<CacheScanReport>('vm_scan_cache'),
+  cleanCache: (itemIds: string[]) => invoke<CacheCleanReport>('vm_clean_cache', { itemIds }),
   openFolder: () => invoke<void>('vm_open_folder'),
   getTheme: () => invoke<unknown>('vm_get_theme'),
   getMcpWrite: () => invoke<boolean>('vm_get_mcp_write'),

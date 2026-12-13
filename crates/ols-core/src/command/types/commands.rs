@@ -1594,4 +1594,9 @@ pub enum CoreCommand {
         name: String,
     },
     RuntimeAliasList,
+    MigrateRuntimePatch {
+        tool: String,
+        old_version: String,
+        new_version: String,
+    },
 }

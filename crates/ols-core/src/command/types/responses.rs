@@ -700,5 +700,8 @@ pub enum CoreResponse {
     RuntimeAliases {
         aliases: Vec<crate::pathmgr::Alias>,
     },
+    RuntimePatchMigrated {
+        report: crate::pathmgr::migrate::MigrationReport,
+    },
     // @@responses-end
 }

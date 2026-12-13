@@ -16,6 +16,7 @@ fn make_mgr(user: &str, sys: &str) -> (tempfile::TempDir, PathMgr, MemEnvStore) 
     let dir = tempfile::tempdir().unwrap();
     let paths = AppPaths::resolve_at(dir.path());
     let rt = Arc::new(RuntimeManager::new(paths.clone()));
+    let rt = Arc::new(RuntimeManager::new(paths.clone()));
     let store = MemEnvStore::new(user, RegKind::ExpandSz, sys, RegKind::ExpandSz);
     let mgr = PathMgr::new(paths, Box::new(store.clone()), rt);
     (dir, mgr, store)
@@ -362,4 +363,148 @@ fn node_alias_creates_and_removes_npm_npx_companions() {
     assert!(!a_dir.join("node18.cmd").exists());
     assert!(!a_dir.join("npm18.cmd").exists());
     assert!(!a_dir.join("npx18.cmd").exists());
+}
+
+#[test]
+fn migrate_patch_state_preserves_php_python_and_node_user_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = AppPaths::resolve_at(dir.path());
+    let rt = Arc::new(RuntimeManager::new(paths.clone()));
+
+    // PHP: overrides.ini, extensions.json, xdebug.json, conf.d, and extra PECL DLL
+    let old_ini = paths.services_dir().join("php").join("8.3.35");
+    std::fs::create_dir_all(old_ini.join("conf.d")).unwrap();
+    std::fs::write(old_ini.join("overrides.ini"), "memory_limit = 1024M\n").unwrap();
+    std::fs::write(old_ini.join("extensions.json"), "{\"redis\":true}\n").unwrap();
+    std::fs::write(old_ini.join("xdebug.json"), "{\"enabled\":true}\n").unwrap();
+    std::fs::write(
+        old_ini.join("conf.d").join("custom.ini"),
+        "display_errors = On\n",
+    )
+    .unwrap();
+
+    let old_ext = paths.runtimes_dir().join("php").join("8.3.35").join("ext");
+    let new_ext = paths.runtimes_dir().join("php").join("8.3.36").join("ext");
+    std::fs::create_dir_all(&old_ext).unwrap();
+    std::fs::create_dir_all(&new_ext).unwrap();
+    std::fs::write(old_ext.join("php_redis.dll"), b"pecl").unwrap();
+    std::fs::write(old_ext.join("php_curl.dll"), b"old-curl").unwrap();
+    std::fs::write(new_ext.join("php_curl.dll"), b"new-curl").unwrap();
+
+    let r =
+        migrate::migrate_patch_state(&paths, rt.clone(), Tool::Php, "8.3.35", "8.3.36").unwrap();
+    assert!(!r.copied_items.is_empty());
+    let new_ini = paths.services_dir().join("php").join("8.3.36");
+    assert_eq!(
+        std::fs::read_to_string(new_ini.join("overrides.ini")).unwrap(),
+        "memory_limit = 1024M\n"
+    );
+    assert!(new_ini.join("extensions.json").exists());
+    assert!(new_ini.join("xdebug.json").exists());
+    assert!(new_ini.join("conf.d").join("custom.ini").exists());
+    assert!(new_ext.join("php_redis.dll").exists());
+    // Must never overwrite the newer patch's bundled DLL
+    assert_eq!(
+        std::fs::read(new_ext.join("php_curl.dll")).unwrap(),
+        b"new-curl"
+    );
+
+    // Python: site-packages + Scripts + enable import site
+    let old_py = paths.runtimes_dir().join("python").join("3.12.6");
+    let new_py = paths.runtimes_dir().join("python").join("3.12.7");
+    std::fs::create_dir_all(old_py.join("Lib").join("site-packages").join("requests")).unwrap();
+    std::fs::write(
+        old_py
+            .join("Lib")
+            .join("site-packages")
+            .join("requests")
+            .join("__init__.py"),
+        b"",
+    )
+    .unwrap();
+    std::fs::create_dir_all(old_py.join("Scripts")).unwrap();
+    std::fs::write(old_py.join("Scripts").join("pip.exe"), b"pip").unwrap();
+    std::fs::create_dir_all(&new_py).unwrap();
+    std::fs::write(
+        new_py.join("python312._pth"),
+        "python312.zip\r\n#import site\r\n",
+    )
+    .unwrap();
+
+    migrate::migrate_patch_state(&paths, rt.clone(), Tool::Python, "3.12.6", "3.12.7").unwrap();
+    assert!(new_py
+        .join("Lib")
+        .join("site-packages")
+        .join("requests")
+        .join("__init__.py")
+        .exists());
+    assert!(new_py.join("Scripts").join("pip.exe").exists());
+    assert!(std::fs::read_to_string(new_py.join("python312._pth"))
+        .unwrap()
+        .contains("\r\nimport site"));
+
+    // Node: copies user global package, skips bundled npm/corepack
+    let old_nm = paths
+        .runtimes_dir()
+        .join("node")
+        .join("20.11.0")
+        .join("node_modules");
+    let new_nm = paths
+        .runtimes_dir()
+        .join("node")
+        .join("20.18.1")
+        .join("node_modules");
+    std::fs::create_dir_all(old_nm.join("pnpm")).unwrap();
+    std::fs::write(old_nm.join("pnpm").join("index.js"), b"pnpm").unwrap();
+    std::fs::create_dir_all(old_nm.join("npm")).unwrap();
+    std::fs::write(old_nm.join("npm").join("old.js"), b"old").unwrap();
+    std::fs::create_dir_all(&new_nm).unwrap();
+
+    migrate::migrate_patch_state(&paths, rt, Tool::Node, "20.11.0", "20.18.1").unwrap();
+    assert!(new_nm.join("pnpm").join("index.js").exists());
+    assert!(!new_nm.join("npm").exists());
+}
+
+#[test]
+fn app_cache_scan_and_clean_only_selected_categories() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = AppPaths::resolve_at(dir.path());
+    std::fs::create_dir_all(paths.cache_dir()).unwrap();
+    std::fs::write(paths.cache_dir().join("php.zip"), vec![0u8; 1024]).unwrap();
+
+    let comp = composer_dir(&paths);
+    std::fs::create_dir_all(&comp).unwrap();
+    std::fs::write(comp.join("composer-lts.phar"), vec![1u8; 512]).unwrap();
+    std::fs::write(comp.join("composer-latest.phar"), vec![2u8; 512]).unwrap();
+    state::save(
+        &state_file(&paths),
+        &PathState {
+            composer: Some(ComposerState {
+                channel: "latest".into(),
+                version: "2.8.4".into(),
+                sha256: "abc".into(),
+            }),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    let report = cache::scan_app_cache(&paths);
+    let dl = report.items.iter().find(|i| i.id == "downloads").unwrap();
+    assert_eq!(dl.bytes, 1024);
+    let unused = report
+        .items
+        .iter()
+        .find(|i| i.id == "composer_unused")
+        .unwrap();
+    assert_eq!(unused.bytes, 512);
+
+    let cleaned = cache::clean_app_cache(&paths, &["composer_unused".into()]).unwrap();
+    assert_eq!(cleaned.freed_bytes, 512);
+    assert!(!comp.join("composer-lts.phar").exists());
+    assert!(comp.join("composer-latest.phar").exists());
+    assert!(paths.cache_dir().join("php.zip").exists());
+
+    // Reject unknown category
+    assert!(cache::clean_app_cache(&paths, &["../evil".into()]).is_err());
 }

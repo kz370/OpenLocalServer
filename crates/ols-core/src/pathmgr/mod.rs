@@ -5,10 +5,12 @@
 //! default versions only retargets a junction and keeps working when OLS is closed.
 
 pub mod alias;
+pub mod cache;
 pub mod composer;
 pub mod envstore;
 pub mod junction;
 pub mod lock;
+pub mod migrate;
 pub mod pathstr;
 pub mod python_pip;
 pub mod state;
@@ -338,6 +340,16 @@ impl PathMgr {
         let _guard = lock::acquire()?;
         self.ensure_path_entries()?;
         self.status()
+    }
+
+    /// Copy user configuration and extra extensions/packages from an old patch to a new patch.
+    pub fn migrate_patch_state(
+        &self,
+        tool: Tool,
+        old_version: &str,
+        new_version: &str,
+    ) -> Result<migrate::MigrationReport, Diagnostic> {
+        migrate::migrate_patch_state(&self.paths, self.rt.clone(), tool, old_version, new_version)
     }
 
     /// Enable `site-packages` and install `pip` into an OLS-managed Python version.
