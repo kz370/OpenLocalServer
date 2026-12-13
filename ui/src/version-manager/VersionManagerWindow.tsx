@@ -1,4 +1,4 @@
-import { Loader2, Settings as SettingsIcon } from 'lucide-react'
+import { CheckCircle2, Loader2, Settings as SettingsIcon, ShieldAlert, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 
@@ -231,39 +231,6 @@ export function VersionManagerWindow() {
         </aside>
 
         <main className="min-w-0 flex-1 overflow-y-auto">
-          {busyLabel && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="sticky top-0 z-20 flex items-center gap-2 border-b border-primary/25 bg-primary/10 px-6 py-2 text-xs font-medium text-foreground backdrop-blur-md"
-            >
-              <Loader2 className="size-3.5 animate-spin text-primary" />
-              <span>{busyLabel}</span>
-            </div>
-          )}
-
-          {error && (
-            <div
-              role="alert"
-              className="mx-6 mt-4 flex items-start justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm"
-            >
-              <div>
-                <p className="font-medium text-foreground">{error.problem}</p>
-                <p className="text-xs text-muted-foreground">{error.cause}</p>
-                {error.fix && <p className="mt-1 text-xs text-foreground/80">Fix: {error.fix}</p>}
-              </div>
-              <Button size="sm" variant="ghost" onClick={() => setError(null)}>
-                Dismiss
-              </Button>
-            </div>
-          )}
-
-          {toast && (
-            <div className="mx-6 mt-4 rounded-lg border border-primary/30 bg-primary/10 px-4 py-2 text-sm text-foreground">
-              {toast}
-            </div>
-          )}
-
           {activeView === 'settings' ? (
             <SettingsPage
               status={status}
@@ -369,6 +336,62 @@ export function VersionManagerWindow() {
           )}
         </main>
       </div>
+
+      {/* Floating notifications (never shift page layout) */}
+      {(busyLabel || error || toast) && (
+        <div className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-full max-w-sm flex-col gap-2">
+          {busyLabel && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="pointer-events-auto flex items-center gap-2.5 rounded-xl border border-primary/30 bg-card/95 px-4 py-3 text-xs font-medium text-card-foreground shadow-lg backdrop-blur-md"
+            >
+              <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
+              <span>{busyLabel}</span>
+            </div>
+          )}
+
+          {error && (
+            <div
+              role="alert"
+              className="pointer-events-auto flex items-start gap-2.5 rounded-xl border border-destructive/40 bg-card/95 px-4 py-3 text-xs text-card-foreground shadow-lg backdrop-blur-md"
+            >
+              <ShieldAlert className="mt-0.5 size-4 shrink-0 text-destructive" />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-foreground">{error.problem}</p>
+                <p className="mt-0.5 text-muted-foreground">{error.cause}</p>
+                {error.fix && <p className="mt-1 text-foreground/80">Fix: {error.fix}</p>}
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss error"
+                onClick={() => setError(null)}
+                className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+          )}
+
+          {toast && (
+            <div
+              role="status"
+              className="pointer-events-auto flex items-center gap-2.5 rounded-xl border border-primary/30 bg-card/95 px-4 py-3 text-xs font-medium text-card-foreground shadow-lg backdrop-blur-md"
+            >
+              <CheckCircle2 className="size-4 shrink-0 text-success" />
+              <span className="min-w-0 flex-1">{toast}</span>
+              <button
+                type="button"
+                aria-label="Dismiss notification"
+                onClick={() => setToast(null)}
+                className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       <SystemPriorityDialog
         open={showSysDialog}
