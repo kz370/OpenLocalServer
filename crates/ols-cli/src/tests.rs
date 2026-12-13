@@ -247,3 +247,52 @@ mod security_cli {
         ));
     }
 }
+
+mod version_cli {
+    use crate::args::{Cli, Cmd, VersionCacheCmd, VersionCmd};
+    use clap::Parser;
+
+    #[test]
+    fn version_subcommands_parse() {
+        assert!(matches!(
+            Cli::try_parse_from(["olsc", "version", "clear", "php"])
+                .unwrap()
+                .cmd,
+            Cmd::Version(VersionCmd::Clear { .. })
+        ));
+        assert!(matches!(
+            Cli::try_parse_from([
+                "olsc",
+                "version",
+                "remove",
+                "php",
+                "8.3.14",
+                "--remove-aliases"
+            ])
+            .unwrap()
+            .cmd,
+            Cmd::Version(VersionCmd::Remove {
+                remove_aliases: true,
+                ..
+            })
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["olsc", "version", "migrate", "php", "8.3.14", "8.3.15"])
+                .unwrap()
+                .cmd,
+            Cmd::Version(VersionCmd::Migrate { .. })
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["olsc", "version", "cache", "scan"])
+                .unwrap()
+                .cmd,
+            Cmd::Version(VersionCmd::Cache(VersionCacheCmd::Scan))
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["olsc", "version", "cache", "clean", "downloads"])
+                .unwrap()
+                .cmd,
+            Cmd::Version(VersionCmd::Cache(VersionCacheCmd::Clean { .. }))
+        ));
+    }
+}

@@ -613,9 +613,39 @@ pub enum VersionCmd {
     Install { tool: String, version: String },
     /// Set the default version on the Windows user PATH.
     Default { tool: String, version: String },
+    /// Clear the default version of a runtime from the Windows user PATH.
+    Clear { tool: String },
+    /// Remove an installed runtime version from disk.
+    Remove {
+        tool: String,
+        version: String,
+        /// Also remove aliases pointing to this version.
+        #[arg(long)]
+        remove_aliases: bool,
+    },
+    /// Migrate extensions/packages/config between patch versions of a runtime.
+    Migrate {
+        tool: String,
+        old_version: String,
+        new_version: String,
+    },
+    /// Inspect or clean cached downloads, unused Composer archives, old logs, and temp files.
+    #[command(subcommand)]
+    Cache(VersionCacheCmd),
     /// Manage custom command-name aliases (e.g. `php83`).
     #[command(subcommand)]
     Alias(AliasCmd),
+}
+
+#[derive(Subcommand)]
+pub enum VersionCacheCmd {
+    /// Scan reclaimable cache categories and sizes.
+    Scan,
+    /// Clean specific cache categories (or all default-selected ones if none specified).
+    Clean {
+        /// Category IDs: downloads, composer_unused, old_logs, temp_files.
+        items: Vec<String>,
+    },
 }
 
 #[derive(Subcommand)]

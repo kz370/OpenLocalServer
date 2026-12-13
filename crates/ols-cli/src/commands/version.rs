@@ -5,7 +5,7 @@ use ols_core::command::{CoreCommand as C, CoreResponse as Res};
 use ols_core::pathmgr::PathMgr;
 use ols_core::runtime::RuntimeManager;
 
-use crate::args::{AliasCmd, VersionCmd};
+use crate::args::{AliasCmd, VersionCacheCmd, VersionCmd};
 use crate::ctx::{Ctx, R};
 
 pub fn version(ctx: &Ctx, cmd: VersionCmd) -> R<()> {
@@ -86,6 +86,133 @@ pub fn version(ctx: &Ctx, cmd: VersionCmd) -> R<()> {
                 other => Err(format!("unexpected response: {other:?}")),
             }
         }
+        VersionCmd::Clear { tool } => match ctx.call(C::RuntimeDefaultClear { tool })? {
+            Res::RuntimePathStatus { status } => {
+                if ctx.json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&status).unwrap_or_default()
+                    );
+                } else {
+                    println!("Default cleared.");
+                }
+                Ok(())
+            }
+            other => Err(format!("unexpected response: {other:?}")),
+        },
+        VersionCmd::Remove {
+            tool,
+            version,
+            remove_aliases,
+        } => match ctx.call(C::RuntimeVersionRemove {
+            tool,
+            version,
+            remove_aliases,
+        })? {
+            Res::RuntimePathStatus { status } => {
+                if ctx.json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&status).unwrap_or_default()
+                    );
+                } else {
+                    println!("Version removed.");
+                }
+                Ok(())
+            }
+            other => Err(format!("unexpected response: {other:?}")),
+        },
+        VersionCmd::Migrate {
+            tool,
+            old_version,
+            new_version,
+        } => match ctx.call(C::MigrateRuntimePatch {
+            tool,
+            old_version,
+            new_version,
+        })? {
+            Res::RuntimePatchMigrated { report } => {
+                if ctx.json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&report).unwrap_or_default()
+                    );
+                } else {
+                    println!(
+                        "Migrated {} {} -> {} ({} items copied).",
+                        report.tool,
+                        report.from,
+                        report.to,
+                        report.copied_items.len()
+                    );
+                    for item in &report.copied_items {
+                        println!("  + {item}");
+                    }
+                    for w in &report.warnings {
+                        eprintln!("warning: {w}");
+                    }
+                }
+                Ok(())
+            }
+            other => Err(format!("unexpected response: {other:?}")),
+        },
+        VersionCmd::Cache(cache_cmd) => match cache_cmd {
+            VersionCacheCmd::Scan => match ctx.call(C::ScanAppCache)? {
+                Res::AppCacheScan { report } => {
+                    if ctx.json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&report).unwrap_or_default()
+                        );
+                    } else {
+                        println!("Total reclaimable: {} bytes", report.total_bytes);
+                        for item in &report.items {
+                            println!(
+                                "  - {} ({}): {} bytes, {} files",
+                                item.id, item.label, item.bytes, item.files
+                            );
+                        }
+                    }
+                    Ok(())
+                }
+                other => Err(format!("unexpected response: {other:?}")),
+            },
+            VersionCacheCmd::Clean { items } => {
+                let item_ids = if items.is_empty() {
+                    match ctx.call(C::ScanAppCache)? {
+                        Res::AppCacheScan { report } => report
+                            .items
+                            .into_iter()
+                            .filter(|i| i.default_selected)
+                            .map(|i| i.id)
+                            .collect(),
+                        other => return Err(format!("unexpected response: {other:?}")),
+                    }
+                } else {
+                    items
+                };
+                match ctx.call(C::CleanAppCache { item_ids })? {
+                    Res::AppCacheCleaned { report } => {
+                        if ctx.json {
+                            println!(
+                                "{}",
+                                serde_json::to_string_pretty(&report).unwrap_or_default()
+                            );
+                        } else {
+                            println!(
+                                "Freed {} bytes across {} files.",
+                                report.freed_bytes, report.removed_files
+                            );
+                            for w in &report.warnings {
+                                eprintln!("warning: {w}");
+                            }
+                        }
+                        Ok(())
+                    }
+                    other => Err(format!("unexpected response: {other:?}")),
+                }
+            }
+        },
         VersionCmd::Alias(alias_cmd) => match alias_cmd {
             AliasCmd::Add {
                 name,

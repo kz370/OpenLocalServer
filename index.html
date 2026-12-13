@@ -43,11 +43,11 @@
         <nav aria-label="Main">
           <ul class="nav__links" id="nav-links">
             <li><a href="#what">What it is</a></li>
-            <li><a href="#version-manager">Version Manager</a></li>
             <li><a href="#features">Features</a></li>
             <li><a href="#showcase">Tour</a></li>
             <li><a href="#start">Getting started</a></li>
             <li><a href="#dev">For developers</a></li>
+            <li><a href="#version-manager">Version Manager</a></li>
             <li><a href="#open">Open source</a></li>
           </ul>
         </nav>
@@ -179,79 +179,6 @@
         </div>
       </section>
 
-      <!-- ── version manager ──────────────────────────────────── -->
-      <section class="section" id="version-manager">
-        <div class="wrap">
-          <div class="section__head reveal">
-            <div class="eyebrow">New · Standalone app</div>
-            <h2>OLS Version Manager <code>ols-vm.exe</code></h2>
-            <p>
-              Switch the default <strong>PHP</strong>, <strong>Node.js</strong> and
-              <strong>Python</strong> on your Windows PATH from a fast, dedicated window,
-              without opening the main dashboard.
-            </p>
-          </div>
-
-          <div class="vm">
-            <ul class="vm__points reveal">
-              <li><b>One-click defaults</b><span>Stable junctions under <code>HKCU\Environment\Path</code>, with backup and repair.</span></li>
-              <li><b>Custom commands</b><span>Pin <code>php85</code>, <code>node22</code> or <code>py312</code>, or run any version with <code>olsc php@8.5 -v</code>.</span></li>
-              <li><b>Composer &amp; pip</b><span>Composer follows your PHP (latest, or 2.2 LTS for PHP &lt; 7.2.5). One-click Install pip for Python.</span></li>
-              <li><b>Plugins</b><span>Add Go, Bun, Java, .NET, or your own <code>.yaml</code> runtimes.</span></li>
-              <li><b>Updates &amp; cleanup</b><span>Patch updates in place, plus a cache cleaner for downloaded archives.</span></li>
-            </ul>
-
-            <figure class="shot shot--hero reveal">
-              <div class="shot__bar" aria-hidden="true">
-                <span class="shot__dot"></span><span class="shot__dot"></span><span class="shot__dot"></span>
-                <span class="shot__title">OLS Version Manager</span>
-              </div>
-              <div class="shot__img">
-                <img
-                  src="website/assets/img/version-manager.webp"
-                  width="982"
-                  height="682"
-                  loading="lazy"
-                  alt="OLS Version Manager: installed PHP versions with the default badge, per-version commands, aliases and Set as default."
-                />
-              </div>
-            </figure>
-          </div>
-
-          <div class="vm-grid">
-            <figure class="shot reveal">
-              <div class="shot__bar" aria-hidden="true">
-                <span class="shot__dot"></span><span class="shot__dot"></span><span class="shot__dot"></span>
-                <span class="shot__title">Runtimes &amp; Plugins</span>
-              </div>
-              <div class="shot__img">
-                <img
-                  src="website/assets/img/version-manager-plugins.webp"
-                  width="982"
-                  height="682"
-                  loading="lazy"
-                  alt="OLS Version Manager Runtimes and Plugins page: built-in runtimes, OLS CLI tools and custom YAML plugins."
-                />
-              </div>
-            </figure>
-            <figure class="shot reveal">
-              <div class="shot__bar" aria-hidden="true">
-                <span class="shot__dot"></span><span class="shot__dot"></span><span class="shot__dot"></span>
-                <span class="shot__title">Settings</span>
-              </div>
-              <div class="shot__img">
-                <img
-                  src="website/assets/img/version-manager-settings.webp"
-                  width="982"
-                  height="682"
-                  loading="lazy"
-                  alt="OLS Version Manager Settings page: MCP permissions, auto-updates, close to tray, system PATH priority and cache cleaner."
-                />
-              </div>
-            </figure>
-          </div>
-        </div>
-      </section>
       <!-- ── what is this ─────────────────────────────────────── -->
       <section class="section" id="what">
         <div class="wrap what">
@@ -595,15 +522,15 @@
                 <figure class="shot">
                   <div class="shot__bar" aria-hidden="true">
                     <span class="shot__dot"></span><span class="shot__dot"></span><span class="shot__dot"></span>
-                    <span class="shot__title">Runtimes — PHP versions</span>
+                    <span class="shot__title">OLS Version Manager</span>
                   </div>
                   <div class="shot__img">
-                    <img src="website/assets/img/version-manager.webp" width="1920" height="1032" loading="lazy" alt="The PHP versions dialog: search and install a version, then the installed versions list with the default badge, per-version extensions, Xdebug, set default and remove." />
+                    <img src="website/assets/img/version-manager.webp" width="982" height="682" loading="lazy" alt="OLS Version Manager showing installed PHP versions, Windows PATH defaults, per-version commands, aliases and Set as default." />
                   </div>
                 </figure>
                 <p class="panel__caption">
                   <b>Version manager</b>
-                  <span>Per runtime: search the vendor catalog, download and install, then manage extensions, Xdebug and the default for each installed version. SHA-256 is checked when the vendor publishes it.</span>
+                  <span>Standalone <code>ols-vm.exe</code> window for switching Windows PATH defaults via junctions, pinning aliases like <code>php85</code>, running <code>olsc php@8.5 -v</code>, managing Composer/pip, and updating patches in place.</span>
                 </p>
               </div>
 
@@ -957,6 +884,85 @@
                   <div class="cause"><b>Cause</b><span>A second MariaDB data folder is running from an older install.</span></div>
                   <div class="fix"><b>Fix</b><span>olsc repair stops the orphan and reassigns the port. Review the plan, then apply.</span></div>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── version manager ──────────────────────────────────── -->
+      <section class="section" id="version-manager">
+        <div class="wrap">
+          <div class="section__head reveal">
+            <div class="eyebrow">Standalone app · ols-vm.exe</div>
+            <h2>OLS Version Manager</h2>
+            <p>
+              Switch the default <strong>PHP</strong>, <strong>Node.js</strong> and
+              <strong>Python</strong> on your Windows PATH, pin custom command aliases,
+              manage plugins, and clean cached files from a dedicated window.
+            </p>
+          </div>
+
+          <div class="showcase reveal">
+            <div class="tabs" role="tablist" aria-label="Version Manager screens" id="vm-tabs">
+              <button class="tab" role="tab" id="tab-vm-versions" aria-controls="panel-vm-versions" aria-selected="true" data-target="vm-versions">
+                <span class="tab__dot"></span>Versions &amp; PATH
+              </button>
+              <button class="tab" role="tab" id="tab-vm-plugins" aria-controls="panel-vm-plugins" aria-selected="false" data-target="vm-plugins">
+                <span class="tab__dot"></span>Runtimes &amp; Plugins
+              </button>
+              <button class="tab" role="tab" id="tab-vm-settings" aria-controls="panel-vm-settings" aria-selected="false" data-target="vm-settings">
+                <span class="tab__dot"></span>Settings &amp; Cache
+              </button>
+            </div>
+
+            <div class="panels">
+              <div class="panel" role="tabpanel" id="panel-vm-versions" aria-labelledby="tab-vm-versions" data-active="true">
+                <figure class="shot">
+                  <div class="shot__bar" aria-hidden="true">
+                    <span class="shot__dot"></span><span class="shot__dot"></span><span class="shot__dot"></span>
+                    <span class="shot__title">OLS Version Manager — Versions &amp; PATH</span>
+                  </div>
+                  <div class="shot__img">
+                    <img src="website/assets/img/version-manager.webp" width="982" height="682" loading="lazy" alt="OLS Version Manager showing installed PHP versions, Windows PATH defaults, per-version commands, custom aliases and Set as default." />
+                  </div>
+                </figure>
+                <p class="panel__caption">
+                  <b>Versions &amp; PATH</b>
+                  <span>One-click defaults via stable junctions under <code>HKCU\Environment\Path</code>, automatic Composer (latest or 2.2 LTS for PHP &lt; 7.2.5) and Python <code>pip</code>, custom aliases like <code>php85</code>, or one-off runs with <code>olsc php@8.5 -v</code>.</span>
+                </p>
+              </div>
+
+              <div class="panel" role="tabpanel" id="panel-vm-plugins" aria-labelledby="tab-vm-plugins">
+                <figure class="shot">
+                  <div class="shot__bar" aria-hidden="true">
+                    <span class="shot__dot"></span><span class="shot__dot"></span><span class="shot__dot"></span>
+                    <span class="shot__title">OLS Version Manager — Runtimes &amp; Plugins</span>
+                  </div>
+                  <div class="shot__img">
+                    <img src="website/assets/img/version-manager-plugins.webp" width="982" height="682" loading="lazy" alt="OLS Version Manager Runtimes and Plugins page showing built-in runtimes, 12 OLS CLI tools, and custom YAML plugins." />
+                  </div>
+                </figure>
+                <p class="panel__caption">
+                  <b>Runtimes &amp; Plugins</b>
+                  <span>Enable built-in runtimes, 12 OLS-managed CLI/server tools, official YAML plugins (Go, Bun, Java, .NET), local folder runtimes, or custom <code>.yaml</code> manifests with live search and in-place patch updates.</span>
+                </p>
+              </div>
+
+              <div class="panel" role="tabpanel" id="panel-vm-settings" aria-labelledby="tab-vm-settings">
+                <figure class="shot">
+                  <div class="shot__bar" aria-hidden="true">
+                    <span class="shot__dot"></span><span class="shot__dot"></span><span class="shot__dot"></span>
+                    <span class="shot__title">OLS Version Manager — Settings &amp; Cache</span>
+                  </div>
+                  <div class="shot__img">
+                    <img src="website/assets/img/version-manager-settings.webp" width="982" height="682" loading="lazy" alt="OLS Version Manager Settings page showing MCP write toggle, auto-updates, close to tray, system PATH priority, and cache cleaner." />
+                  </div>
+                </figure>
+                <p class="panel__caption">
+                  <b>Settings &amp; Cache</b>
+                  <span>Control AI/MCP write access (<code>pathmgr.mcp_write.enabled</code>), optional auto-updating of patch releases, close-to-tray behavior, opt-in system PATH priority, and the built-in app cache cleaner.</span>
+                </p>
               </div>
             </div>
           </div>

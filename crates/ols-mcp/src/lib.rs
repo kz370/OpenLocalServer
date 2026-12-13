@@ -889,6 +889,42 @@ fn mcp_tools() -> Vec<McpTool> {
                 "required": ["name"]
             }),
         },
+        McpTool {
+            name: "runtime_patch_migrate".into(),
+            description: Some("Migrate PHP extensions/php.ini, Python packages, or Node global packages from an older patch version to a newer installed patch version. Requires OLS or `olsc daemon` to be running.".to_string()),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "tool": { "type": "string", "enum": ["python", "node", "php"] },
+                    "old_version": { "type": "string", "description": "Installed source patch version, e.g. '8.3.14'." },
+                    "new_version": { "type": "string", "description": "Installed destination patch version, e.g. '8.3.15'." }
+                },
+                "required": ["tool", "old_version", "new_version"]
+            }),
+        },
+        McpTool {
+            name: "app_cache_scan".into(),
+            description: Some("Scan OLS cache categories (downloaded archives, unused Composer files, old logs, leftover temp files) and return reclaimable sizes. Requires OLS or `olsc daemon` to be running.".to_string()),
+            input_schema: json!({ "type": "object", "properties": {} }),
+        },
+        McpTool {
+            name: "app_cache_clean".into(),
+            description: Some("Clean selected OLS cache categories (`downloads`, `composer_unused`, `old_logs`, `temp_files`). Never touches databases, active runtimes, certificates, or secrets. Requires OLS or `olsc daemon` to be running.".to_string()),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "item_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": ["downloads", "composer_unused", "old_logs", "temp_files"]
+                        },
+                        "description": "Allow-listed cache category IDs to clean."
+                    }
+                },
+                "required": ["item_ids"]
+            }),
+        },
     ]
 }
 
@@ -1573,6 +1609,30 @@ fn build_command(name: &str, args: &Value) -> Result<CoreCommand, String> {
         "runtime_alias_remove" => C::RuntimeAliasRemove {
             name: req_str!("name"),
         },
+        "runtime_patch_migrate" => {
+            let tool = req_str!("tool");
+            ols_core::pathmgr::Tool::parse(&tool).map_err(|d| d.problem)?;
+            C::MigrateRuntimePatch {
+                tool,
+                old_version: req_str!("old_version"),
+                new_version: req_str!("new_version"),
+            }
+        }
+        "app_cache_scan" => C::ScanAppCache,
+        "app_cache_clean" => {
+            let ids = args
+                .get("item_ids")
+                .and_then(|v| v.as_array())
+                .ok_or_else(|| "missing required argument: item_ids".to_string())?
+                .iter()
+                .map(|v| {
+                    v.as_str()
+                        .map(str::to_string)
+                        .ok_or_else(|| "item_ids must contain strings".to_string())
+                })
+                .collect::<Result<Vec<String>, _>>()?;
+            C::CleanAppCache { item_ids: ids }
+        }
         _ => return Err(format!("unknown tool: {name}")),
     })
 }
@@ -2034,6 +2094,8 @@ async fn handle_request(req: JsonRpcRequest, override_token: Option<&str>) -> Js
                     | "runtime_version_remove"
                     | "runtime_alias_set"
                     | "runtime_alias_remove"
+                    | "runtime_patch_migrate"
+                    | "app_cache_clean"
             );
             if is_pathmgr_write {
                 let paths = ols_core::paths::AppPaths::resolve();
@@ -3359,12 +3421,32 @@ mod tests {
             "runtime_version_remove",
             "runtime_alias_set",
             "runtime_alias_remove",
+            "runtime_patch_migrate",
+            "app_cache_scan",
+            "app_cache_clean",
         ] {
             assert!(
                 tools.iter().any(|t| t.name == expected),
                 "missing MCP tool: {expected}"
             );
         }
+
+        assert!(matches!(
+            build_command("app_cache_scan", &json!({})).unwrap(),
+            CoreCommand::ScanAppCache
+        ));
+        assert!(matches!(
+            build_command("app_cache_clean", &json!({ "item_ids": ["downloads"] })).unwrap(),
+            CoreCommand::CleanAppCache { .. }
+        ));
+        assert!(matches!(
+            build_command(
+                "runtime_patch_migrate",
+                &json!({ "tool": "php", "old_version": "8.3.14", "new_version": "8.3.15" })
+            )
+            .unwrap(),
+            CoreCommand::MigrateRuntimePatch { .. }
+        ));
 
         // Invalid tool rejected
         assert!(build_command(

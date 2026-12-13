@@ -125,40 +125,42 @@
 
   /* ---------- tour tabs ---------- */
 
-  var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
+  document.querySelectorAll('.tabs[role="tablist"]').forEach(function (tablist) {
+    var tabs = Array.prototype.slice.call(tablist.querySelectorAll(".tab"));
 
-  function selectTab(tab) {
-    tabs.forEach(function (other) {
-      var on = other === tab;
-      other.setAttribute("aria-selected", String(on));
-      other.tabIndex = on ? 0 : -1;
-      var panel = document.getElementById(other.getAttribute("aria-controls"));
-      if (panel) panel.dataset.active = String(on);
-    });
-  }
+    function selectTab(tab) {
+      tabs.forEach(function (other) {
+        var on = other === tab;
+        other.setAttribute("aria-selected", String(on));
+        other.tabIndex = on ? 0 : -1;
+        var panel = document.getElementById(other.getAttribute("aria-controls"));
+        if (panel) panel.dataset.active = String(on);
+      });
+    }
 
-  tabs.forEach(function (tab, index) {
-    tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
+    tabs.forEach(function (tab, index) {
+      tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
 
-    tab.addEventListener("click", function () {
-      selectTab(tab);
-    });
+      tab.addEventListener("click", function () {
+        selectTab(tab);
+      });
 
-    tab.addEventListener("keydown", function (event) {
-      var next = null;
-      if (event.key === "ArrowDown" || event.key === "ArrowRight") {
-        next = tabs[(index + 1) % tabs.length];
-      } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
-        next = tabs[(index - 1 + tabs.length) % tabs.length];
-      } else if (event.key === "Home") {
-        next = tabs[0];
-      } else if (event.key === "End") {
-        next = tabs[tabs.length - 1];
-      }
-      if (!next) return;
-      event.preventDefault();
-      selectTab(next);
-      next.focus();
+      tab.addEventListener("keydown", function (event) {
+        var next = null;
+        if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+          next = tabs[(index + 1) % tabs.length];
+        } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+          next = tabs[(index - 1 + tabs.length) % tabs.length];
+        } else if (event.key === "Home") {
+          next = tabs[0];
+        } else if (event.key === "End") {
+          next = tabs[tabs.length - 1];
+        }
+        if (!next) return;
+        event.preventDefault();
+        selectTab(next);
+        next.focus();
+      });
     });
   });
 
