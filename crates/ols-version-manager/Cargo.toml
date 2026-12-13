@@ -1,0 +1,10 @@
+[package]
+name = "ols-version-manager"
+description = "Standalone launcher for the OLS Windows PATH Version Manager"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ols-version-manager"
+path = "src/main.rs"

@@ -15,6 +15,7 @@ set "LEGACY_EXE=Open Local Server"
 set "CARGO_BIN=openlocalserver"
 set "HELPER_BIN=ols-helper"
 set "MCP_BIN=ols-mcp"
+set "VM_BIN=ols-version-manager"
 rem The command line. It ships with the app: the Explorer right-click menu is
 rem written to run it, and shell_menu.rs find_cli only looks beside the app or on
 rem PATH -- so an install without it has no working menu at all.
@@ -31,6 +32,7 @@ set "EXE=%TARGET%\%CARGO_BIN%.exe"
 set "HELPER_EXE=%TARGET%\%HELPER_BIN%.exe"
 set "MCP_EXE=%TARGET%\%MCP_BIN%.exe"
 set "CLI_EXE=%TARGET%\%CLI_BIN%.exe"
+set "VM_EXE=%TARGET%\%VM_BIN%.exe"
 set "DISTROOT=%ROOT%release"
 rem The CPU limiter for Settings > Resources (§129). Vendored, not built: see
 rem vendor\cpulimit\README.md for provenance. It is hash-checked on every build
@@ -69,6 +71,7 @@ set "STAGED=%DIST%\%APPNAME%.exe"
 set "STAGED_HELPER=%DIST%\%HELPER_BIN%.exe"
 set "STAGED_CLI=%DIST%\%CLI_BIN%.exe"
 set "STAGED_MCP=%DIST%\%MCP_BIN%.exe"
+set "STAGED_VM=%DIST%\%VM_BIN%.exe"
 set "STAGED_CPULIMIT=%DIST%\cpulimit.exe"
 
 
@@ -179,7 +182,7 @@ rem Update trust baked into every build: the PUBLIC key is safe to ship.
 rem A pre-set OLS_UPDATE_PUBKEY in the environment always wins.
 if not defined OLS_UPDATE_PUBKEY set "OLS_UPDATE_PUBKEY=RWQTa5rn3AFu8SRjdSvz7VsUi/pRNNdk2FPuCbmgSZMV+veJMB9XCiys"
 pushd "%ROOT%"
-cargo build -p %CARGO_BIN% -p %HELPER_BIN% -p %MCP_BIN% -p %CLI_PKG% --release --jobs %JOBS%
+cargo build -p %CARGO_BIN% -p %HELPER_BIN% -p %MCP_BIN% -p %CLI_PKG% -p %VM_BIN% --release --jobs %JOBS%
 set "BUILD_ERR=%ERRORLEVEL%"
 popd
 if not "%BUILD_ERR%"=="0" (
@@ -208,6 +211,11 @@ if not exist "%CLI_EXE%" (
   echo     Fix: run cargo build -p %CLI_PKG% --release manually to see why.
   goto :fail
 )
+if not exist "%VM_EXE%" (
+  echo [x] Problem: %VM_BIN%.exe missing from target\release after build.
+  echo     Fix: run cargo build -p %VM_BIN% --release manually to see why.
+  goto :fail
+)
 
 echo       Embedding icons into executables...
 pushd "%ROOT%"
@@ -225,6 +233,7 @@ call :copy_retry "%EXE%" "%STAGED%" || goto :fail
 call :copy_retry "%HELPER_EXE%" "%STAGED_HELPER%" || goto :fail
 call :copy_retry "%CLI_EXE%" "%STAGED_CLI%" || goto :fail
 call :copy_retry "%MCP_EXE%" "%STAGED_MCP%" || goto :fail
+call :copy_retry "%VM_EXE%" "%STAGED_VM%" || goto :fail
 call :stage_cpulimit || goto :fail
 for %%d in ("%TARGET%\*.dll") do if exist "%%~d" (
   call :copy_retry "%%~d" "%DIST%\%%~nxd" || goto :fail
@@ -272,6 +281,10 @@ if not exist "%STAGED_MCP%" (
   echo [x] Missing "%STAGED_MCP%" - MCP server required for AI control.
   set "VERIFY_FAIL=1"
 )
+if not exist "%STAGED_VM%" (
+  echo [x] Missing "%STAGED_VM%" - Version Manager standalone executable missing.
+  set "VERIFY_FAIL=1"
+)
 rem Flat lines, not a block: %VAR% inside a parenthesised block is expanded when the whole
 rem block is parsed, so a value set by a for/f in the same block reads back empty. The
 rem staged copy is re-hashed, not just the source, because this is the file that ships.
@@ -288,11 +301,11 @@ if defined ISCC (
 if defined VERIFY_FAIL goto :fail
 echo.
 echo       Artifacts:
-for %%f in ("%STAGED%" "%STAGED_HELPER%" "%STAGED_CLI%" "%STAGED_CPULIMIT%" "%STAGED_MCP%") do echo       %%~nxf - %%~zf bytes
+for %%f in ("%STAGED%" "%STAGED_HELPER%" "%STAGED_CLI%" "%STAGED_CPULIMIT%" "%STAGED_MCP%" "%STAGED_VM%") do echo       %%~nxf - %%~zf bytes
 if exist "%SETUP%" for %%f in ("%SETUP%") do echo       %%~nxf - %%~zf bytes
 echo.
 echo       SHA-256:
-for %%f in ("%STAGED%" "%STAGED_HELPER%" "%STAGED_CLI%" "%STAGED_CPULIMIT%" "%STAGED_MCP%") do call :show_hash "%%~f"
+for %%f in ("%STAGED%" "%STAGED_HELPER%" "%STAGED_CLI%" "%STAGED_CPULIMIT%" "%STAGED_MCP%" "%STAGED_VM%") do call :show_hash "%%~f"
 if exist "%SETUP%" call :show_hash "%SETUP%"
 echo.
 echo === Done: %APPNAME% %VERSION% ===
@@ -311,7 +324,7 @@ rem which is the whole reason a release can look "older than the source":
 rem nothing here recompiles. Print what is being staged so a stale build is
 rem visible before it ships.
 echo       staged from:
-for %%f in ("%STAGED%" "%STAGED_HELPER%" "%STAGED_CLI%" "%STAGED_MCP%") do echo         %%~nxf  %%~t  %%~zf bytes
+for %%f in ("%STAGED%" "%STAGED_HELPER%" "%STAGED_CLI%" "%STAGED_MCP%" "%STAGED_VM%") do echo         %%~nxf  %%~t  %%~zf bytes
 echo       (run "full" to rebuild these from the current source)
 call :app_running
 if not errorlevel 1 (
@@ -334,6 +347,7 @@ call :copy_retry "%EXE%" "%STAGED%" || goto :fail
 call :copy_retry "%HELPER_EXE%" "%STAGED_HELPER%" || goto :fail
 call :copy_retry "%CLI_EXE%" "%STAGED_CLI%" || goto :fail
 call :copy_retry "%MCP_EXE%" "%STAGED_MCP%" || goto :fail
+call :copy_retry "%VM_EXE%" "%STAGED_VM%" || goto :fail
 call :stage_cpulimit || goto :fail
 for %%d in ("%TARGET%\*.dll") do if exist "%%~d" (
   call :copy_retry "%%~d" "%DIST%\%%~nxd" || goto :fail

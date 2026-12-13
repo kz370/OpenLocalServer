@@ -5,6 +5,7 @@ members = [
     "crates/ols-helper",
     "crates/ols-cli",
     "crates/ols-mcp",
+    "crates/ols-version-manager",
     "src-tauri",
 ]
 

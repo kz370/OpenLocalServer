@@ -1526,10 +1526,16 @@ fn build_tray(app: &AppHandle, core: Core) -> tauri::Result<()> {
                 "open-version-manager" => {
                     match std::env::current_exe() {
                         Ok(exe) => {
-                            if let Err(err) = std::process::Command::new(exe)
-                                .arg("--version-manager")
-                                .spawn()
-                            {
+                            let sibling_vm = exe.parent().map(|d| d.join("ols-version-manager.exe"));
+                            let spawn_res = match sibling_vm {
+                                Some(vm_exe) if vm_exe.is_file() => {
+                                    std::process::Command::new(vm_exe).spawn()
+                                }
+                                _ => std::process::Command::new(exe)
+                                    .arg("--version-manager")
+                                    .spawn(),
+                            };
+                            if let Err(err) = spawn_res {
                                 tracing::error!(error = %err, "could not launch OLS Version Manager");
                                 notify::show(
                                     "Could not open Version Manager",

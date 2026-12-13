@@ -3592,6 +3592,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ols-version-manager"
+version = "2.14.0"
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

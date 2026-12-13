@@ -223,6 +223,19 @@ fn run_version_manager() {
     let _ = std::fs::create_dir_all(&wv_dir);
     std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", &wv_dir);
 
+    // Distinct taskbar identity so Windows does not group Version Manager with the main OLS app.
+    #[cfg(windows)]
+    unsafe {
+        use std::os::windows::ffi::OsStrExt;
+        let aumid: Vec<u16> = std::ffi::OsStr::new("dev.openlocalserver.version-manager")
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let _ = windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(
+            windows::core::PCWSTR(aumid.as_ptr()),
+        );
+    }
+
     let rt = Arc::new(RuntimeManager::new(paths.clone()));
     let state = VmState {
         paths: paths.clone(),
@@ -260,7 +273,7 @@ fn run_version_manager() {
                 let _ = main_win.destroy();
             }
 
-            let win = WebviewWindowBuilder::new(
+            let mut builder = WebviewWindowBuilder::new(
                 app,
                 VM_WINDOW_LABEL,
                 WebviewUrl::App("index.html#version-manager".into()),
@@ -269,8 +282,15 @@ fn run_version_manager() {
             .inner_size(980.0, 680.0)
             .min_inner_size(760.0, 520.0)
             .resizable(true)
-            .center()
-            .build()?;
+            .center();
+
+            if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!(
+                "../../crates/ols-version-manager/icon.png"
+            )) {
+                builder = builder.icon(icon)?;
+            }
+
+            let win = builder.build()?;
 
             let handle_for_close = app.handle().clone();
             win.on_window_event(move |event| {
