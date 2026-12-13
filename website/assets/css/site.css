@@ -310,7 +310,6 @@ p {
 
 .nav__dropbtn[aria-expanded="true"] {
   color: var(--fg);
-  font-weight: 560;
   border-color: var(--primary);
   background: oklch(1 0 0 / 4%);
 }
