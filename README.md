@@ -110,6 +110,18 @@ Grab the latest installer (`OLS-2.14.0-setup.exe`) from the [Releases page](http
 </p>
 
 <p align="center">
+  <img width="49%" src="./assets/version-manager-plugins.webp" alt="Version Manager Plugins — Dark Theme">
+  <img width="49%" src="./assets/version-manager-plugins-light.webp" alt="Version Manager Plugins — Light Theme">
+  <br><em>Version Manager — Runtimes &amp; Plugins for built-in runtimes, OLS CLI tools, and custom YAML plugins (Dark & Light)</em>
+</p>
+
+<p align="center">
+  <img width="49%" src="./assets/version-manager-settings.webp" alt="Version Manager Settings — Dark Theme">
+  <img width="49%" src="./assets/version-manager-settings-light.webp" alt="Version Manager Settings — Light Theme">
+  <br><em>Version Manager — Settings for MCP permissions, auto-updates, close to tray, system PATH priority, and cache cleaner (Dark & Light)</em>
+</p>
+
+<p align="center">
   <img width="49%" src="./assets/databases.webp" alt="Databases — Dark Theme">
   <img width="49%" src="./assets/databases-light.webp" alt="Databases — Light Theme">
   <br><em>Databases — engines, users, backups, table inspection, and SQL tools (Dark & Light)</em>
