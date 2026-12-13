@@ -4,9 +4,10 @@ import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import type { AliasStatus } from '../api'
+import type { AliasStatus, VmTool } from '../api'
 
 export function VersionRow({
+  tool,
   version,
   isDefault,
   aliases,
@@ -17,6 +18,7 @@ export function VersionRow({
   onRemoveAlias,
   onRemoveVersion,
 }: {
+  tool: VmTool
   version: string
   isDefault: boolean
   aliases: AliasStatus[]
@@ -28,6 +30,7 @@ export function VersionRow({
   onRemoveVersion: () => void
 }) {
   const [copied, setCopied] = useState<string | null>(null)
+  const fallbackCmd = isDefault ? tool : `olsc run ${tool}@${version} -- ${tool}`
 
   const copyName = (name: string) => {
     void navigator.clipboard.writeText(name).then(() => {
@@ -46,7 +49,7 @@ export function VersionRow({
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-        <span className="font-mono text-sm font-semibold tracking-tight text-foreground">
+        <span className="min-w-24 shrink-0 font-mono text-sm font-semibold tracking-tight text-foreground">
           {version}
         </span>
 
@@ -55,6 +58,28 @@ export function VersionRow({
             <Check className="size-3" />
             Default
           </Badge>
+        )}
+
+        {aliases.length === 0 && (
+          <div
+            className="inline-flex items-center gap-1 rounded-full border border-dashed border-border/80 bg-muted/40 px-2.5 py-0.5 text-[11px] text-muted-foreground"
+            title={
+              isDefault
+                ? `Default command on PATH: ${fallbackCmd}`
+                : `No alias set — run this version with: ${fallbackCmd}`
+            }
+          >
+            <span className="font-mono">{fallbackCmd}</span>
+            <button
+              type="button"
+              onClick={() => copyName(fallbackCmd)}
+              aria-label={`Copy ${fallbackCmd}`}
+              title={`Copy ${fallbackCmd}`}
+              className="opacity-65 transition-opacity hover:text-foreground hover:opacity-100"
+            >
+              {copied === fallbackCmd ? <Check className="size-3" /> : <Copy className="size-3" />}
+            </button>
+          </div>
         )}
 
         {aliases.map((a) => (
@@ -138,7 +163,7 @@ export function VersionRow({
           variant="ghost"
           onClick={onRemoveVersion}
           disabled={busy || isDefault}
-          className="h-8 w-8 rounded-lg p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-35"
+          className="h-8 w-8 rounded-lg p-0 text-destructive/80 hover:bg-destructive/15 hover:text-destructive disabled:text-muted-foreground disabled:opacity-35"
           title={
             isDefault
               ? 'Set another version as default before removing this one.'

@@ -152,6 +152,7 @@ export function ToolPage({
               return (
                 <VersionRow
                   key={ver}
+                  tool={tool}
                   version={ver}
                   isDefault={defaultVersion === ver}
                   aliases={rowAliases}
