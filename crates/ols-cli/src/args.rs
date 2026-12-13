@@ -94,6 +94,17 @@ pub enum Cmd {
     /// The AI assistant (opt-in, bring your own model): `olsc ai ask`, `olsc ai explain`.
     #[command(subcommand)]
     Ai(AiCmd),
+    /// Manage Windows PATH default versions and command-name aliases (python, node, php).
+    #[command(subcommand)]
+    Version(VersionCmd),
+    /// Run a single command with a specific alias or `tool@version` first on PATH.
+    Run {
+        /// Alias name (e.g. `php83`) or `tool@version` (e.g. `php@8.3`).
+        spec: String,
+        /// Command and arguments to execute.
+        #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+        command: Vec<String>,
+    },
     /// View the OpenLocalServer comprehensive user manual and operations guide.
     Guide {
         /// Specific version to view (default: current version).
@@ -589,4 +600,34 @@ pub enum ComposeCmd {
     Check {
         file: PathBuf,
     },
+}
+
+#[derive(Subcommand)]
+pub enum VersionCmd {
+    /// List installed and available versions, defaults, and aliases.
+    List {
+        /// Optional filter: python, node, or php.
+        tool: Option<String>,
+    },
+    /// Download and install a version (SHA-256 verified).
+    Install { tool: String, version: String },
+    /// Set the default version on the Windows user PATH.
+    Default { tool: String, version: String },
+    /// Manage custom command-name aliases (e.g. `php83`).
+    #[command(subcommand)]
+    Alias(AliasCmd),
+}
+
+#[derive(Subcommand)]
+pub enum AliasCmd {
+    /// Create or re-point an alias command name.
+    Add {
+        name: String,
+        tool: String,
+        version: String,
+    },
+    /// Remove an alias command name.
+    Remove { name: String },
+    /// List all configured aliases.
+    List,
 }

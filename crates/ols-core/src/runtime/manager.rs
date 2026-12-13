@@ -58,6 +58,12 @@ impl RuntimeManager {
         self.events_tx.subscribe()
     }
 
+    /// Current install state recorded for `id@version`, if any.
+    pub fn install_state(&self, id: &str, version: &str) -> Option<InstallState> {
+        let key = format!("{id}@{version}");
+        self.state.lock().unwrap().get(&key).copied()
+    }
+
     pub fn display_name(&self, id: &str) -> Option<String> {
         builtin_catalog()
             .into_iter()
@@ -234,7 +240,7 @@ impl RuntimeManager {
     }
 }
 
-pub(crate) fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
+pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
     let parts = |v: &str| {
         v.split('.')
             .map(|p| p.parse::<u64>().unwrap_or(0))

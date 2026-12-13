@@ -6,6 +6,7 @@ pub mod docker;
 pub mod domains;
 pub mod maintenance;
 pub mod ops;
+pub mod pathmgr;
 pub mod services;
 pub mod system;
 pub mod tools;
@@ -49,6 +50,10 @@ impl Core {
             Err(cmd) => cmd,
         };
         command = match self.dispatch_ops(command) {
+            Ok(res) => return res,
+            Err(cmd) => cmd,
+        };
+        command = match self.dispatch_pathmgr(command) {
             Ok(res) => return res,
             Err(cmd) => cmd,
         };

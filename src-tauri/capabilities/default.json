@@ -4,7 +4,8 @@
   "description": "enables the default permissions",
   "windows": [
     "main",
-    "tray-confirmation"
+    "tray-confirmation",
+    "version-manager"
   ],
   "permissions": [
     "core:default",

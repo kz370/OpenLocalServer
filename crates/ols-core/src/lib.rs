@@ -57,6 +57,7 @@ pub mod migration_guard;
 pub mod monitor;
 pub mod network;
 pub mod nodepm;
+pub mod pathmgr;
 pub mod paths;
 pub mod php;
 pub mod php_upgrade;

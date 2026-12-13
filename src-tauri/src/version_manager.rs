@@ -1,0 +1,506 @@
+//! Standalone Windows PATH Version Manager window (`OLS.exe --version-manager`)
+//! and headless CLI modes (`--pathmgr-revert`, `--pathmgr-system apply|revert`).
+
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use ols_core::error::Diagnostic;
+use ols_core::pathmgr::{self, Alias, PathMgr, PathStatus, Tool};
+use ols_core::paths::AppPaths;
+use ols_core::runtime::RuntimeManager;
+use serde::Serialize;
+use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+
+const VM_WINDOW_LABEL: &str = "version-manager";
+const VM_WINDOW_TITLE: &str = "OLS Version Manager";
+
+struct VmState {
+    paths: AppPaths,
+    rt: Arc<RuntimeManager>,
+}
+
+impl VmState {
+    fn mgr(&self) -> PathMgr {
+        PathMgr::system(self.paths.clone(), self.rt.clone())
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct ToolListResponse {
+    tool: String,
+    installed: Vec<String>,
+    available: Vec<String>,
+    default: Option<String>,
+    aliases: Vec<pathmgr::AliasStatus>,
+    composer: Option<pathmgr::ComposerState>,
+}
+
+/// Check for `--version-manager`, `--pathmgr-revert`, or `--pathmgr-system apply|revert`.
+/// Returns `Some(exit_code)` when handled and the caller should exit immediately.
+pub fn maybe_handle_args() -> Option<i32> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--pathmgr-revert") {
+        let paths = AppPaths::resolve();
+        let rt = Arc::new(RuntimeManager::new(paths.clone()));
+        let mgr = PathMgr::system(paths, rt);
+        let elevated = pathmgr::is_elevated();
+        return match mgr.revert_all(elevated) {
+            Ok(()) => {
+                println!("Reverted OLS PATH entries (system={elevated}).");
+                Some(0)
+            }
+            Err(d) => {
+                eprintln!("{}: {}", d.problem, d.cause);
+                Some(1)
+            }
+        };
+    }
+
+    if let Some(idx) = args.iter().position(|a| a == "--pathmgr-system") {
+        let action = args.get(idx + 1).map(String::as_str);
+        if !matches!(action, Some("apply") | Some("revert")) {
+            eprintln!("Usage: --pathmgr-system apply|revert");
+            return Some(2);
+        }
+        if !pathmgr::is_elevated() {
+            eprintln!("Administrator rights are required for --pathmgr-system.");
+            return Some(1);
+        }
+        let paths = AppPaths::resolve();
+        let rt = Arc::new(RuntimeManager::new(paths.clone()));
+        let mgr = PathMgr::system(paths, rt);
+        let res = match action {
+            Some("apply") => mgr.apply_system_priority(),
+            Some("revert") => mgr.revert_system_priority(),
+            _ => unreachable!(),
+        };
+        return match res {
+            Ok(_) => Some(0),
+            Err(d) => {
+                eprintln!("{}: {}", d.problem, d.cause);
+                Some(1)
+            }
+        };
+    }
+
+    if args.iter().any(|a| a == "--version-manager") {
+        run_version_manager();
+        return Some(0);
+    }
+
+    None
+}
+
+#[cfg(windows)]
+fn acquire_vm_single_instance() -> Option<windows::Win32::Foundation::HANDLE> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows::Win32::System::Threading::CreateMutexW;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE,
+    };
+
+    let mutex_name: Vec<u16> = OsStr::new(r"Local\OLS.VersionManager")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    unsafe {
+        let handle = CreateMutexW(None, false, PCWSTR(mutex_name.as_ptr())).ok()?;
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            let title: Vec<u16> = OsStr::new(VM_WINDOW_TITLE)
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect();
+            if let Ok(hwnd) = FindWindowW(None, PCWSTR(title.as_ptr())) {
+                if !hwnd.0.is_null() {
+                    let _ = ShowWindow(hwnd, SW_RESTORE);
+                    let _ = SetForegroundWindow(hwnd);
+                }
+            }
+            let _ = windows::Win32::Foundation::CloseHandle(handle);
+            return None;
+        }
+        Some(handle)
+    }
+}
+
+#[cfg(windows)]
+fn run_elevated_system_flag(apply: bool) -> Result<(), Diagnostic> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
+    use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+    use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
+
+    let exe = std::env::current_exe().map_err(|e| Diagnostic {
+        problem: "Could not locate OLS.exe.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?;
+    let flag = if apply {
+        "--pathmgr-system apply"
+    } else {
+        "--pathmgr-system revert"
+    };
+    let verb_w: Vec<u16> = OsStr::new("runas").encode_wide().chain(Some(0)).collect();
+    let exe_w: Vec<u16> = exe.as_os_str().encode_wide().chain(Some(0)).collect();
+    let params_w: Vec<u16> = OsStr::new(flag).encode_wide().chain(Some(0)).collect();
+
+    let mut sei = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: PCWSTR(verb_w.as_ptr()),
+        lpFile: PCWSTR(exe_w.as_ptr()),
+        lpParameters: PCWSTR(params_w.as_ptr()),
+        nShow: SW_HIDE.0,
+        ..Default::default()
+    };
+
+    let ok = unsafe { ShellExecuteExW(&mut sei) };
+    if ok.is_err() {
+        return Err(Diagnostic {
+            problem: "You declined the admin prompt.".into(),
+            cause: "System PATH priority was not changed.".into(),
+            fix: Some(
+                "Your per-user PATH still works; system programs may take priority if installed."
+                    .into(),
+            ),
+        });
+    }
+
+    if !sei.hProcess.is_invalid() {
+        unsafe {
+            let wait = WaitForSingleObject(sei.hProcess, 30_000);
+            let mut code = 1u32;
+            if wait == WAIT_OBJECT_0 {
+                let _ = GetExitCodeProcess(sei.hProcess, &mut code);
+            }
+            let _ = CloseHandle(sei.hProcess);
+            if code != 0 {
+                return Err(Diagnostic {
+                    problem: "Could not update the system PATH.".into(),
+                    cause: format!("Elevated helper exited with code {code}."),
+                    fix: Some("Try again and verify administrator permissions.".into()),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn run_elevated_system_flag(_apply: bool) -> Result<(), Diagnostic> {
+    Err(Diagnostic {
+        problem: "System PATH priority is only supported on Windows.".into(),
+        cause: "Cannot elevate on this OS.".into(),
+        fix: None,
+    })
+}
+
+fn read_theme_setting(paths: &AppPaths) -> Option<serde_json::Value> {
+    ols_core::db::load_settings(paths)
+        .ok()
+        .and_then(|map| map.get("appearance").cloned())
+}
+
+fn run_version_manager() {
+    let paths = AppPaths::resolve();
+    let _ = paths.ensure_dirs();
+    ols_core::logging::init(&paths.logs_dir());
+
+    #[cfg(windows)]
+    let _mutex = match acquire_vm_single_instance() {
+        Some(h) => h,
+        None => return,
+    };
+
+    // Separate WebView2 user-data folder so the manager never clashes with the running main app.
+    let wv_dir = paths.data_dir().join("webview-vm");
+    let _ = std::fs::create_dir_all(&wv_dir);
+    std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", &wv_dir);
+
+    let rt = Arc::new(RuntimeManager::new(paths.clone()));
+    let state = VmState {
+        paths: paths.clone(),
+        rt: rt.clone(),
+    };
+
+    let bg_paths = paths.clone();
+    let bg_rt = rt.clone();
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(state)
+        .invoke_handler(tauri::generate_handler![
+            vm_status,
+            vm_list,
+            vm_refresh,
+            vm_install,
+            vm_pause,
+            vm_cancel,
+            vm_set_default,
+            vm_clear_default,
+            vm_remove,
+            vm_alias_set,
+            vm_alias_remove,
+            vm_alias_list,
+            vm_system_priority,
+            vm_open_folder,
+            vm_get_theme,
+            vm_get_mcp_write,
+            vm_set_mcp_write,
+        ])
+        .setup(move |app| {
+            // Destroy the auto-created hidden `main` window from tauri.conf.json.
+            if let Some(main_win) = app.get_webview_window("main") {
+                let _ = main_win.destroy();
+            }
+
+            let win = WebviewWindowBuilder::new(
+                app,
+                VM_WINDOW_LABEL,
+                WebviewUrl::App("index.html#version-manager".into()),
+            )
+            .title(VM_WINDOW_TITLE)
+            .inner_size(980.0, 680.0)
+            .min_inner_size(760.0, 520.0)
+            .resizable(true)
+            .center()
+            .build()?;
+
+            let handle_for_close = app.handle().clone();
+            win.on_window_event(move |event| {
+                if let WindowEvent::CloseRequested { .. } = event {
+                    handle_for_close.exit(0);
+                }
+            });
+
+            // Forward RuntimeManager events -> `ols:vm-runtime-event`.
+            let handle_rt = app.handle().clone();
+            let mut rx = bg_rt.subscribe();
+            tauri::async_runtime::spawn(async move {
+                while let Ok(evt) = rx.recv().await {
+                    let _ = handle_rt.emit("ols:vm-runtime-event", evt);
+                }
+            });
+
+            // Poll `settings['appearance']` every 1s -> `ols:vm-theme-changed`.
+            let handle_theme = app.handle().clone();
+            let theme_paths = bg_paths.clone();
+            std::thread::spawn(move || {
+                let mut last = read_theme_setting(&theme_paths);
+                loop {
+                    std::thread::sleep(Duration::from_secs(1));
+                    let next = read_theme_setting(&theme_paths);
+                    if next != last {
+                        last = next.clone();
+                        if let Some(val) = next {
+                            let _ = handle_theme.emit("ols:vm-theme-changed", val);
+                        }
+                    }
+                }
+            });
+
+            // Poll `pathmgr/state.json` mtime every 1s -> `ols:vm-state-changed`.
+            let handle_state = app.handle().clone();
+            let state_path = pathmgr::state_file(&bg_paths);
+            std::thread::spawn(move || {
+                let mut last_mtime: Option<SystemTime> = std::fs::metadata(&state_path)
+                    .and_then(|m| m.modified())
+                    .ok();
+                loop {
+                    std::thread::sleep(Duration::from_secs(1));
+                    let next = std::fs::metadata(&state_path)
+                        .and_then(|m| m.modified())
+                        .ok();
+                    if next != last_mtime {
+                        last_mtime = next;
+                        let _ = handle_state.emit("ols:vm-state-changed", ());
+                    }
+                }
+            });
+
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running OLS Version Manager");
+}
+
+#[tauri::command]
+fn vm_status(state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
+    state.mgr().status()
+}
+
+#[tauri::command]
+fn vm_list(tool: String, state: State<'_, VmState>) -> Result<ToolListResponse, Diagnostic> {
+    let t = Tool::parse(&tool)?;
+    let status = state.mgr().status()?;
+    let installed = state.rt.installed_versions(t.id());
+    let available = state
+        .rt
+        .catalog()
+        .into_iter()
+        .filter(|e| e.id == t.id() && !e.installed)
+        .map(|e| e.version)
+        .collect();
+    let default = status.defaults.get(t.id()).cloned().flatten();
+    let aliases = status
+        .aliases
+        .into_iter()
+        .filter(|a| a.tool == t.id())
+        .collect();
+    Ok(ToolListResponse {
+        tool: t.id().to_string(),
+        installed,
+        available,
+        default,
+        aliases,
+        composer: status.composer,
+    })
+}
+
+#[tauri::command]
+fn vm_refresh(tool: String, state: State<'_, VmState>) -> Result<(), Diagnostic> {
+    let t = Tool::parse(&tool)?;
+    state
+        .rt
+        .refresh_online_catalog(t.id())
+        .map_err(|e| Diagnostic {
+            problem: format!("Could not refresh {} versions.", t.display_name()),
+            cause: e,
+            fix: Some("Check your internet connection and try again.".into()),
+        })
+}
+
+#[tauri::command]
+fn vm_install(tool: String, version: String, state: State<'_, VmState>) -> Result<(), Diagnostic> {
+    let t = Tool::parse(&tool)?;
+    let v = pathmgr::validate_version(&version)?;
+    state.rt.install(t.id(), &v);
+    Ok(())
+}
+
+#[tauri::command]
+fn vm_pause(
+    tool: String,
+    version: String,
+    paused: bool,
+    state: State<'_, VmState>,
+) -> Result<(), Diagnostic> {
+    let t = Tool::parse(&tool)?;
+    let v = pathmgr::validate_version(&version)?;
+    state
+        .rt
+        .pause_install(t.id(), &v, paused)
+        .map_err(|e| Diagnostic {
+            problem: format!("Could not pause/resume {} {v}.", t.display_name()),
+            cause: e,
+            fix: None,
+        })
+}
+
+#[tauri::command]
+fn vm_cancel(tool: String, version: String, state: State<'_, VmState>) -> Result<(), Diagnostic> {
+    let t = Tool::parse(&tool)?;
+    let v = pathmgr::validate_version(&version)?;
+    state.rt.cancel_install(t.id(), &v).map_err(|e| Diagnostic {
+        problem: format!("Could not cancel {} {v}.", t.display_name()),
+        cause: e,
+        fix: None,
+    })
+}
+
+#[tauri::command]
+fn vm_set_default(
+    tool: String,
+    version: String,
+    state: State<'_, VmState>,
+) -> Result<PathStatus, Diagnostic> {
+    let t = Tool::parse(&tool)?;
+    state.mgr().set_default(t, &version)
+}
+
+#[tauri::command]
+fn vm_clear_default(tool: String, state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
+    let t = Tool::parse(&tool)?;
+    state.mgr().clear_default(t)
+}
+
+#[tauri::command]
+fn vm_remove(
+    tool: String,
+    version: String,
+    remove_aliases: bool,
+    state: State<'_, VmState>,
+) -> Result<PathStatus, Diagnostic> {
+    let t = Tool::parse(&tool)?;
+    state.mgr().remove_version(t, &version, remove_aliases)
+}
+
+#[tauri::command]
+fn vm_alias_set(
+    name: String,
+    tool: String,
+    version: String,
+    state: State<'_, VmState>,
+) -> Result<PathStatus, Diagnostic> {
+    let t = Tool::parse(&tool)?;
+    state.mgr().set_alias(&name, t, &version)
+}
+
+#[tauri::command]
+fn vm_alias_remove(name: String, state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
+    state.mgr().remove_alias(&name)
+}
+
+#[tauri::command]
+fn vm_alias_list(state: State<'_, VmState>) -> Result<Vec<Alias>, Diagnostic> {
+    state.mgr().list_aliases()
+}
+
+#[tauri::command]
+fn vm_system_priority(apply: bool, state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
+    if pathmgr::is_elevated() {
+        return if apply {
+            state.mgr().apply_system_priority()
+        } else {
+            state.mgr().revert_system_priority()
+        };
+    }
+    run_elevated_system_flag(apply)?;
+    state.mgr().status()
+}
+
+#[tauri::command]
+fn vm_open_folder(state: State<'_, VmState>) -> Result<(), Diagnostic> {
+    let dir = pathmgr::pathmgr_dir(&state.paths);
+    std::fs::create_dir_all(&dir).map_err(|e| Diagnostic {
+        problem: "Could not open pathmgr folder.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?;
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("explorer.exe").arg(&dir).spawn();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn vm_get_theme(state: State<'_, VmState>) -> Option<serde_json::Value> {
+    read_theme_setting(&state.paths)
+}
+
+#[tauri::command]
+fn vm_get_mcp_write(state: State<'_, VmState>) -> bool {
+    pathmgr::is_mcp_write_enabled(&state.paths)
+}
+
+#[tauri::command]
+fn vm_set_mcp_write(enabled: bool, state: State<'_, VmState>) -> Result<(), Diagnostic> {
+    pathmgr::set_mcp_write_enabled(&state.paths, enabled)
+}

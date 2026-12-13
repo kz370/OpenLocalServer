@@ -17,6 +17,7 @@ use tauri::{
 };
 
 mod notify;
+mod version_manager;
 
 /// The single front door from the UI into the application core (architecture decision 1).
 /// The UI never calls a manager directly — every action is a `CoreCommand` routed through here.
@@ -1748,6 +1749,10 @@ fn build_tray(app: &AppHandle, core: Core) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Standalone PATH Version Manager & headless cleanup/elevation flags.
+    if let Some(code) = version_manager::maybe_handle_args() {
+        std::process::exit(code);
+    }
     // Explorer "Ignore this project/site": write the marker and exit before anything
     // else starts (no window, no core, no daemon hand-over, no single-instance hop).
     if let Some(code) = ols_core::shell_menu::run_menu_action(std::env::args()) {

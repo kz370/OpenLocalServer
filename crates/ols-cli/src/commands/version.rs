@@ -1,0 +1,176 @@
+use std::process::Command;
+use std::sync::Arc;
+
+use ols_core::command::{CoreCommand as C, CoreResponse as Res};
+use ols_core::pathmgr::PathMgr;
+use ols_core::runtime::RuntimeManager;
+
+use crate::args::{AliasCmd, VersionCmd};
+use crate::ctx::{Ctx, R};
+
+pub fn version(ctx: &Ctx, cmd: VersionCmd) -> R<()> {
+    match cmd {
+        VersionCmd::List { tool } => match ctx.call(C::RuntimeVersionsList { tool })? {
+            Res::RuntimeVersions {
+                status,
+                installed,
+                available: _,
+            } => {
+                if ctx.json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&serde_json::json!({
+                            "status": status,
+                            "installed": installed,
+                        }))
+                        .unwrap_or_default()
+                    );
+                } else {
+                    for (t, vers) in &installed {
+                        let def = status
+                            .defaults
+                            .get(t)
+                            .and_then(|d| d.as_deref())
+                            .unwrap_or("(none)");
+                        println!("{t} (default: {def})");
+                        if vers.is_empty() {
+                            println!("  (no versions installed)");
+                        } else {
+                            for v in vers {
+                                let mark = if def == v.as_str() { " [default]" } else { "" };
+                                println!("  - {v}{mark}");
+                            }
+                        }
+                    }
+                    if !status.aliases.is_empty() {
+                        println!("aliases:");
+                        for a in &status.aliases {
+                            let flag = if a.broken { " [broken]" } else { "" };
+                            println!("  - {} -> {} {}{}", a.name, a.tool, a.version, flag);
+                        }
+                    }
+                    if let Some(c) = &status.composer {
+                        println!("composer: {} ({})", c.version, c.channel);
+                    }
+                }
+                Ok(())
+            }
+            other => Err(format!("unexpected response: {other:?}")),
+        },
+        VersionCmd::Install { tool, version } => {
+            match ctx.call(C::RuntimeVersionInstall { tool, version })? {
+                Res::RuntimeInstallStarted {
+                    tool,
+                    version,
+                    state,
+                } => {
+                    println!("{tool} {version}: {state}");
+                    Ok(())
+                }
+                other => Err(format!("unexpected response: {other:?}")),
+            }
+        }
+        VersionCmd::Default { tool, version } => {
+            match ctx.call(C::RuntimeDefaultSet { tool, version })? {
+                Res::RuntimePathStatus { status } => {
+                    if ctx.json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&status).unwrap_or_default()
+                        );
+                    } else {
+                        println!("Default updated. Open a new terminal to pick up the change.");
+                    }
+                    Ok(())
+                }
+                other => Err(format!("unexpected response: {other:?}")),
+            }
+        }
+        VersionCmd::Alias(alias_cmd) => match alias_cmd {
+            AliasCmd::Add {
+                name,
+                tool,
+                version,
+            } => match ctx.call(C::RuntimeAliasSet {
+                name,
+                tool,
+                version,
+            })? {
+                Res::RuntimePathStatus { status } => {
+                    if ctx.json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&status).unwrap_or_default()
+                        );
+                    } else {
+                        println!("Alias saved.");
+                    }
+                    Ok(())
+                }
+                other => Err(format!("unexpected response: {other:?}")),
+            },
+            AliasCmd::Remove { name } => match ctx.call(C::RuntimeAliasRemove { name })? {
+                Res::RuntimePathStatus { status } => {
+                    if ctx.json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&status).unwrap_or_default()
+                        );
+                    } else {
+                        println!("Alias removed.");
+                    }
+                    Ok(())
+                }
+                other => Err(format!("unexpected response: {other:?}")),
+            },
+            AliasCmd::List => match ctx.call(C::RuntimeAliasList)? {
+                Res::RuntimeAliases { aliases } => {
+                    if ctx.json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&aliases).unwrap_or_default()
+                        );
+                    } else if aliases.is_empty() {
+                        println!("No aliases configured.");
+                    } else {
+                        for a in aliases {
+                            println!("{} -> {} {}", a.name, a.tool, a.version);
+                        }
+                    }
+                    Ok(())
+                }
+                other => Err(format!("unexpected response: {other:?}")),
+            },
+        },
+    }
+}
+
+/// Run ONE command with the resolved alias or `tool@version` prepended to child PATH.
+/// Spawns directly with `Command::new().args()` (no shell).
+pub fn run_with_version(ctx: &Ctx, spec: String, command: Vec<String>) -> R<()> {
+    let Some((program, args)) = command.split_first() else {
+        return Err("missing command to run".into());
+    };
+    let rt = Arc::new(RuntimeManager::new(ctx.paths.clone()));
+    let mgr = PathMgr::system(ctx.paths.clone(), rt);
+    let (_tool, _version, bin_dir) = mgr
+        .resolve_run_target(&spec)
+        .map_err(|d| format!("{}: {}", d.problem, d.cause))?;
+
+    let existing_path = std::env::var_os("PATH").unwrap_or_default();
+    let mut parts = vec![bin_dir.clone(), bin_dir.join("Scripts")];
+    parts.extend(std::env::split_paths(&existing_path));
+    let new_path = std::env::join_paths(parts).map_err(|e| format!("failed to build PATH: {e}"))?;
+
+    let status = Command::new(program)
+        .args(args)
+        .env("PATH", new_path)
+        .status()
+        .map_err(|e| format!("failed to run `{program}`: {e}"))?;
+
+    if !status.success() {
+        let code = status.code().unwrap_or(1);
+        std::process::exit(code);
+    }
+    Ok(())
+}

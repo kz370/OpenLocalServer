@@ -360,3 +360,7 @@ ErrorBoundary (ui/src/components/ErrorBoundary.tsx) | Catches render/effect cras
 sameSnapshot (ui/src/lib/formSnapshot.ts) | Tells useDirtyForm that a saved baseline already holds a value, preventing an endless render loop
 use_detected_docroot / repair_framework_docroots (crates/ols-core/src/app/domains/crud.rs) | Point PHP sites at the project's `public` folder on add/update and repair saved Laravel/Symfony sites at startup
 stop_runtime_users (crates/ols-core/src/app/system/runtime_removal.rs) | Stops whatever runs from a runtime version the user is removing
+pathmgr (crates/ols-core/src/pathmgr/{mod,pathstr,envstore,junction,lock,state,alias,composer,tests}.rs) | Windows PATH Version Manager for Python, Node.js, PHP, and Composer: junctions, registry EnvStore + one-time backup, cross-process lock, custom command aliases, Composer latest/2.2 LTS shims
+dispatch_pathmgr (crates/ols-core/src/command/dispatch/pathmgr.rs) | CoreCommand handlers for RuntimeVersionsList, RuntimeVersionInstall, RuntimeInstallStatus, RuntimeDefaultSet, RuntimeDefaultClear, RuntimeVersionRemove, RuntimeAliasSet, RuntimeAliasRemove, RuntimeAliasList
+version_manager (src-tauri/src/version_manager.rs) | Standalone `--version-manager` window (vm_* commands, single-instance mutex, theme/state polling, elevated `--pathmgr-system apply|revert`, headless `--pathmgr-revert`)
+olsc version / olsc run (crates/ols-cli/src/commands/version.rs) | CLI wrappers for PATH versions, aliases, and one-shot `olsc run <alias|tool@version> <cmd>`

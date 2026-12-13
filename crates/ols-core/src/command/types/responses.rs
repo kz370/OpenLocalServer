@@ -676,5 +676,29 @@ pub enum CoreResponse {
         markdown: String,
         version: String,
     },
+    RuntimeVersions {
+        status: Box<crate::pathmgr::PathStatus>,
+        installed: std::collections::BTreeMap<String, Vec<String>>,
+        available: std::collections::BTreeMap<String, Vec<String>>,
+    },
+    RuntimeInstallStarted {
+        tool: String,
+        version: String,
+        state: String,
+    },
+    RuntimeInstallStatus {
+        tool: String,
+        version: String,
+        state: String,
+        paused: bool,
+        cancelled: bool,
+        installed: bool,
+    },
+    RuntimePathStatus {
+        status: Box<crate::pathmgr::PathStatus>,
+    },
+    RuntimeAliases {
+        aliases: Vec<crate::pathmgr::Alias>,
+    },
     // @@responses-end
 }

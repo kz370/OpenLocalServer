@@ -5,6 +5,7 @@ pub mod extensions;
 pub mod projects;
 pub mod services;
 pub mod system;
+pub mod version;
 
 use crate::args::Cmd;
 use crate::ctx::{Ctx, R};
@@ -52,6 +53,8 @@ pub fn run(ctx: &Ctx, cmd: Cmd) -> R<()> {
         Cmd::Ai(c) => ai::ai_cmd(ctx, c),
         Cmd::Docker(d) => docker::docker(ctx, d),
         Cmd::Db(d) => db::db(ctx, d),
+        Cmd::Version(v) => version::version(ctx, v),
+        Cmd::Run { spec, command } => version::run_with_version(ctx, spec, command),
         Cmd::Guide { version } => system::guide(ctx, version),
     }
 }

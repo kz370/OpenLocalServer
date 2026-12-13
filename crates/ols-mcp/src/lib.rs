@@ -790,6 +790,105 @@ fn mcp_tools() -> Vec<McpTool> {
             description: Some("List auto-detected and configured development code editors/IDEs (VS Code, Cursor, Windsurf, Trae, Zed, JetBrains IDEs, etc.) and their visibility status.".to_string()),
             input_schema: json!({ "type": "object", "properties": {} }),
         },
+        McpTool {
+            name: "runtime_versions_list".into(),
+            description: Some("List installed and available OLS-managed versions, the current default version on Windows PATH, custom command-name aliases, and Composer status for python, node, and php. Requires OLS or `olsc daemon` to be running.".to_string()),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "tool": { "type": "string", "enum": ["python", "node", "php"], "description": "Optional runtime filter." }
+                }
+            }),
+        },
+        McpTool {
+            name: "runtime_install_status".into(),
+            description: Some("Check the download/install status of a specific python, node, or php version. Requires OLS or `olsc daemon` to be running.".to_string()),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "tool": { "type": "string", "enum": ["python", "node", "php"] },
+                    "version": { "type": "string", "description": "Version number, e.g. '8.3.14'." }
+                },
+                "required": ["tool", "version"]
+            }),
+        },
+        McpTool {
+            name: "runtime_alias_list".into(),
+            description: Some("List all custom command-name aliases (for example `php83` pinned to PHP 8.3.x). Requires OLS or `olsc daemon` to be running.".to_string()),
+            input_schema: json!({ "type": "object", "properties": {} }),
+        },
+        McpTool {
+            name: "runtime_version_install".into(),
+            description: Some("Start downloading and installing a python, node, or php version (SHA-256 verified). Returns immediately; poll `runtime_install_status` to track progress. Requires OLS or `olsc daemon` to be running.".to_string()),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "tool": { "type": "string", "enum": ["python", "node", "php"] },
+                    "version": { "type": "string", "description": "Version number to install, e.g. '22.11.0'." }
+                },
+                "required": ["tool", "version"]
+            }),
+        },
+        McpTool {
+            name: "runtime_default_set".into(),
+            description: Some("Set the default version of python, node, or php on the Windows user PATH (retargets the junction; for PHP also ensures matching Composer latest or 2.2 LTS). Requires OLS or `olsc daemon` to be running.".to_string()),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "tool": { "type": "string", "enum": ["python", "node", "php"] },
+                    "version": { "type": "string", "description": "Installed version to set as default, e.g. '8.3.14'." }
+                },
+                "required": ["tool", "version"]
+            }),
+        },
+        McpTool {
+            name: "runtime_default_clear".into(),
+            description: Some("Clear the default version of python, node, or php from the Windows PATH junction (keeps installed versions). Requires OLS or `olsc daemon` to be running.".to_string()),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "tool": { "type": "string", "enum": ["python", "node", "php"] }
+                },
+                "required": ["tool"]
+            }),
+        },
+        McpTool {
+            name: "runtime_version_remove".into(),
+            description: Some("Remove an installed python, node, or php version. Refuses if it is the current default, or if aliases point to it unless remove_aliases is true. Requires OLS or `olsc daemon` to be running.".to_string()),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "tool": { "type": "string", "enum": ["python", "node", "php"] },
+                    "version": { "type": "string" },
+                    "remove_aliases": { "type": "boolean", "description": "Also delete command-name aliases pointing to this version (default: false)." }
+                },
+                "required": ["tool", "version"]
+            }),
+        },
+        McpTool {
+            name: "runtime_alias_set".into(),
+            description: Some("Create or re-point a custom command-name alias pinned to an installed version (e.g. set alias `php83` so `php83 artisan` always runs PHP 8.3.x regardless of the default). Requires OLS or `olsc daemon` to be running.".to_string()),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string", "description": "Command name (letters, digits, - and _, starts with a letter, max 32 chars, e.g. 'php83')." },
+                    "tool": { "type": "string", "enum": ["python", "node", "php"] },
+                    "version": { "type": "string", "description": "Installed version to pin, e.g. '8.3.14'." }
+                },
+                "required": ["name", "tool", "version"]
+            }),
+        },
+        McpTool {
+            name: "runtime_alias_remove".into(),
+            description: Some("Remove a custom command-name alias (e.g. `php83`). Requires OLS or `olsc daemon` to be running.".to_string()),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string", "description": "Alias command name to remove." }
+                },
+                "required": ["name"]
+            }),
+        },
     ]
 }
 
@@ -1416,6 +1515,64 @@ fn build_command(name: &str, args: &Value) -> Result<CoreCommand, String> {
             name: req_str!("name"),
         },
         "ols_list_editors" => C::ListEditors,
+        "runtime_versions_list" => {
+            let tool = opt_str!("tool");
+            if let Some(ref t) = tool {
+                ols_core::pathmgr::Tool::parse(t).map_err(|d| d.problem)?;
+            }
+            C::RuntimeVersionsList { tool }
+        }
+        "runtime_install_status" => {
+            let tool = req_str!("tool");
+            ols_core::pathmgr::Tool::parse(&tool).map_err(|d| d.problem)?;
+            C::RuntimeInstallStatus {
+                tool,
+                version: req_str!("version"),
+            }
+        }
+        "runtime_alias_list" => C::RuntimeAliasList,
+        "runtime_version_install" => {
+            let tool = req_str!("tool");
+            ols_core::pathmgr::Tool::parse(&tool).map_err(|d| d.problem)?;
+            C::RuntimeVersionInstall {
+                tool,
+                version: req_str!("version"),
+            }
+        }
+        "runtime_default_set" => {
+            let tool = req_str!("tool");
+            ols_core::pathmgr::Tool::parse(&tool).map_err(|d| d.problem)?;
+            C::RuntimeDefaultSet {
+                tool,
+                version: req_str!("version"),
+            }
+        }
+        "runtime_default_clear" => {
+            let tool = req_str!("tool");
+            ols_core::pathmgr::Tool::parse(&tool).map_err(|d| d.problem)?;
+            C::RuntimeDefaultClear { tool }
+        }
+        "runtime_version_remove" => {
+            let tool = req_str!("tool");
+            ols_core::pathmgr::Tool::parse(&tool).map_err(|d| d.problem)?;
+            C::RuntimeVersionRemove {
+                tool,
+                version: req_str!("version"),
+                remove_aliases: opt_bool!("remove_aliases").unwrap_or(false),
+            }
+        }
+        "runtime_alias_set" => {
+            let tool = req_str!("tool");
+            ols_core::pathmgr::Tool::parse(&tool).map_err(|d| d.problem)?;
+            C::RuntimeAliasSet {
+                name: req_str!("name"),
+                tool,
+                version: req_str!("version"),
+            }
+        }
+        "runtime_alias_remove" => C::RuntimeAliasRemove {
+            name: req_str!("name"),
+        },
         _ => return Err(format!("unknown tool: {name}")),
     })
 }
@@ -1774,6 +1931,53 @@ fn format_response(response: &CoreResponse) -> String {
                 out
             }
         }
+        CoreResponse::RuntimeVersions {
+            status,
+            installed,
+            available,
+        } => serde_json::to_string_pretty(&json!({
+            "defaults": status.defaults,
+            "aliases": status.aliases,
+            "composer": status.composer,
+            "path_ok": status.path_ok,
+            "system_priority": status.system_priority,
+            "shadowed": status.shadowed,
+            "installed": installed,
+            "available": available,
+        }))
+        .unwrap_or_else(|_| "ok".into()),
+        CoreResponse::RuntimeInstallStarted {
+            tool,
+            version,
+            state,
+        } => serde_json::to_string_pretty(&json!({
+            "tool": tool,
+            "version": version,
+            "state": state,
+        }))
+        .unwrap_or_else(|_| format!("{tool} {version}: {state}")),
+        CoreResponse::RuntimeInstallStatus {
+            tool,
+            version,
+            state,
+            paused,
+            cancelled,
+            installed,
+        } => serde_json::to_string_pretty(&json!({
+            "tool": tool,
+            "version": version,
+            "state": state,
+            "paused": paused,
+            "cancelled": cancelled,
+            "installed": installed,
+        }))
+        .unwrap_or_else(|_| format!("{tool} {version}: {state}")),
+        CoreResponse::RuntimePathStatus { status } => {
+            serde_json::to_string_pretty(status).unwrap_or_else(|_| "ok".into())
+        }
+        CoreResponse::RuntimeAliases { aliases } => {
+            serde_json::to_string_pretty(aliases).unwrap_or_else(|_| "[]".into())
+        }
         other => format!("{:?}", other),
     }
 }
@@ -1822,6 +2026,34 @@ async fn handle_request(req: JsonRpcRequest, override_token: Option<&str>) -> Js
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
             let args = req.params.get("arguments").cloned().unwrap_or(json!({}));
+            let is_pathmgr_write = matches!(
+                name,
+                "runtime_version_install"
+                    | "runtime_default_set"
+                    | "runtime_default_clear"
+                    | "runtime_version_remove"
+                    | "runtime_alias_set"
+                    | "runtime_alias_remove"
+            );
+            if is_pathmgr_write {
+                let paths = ols_core::paths::AppPaths::resolve();
+                if !ols_core::pathmgr::is_mcp_write_enabled(&paths) {
+                    return JsonRpcResponse::err(
+                        req.id,
+                        json!({
+                            "code": -32001,
+                            "message": "MCP changes to PATH versions are disabled. Cause: `pathmgr.mcp_write.enabled` is turned off. Fix: enable \"Allow AI tools (MCP) to change versions\" in OLS Version Manager or Settings."
+                        }),
+                    );
+                }
+                tracing::info!(
+                    mcp_tool = name,
+                    tool = args.get("tool").and_then(|v| v.as_str()).unwrap_or(""),
+                    version = args.get("version").and_then(|v| v.as_str()).unwrap_or(""),
+                    name = args.get("name").and_then(|v| v.as_str()).unwrap_or(""),
+                    "MCP pathmgr write request"
+                );
+            }
             if name == "ols_get_sites_dir" {
                 let sites_dir = resolve_sites_dir();
                 return JsonRpcResponse::ok(
@@ -3112,5 +3344,51 @@ mod tests {
         } else {
             panic!("expected AddCustomProjectType");
         }
+    }
+
+    #[test]
+    fn pathmgr_mcp_tools_present_and_validate_tool() {
+        let tools = mcp_tools();
+        for expected in [
+            "runtime_versions_list",
+            "runtime_install_status",
+            "runtime_alias_list",
+            "runtime_version_install",
+            "runtime_default_set",
+            "runtime_default_clear",
+            "runtime_version_remove",
+            "runtime_alias_set",
+            "runtime_alias_remove",
+        ] {
+            assert!(
+                tools.iter().any(|t| t.name == expected),
+                "missing MCP tool: {expected}"
+            );
+        }
+
+        // Invalid tool rejected
+        assert!(build_command(
+            "runtime_default_set",
+            &json!({ "tool": "ruby", "version": "3.3.0" })
+        )
+        .is_err());
+
+        // Valid commands build cleanly
+        assert!(matches!(
+            build_command(
+                "runtime_default_set",
+                &json!({ "tool": "php", "version": "8.3.14" })
+            )
+            .unwrap(),
+            CoreCommand::RuntimeDefaultSet { .. }
+        ));
+        assert!(matches!(
+            build_command(
+                "runtime_alias_set",
+                &json!({ "name": "php83", "tool": "php", "version": "8.3.14" })
+            )
+            .unwrap(),
+            CoreCommand::RuntimeAliasSet { .. }
+        ));
     }
 }

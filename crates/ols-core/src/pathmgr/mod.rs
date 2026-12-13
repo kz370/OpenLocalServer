@@ -1,0 +1,681 @@
+//! Windows PATH Version Manager for Python, Node.js, PHP, and Composer.
+//!
+//! Exposes stable junction directories (`<data>/pathmgr/current/{python,node,php}`),
+//! `<data>/pathmgr/aliases`, and `<data>/pathmgr/composer` on the user PATH so switching
+//! default versions only retargets a junction and keeps working when OLS is closed.
+
+pub mod alias;
+pub mod composer;
+pub mod envstore;
+pub mod junction;
+pub mod lock;
+pub mod pathstr;
+pub mod state;
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::Diagnostic;
+use crate::paths::AppPaths;
+use crate::runtime::RuntimeManager;
+
+pub use envstore::{is_elevated, EnvScope, EnvStore, MemEnvStore, WinRegistryEnvStore};
+pub use pathstr::{RegKind, Shadow};
+pub use state::{Alias, ComposerState, PathState};
+
+pub const SETTING_MCP_WRITE: &str = "pathmgr.mcp_write.enabled";
+
+/// Supported PATH-managed runtime families.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tool {
+    Python,
+    Node,
+    Php,
+}
+
+impl Tool {
+    pub fn parse(raw: &str) -> Result<Self, Diagnostic> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "python" => Ok(Tool::Python),
+            "node" => Ok(Tool::Node),
+            "php" => Ok(Tool::Php),
+            other => Err(Diagnostic {
+                problem: format!("Unsupported runtime \"{other}\"."),
+                cause: "The PATH version manager only manages python, node, and php.".into(),
+                fix: Some("Specify one of: python, node, php.".into()),
+            }),
+        }
+    }
+
+    pub fn id(&self) -> &'static str {
+        match self {
+            Tool::Python => "python",
+            Tool::Node => "node",
+            Tool::Php => "php",
+        }
+    }
+
+    pub fn exe(&self) -> &'static str {
+        match self {
+            Tool::Python => "python.exe",
+            Tool::Node => "node.exe",
+            Tool::Php => "php.exe",
+        }
+    }
+
+    pub fn display_name(&self) -> &'static str {
+        match self {
+            Tool::Python => "Python",
+            Tool::Node => "Node.js",
+            Tool::Php => "PHP",
+        }
+    }
+
+    pub const ALL: [Tool; 3] = [Tool::Python, Tool::Node, Tool::Php];
+}
+
+/// Validate a version string against `^[0-9A-Za-z._+-]{1,40}$`.
+pub fn validate_version(version: &str) -> Result<String, Diagnostic> {
+    let trimmed = version.trim();
+    let ok = !trimmed.is_empty()
+        && trimmed.len() <= 40
+        && trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-'));
+    if !ok || trimmed.contains("..") {
+        return Err(Diagnostic {
+            problem: format!("Invalid version string \"{trimmed}\"."),
+            cause: "Version strings must be 1–40 characters of letters, digits, '.', '_', '+', or '-' without '..'.".into(),
+            fix: Some("Choose a version listed by OLS.".into()),
+        });
+    }
+    Ok(trimmed.to_string())
+}
+
+pub fn pathmgr_dir(paths: &AppPaths) -> PathBuf {
+    paths.data_dir().join("pathmgr")
+}
+
+pub fn current_dir(paths: &AppPaths) -> PathBuf {
+    pathmgr_dir(paths).join("current")
+}
+
+pub fn aliases_dir(paths: &AppPaths) -> PathBuf {
+    pathmgr_dir(paths).join("aliases")
+}
+
+pub fn composer_dir(paths: &AppPaths) -> PathBuf {
+    pathmgr_dir(paths).join("composer")
+}
+
+pub fn backups_dir(paths: &AppPaths) -> PathBuf {
+    pathmgr_dir(paths).join("backups")
+}
+
+pub fn state_file(paths: &AppPaths) -> PathBuf {
+    pathmgr_dir(paths).join("state.json")
+}
+
+/// The fixed directories OLS places on PATH in priority order.
+pub fn managed_path_entries(paths: &AppPaths) -> Vec<PathBuf> {
+    let cur = current_dir(paths);
+    vec![
+        cur.join("python"),
+        cur.join("python").join("Scripts"),
+        cur.join("node"),
+        cur.join("php"),
+        aliases_dir(paths),
+        composer_dir(paths),
+    ]
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AliasStatus {
+    pub name: String,
+    pub tool: String,
+    pub version: String,
+    pub broken: bool,
+    #[serde(default)]
+    pub warning: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PathStatus {
+    pub defaults: BTreeMap<String, Option<String>>,
+    pub aliases: Vec<AliasStatus>,
+    pub composer: Option<ComposerState>,
+    pub path_ok: bool,
+    pub system_priority: bool,
+    pub shadowed: Vec<Shadow>,
+    pub managed_dirs: Vec<String>,
+}
+
+pub struct PathMgr {
+    paths: AppPaths,
+    store: Box<dyn EnvStore>,
+    rt: Arc<RuntimeManager>,
+}
+
+impl PathMgr {
+    pub fn new(paths: AppPaths, store: Box<dyn EnvStore>, rt: Arc<RuntimeManager>) -> Self {
+        Self { paths, store, rt }
+    }
+
+    /// Construct a `PathMgr` backed by the real Windows registry.
+    pub fn system(paths: AppPaths, rt: Arc<RuntimeManager>) -> Self {
+        Self::new(paths, Box::new(WinRegistryEnvStore), rt)
+    }
+
+    pub fn paths(&self) -> &AppPaths {
+        &self.paths
+    }
+
+    pub fn rt(&self) -> &Arc<RuntimeManager> {
+        &self.rt
+    }
+
+    fn state_path(&self) -> PathBuf {
+        state_file(&self.paths)
+    }
+
+    fn our_entries(&self) -> Vec<PathBuf> {
+        managed_path_entries(&self.paths)
+    }
+
+    fn tool_runtimes_dir(&self, tool: Tool) -> PathBuf {
+        self.paths.runtimes_dir().join(tool.id())
+    }
+
+    fn junction_path(&self, tool: Tool) -> PathBuf {
+        current_dir(&self.paths).join(tool.id())
+    }
+
+    /// Read current PATH manager status, self-healing missing alias shims when target exists.
+    pub fn status(&self) -> Result<PathStatus, Diagnostic> {
+        let mut st = state::load(&self.state_path())?;
+        let mut defaults = BTreeMap::new();
+        for tool in Tool::ALL {
+            let mut active = st.defaults.get(tool.id()).cloned();
+            if active.is_none() {
+                if let Ok(Some(target)) = junction::read_target(&self.junction_path(tool)) {
+                    if let Some(ver) = target.file_name().map(|n| n.to_string_lossy().to_string()) {
+                        active = Some(ver);
+                    }
+                }
+            }
+            defaults.insert(tool.id().to_string(), active);
+        }
+
+        let our_dirs = self.our_entries();
+        let (user_path, _) = self
+            .store
+            .read(EnvScope::User)
+            .unwrap_or_else(|_| (String::new(), RegKind::ExpandSz));
+        let (sys_path, _) = self
+            .store
+            .read(EnvScope::System)
+            .unwrap_or_else(|_| (String::new(), RegKind::ExpandSz));
+        let path_ok = pathstr::contains_all(&user_path, &our_dirs)
+            || pathstr::contains_all_first(&sys_path, &our_dirs);
+
+        let sys_entries = pathstr::split_entries(&sys_path);
+        let tools_spec = [
+            ("python", "python.exe"),
+            ("node", "node.exe"),
+            ("php", "php.exe"),
+        ];
+        let shadowed = if pathstr::contains_all_first(&sys_path, &our_dirs) {
+            Vec::new()
+        } else {
+            pathstr::find_shadowing(&sys_entries, &tools_spec, &our_dirs)
+        };
+
+        let a_dir = aliases_dir(&self.paths);
+        let mut alias_statuses = Vec::new();
+        let mut combined_entries: Vec<&str> = Vec::new();
+        combined_entries.extend(sys_entries.iter().copied());
+        let user_entries = pathstr::split_entries(&user_path);
+        combined_entries.extend(user_entries.iter().copied());
+
+        for a in &st.aliases {
+            let bin_dir = Tool::parse(&a.tool)
+                .ok()
+                .and_then(|t| self.rt.bin_dir(t.id(), &a.version));
+            let broken = bin_dir.is_none();
+            if let Some(dir) = &bin_dir {
+                let (cmd_p, sh_p) = alias::shim_paths(&a_dir, &a.name);
+                if !cmd_p.exists() || !sh_p.exists() {
+                    if let Ok(t) = Tool::parse(&a.tool) {
+                        let _ = alias::write_shims(&a_dir, &a.name, dir, t.exe());
+                    }
+                }
+            }
+            let warning = alias::check_path_collision(&a.name, &combined_entries, &our_dirs);
+            alias_statuses.push(AliasStatus {
+                name: a.name.clone(),
+                tool: a.tool.clone(),
+                version: a.version.clone(),
+                broken,
+                warning,
+            });
+        }
+
+        // Sync system_priority flag if state disagrees with actual HKLM state.
+        if st.system_priority && !pathstr::contains_all_first(&sys_path, &our_dirs) {
+            st.system_priority = false;
+        }
+
+        Ok(PathStatus {
+            defaults,
+            aliases: alias_statuses,
+            composer: st.composer,
+            path_ok,
+            system_priority: st.system_priority,
+            shadowed,
+            managed_dirs: our_dirs
+                .into_iter()
+                .map(|p| p.to_string_lossy().to_string())
+                .collect(),
+        })
+    }
+
+    /// Idempotently prepend OLS's fixed directories to the user PATH.
+    /// Broadcasts `WM_SETTINGCHANGE` only if the PATH string actually changed.
+    pub fn ensure_path_entries(&self) -> Result<bool, Diagnostic> {
+        let our_dirs = self.our_entries();
+        let (current, kind) = self.store.read(EnvScope::User)?;
+        let updated = pathstr::prepend_unique(&current, &our_dirs);
+        if updated == current {
+            return Ok(false);
+        }
+        let _ = envstore::backup_once(&backups_dir(&self.paths), self.store.as_ref(), false)?;
+        self.store.write(EnvScope::User, &updated, kind)?;
+        self.store.broadcast();
+        Ok(true)
+    }
+
+    /// Set the default version for `tool` (junction retarget + ensure PATH + Composer if PHP).
+    pub fn set_default(&self, tool: Tool, version: &str) -> Result<PathStatus, Diagnostic> {
+        let _guard = lock::acquire()?;
+        let version = validate_version(version)?;
+        let installed = self.rt.installed_versions(tool.id());
+        if !installed.iter().any(|v| v == &version) {
+            return Err(Diagnostic {
+                problem: format!("{} {version} is not installed.", tool.display_name()),
+                cause: "Only installed OLS-managed versions can be set as default.".into(),
+                fix: Some("Install this version first, then click \"Set as default\".".into()),
+            });
+        }
+
+        let target = self.rt.version_dir(tool.id(), &version);
+        let allowed_parent = self.tool_runtimes_dir(tool);
+        junction::retarget(&self.junction_path(tool), &target, &allowed_parent)?;
+
+        self.ensure_path_entries()?;
+
+        let mut st = state::load(&self.state_path())?;
+        st.defaults.insert(tool.id().to_string(), version.clone());
+        st.backup_taken = true;
+
+        if tool == Tool::Php {
+            if let Some(php_bin_dir) = self.rt.bin_dir("php", &version) {
+                composer::check_php_openssl(&php_bin_dir, &version)?;
+                let channel = composer::choose_channel(&version);
+                let comp_dir = composer_dir(&self.paths);
+                let comp_state =
+                    composer::ensure_phar(&comp_dir, &self.rt, channel, st.composer.as_ref())?;
+                composer::write_shims(&comp_dir, channel)?;
+                st.composer = Some(comp_state);
+            }
+        }
+
+        state::save(&self.state_path(), &st)?;
+        self.status()
+    }
+
+    /// Clear the default version for `tool` (removes junction; keeps PATH entry).
+    pub fn clear_default(&self, tool: Tool) -> Result<PathStatus, Diagnostic> {
+        let _guard = lock::acquire()?;
+        junction::remove_junction(&self.junction_path(tool))?;
+        let mut st = state::load(&self.state_path())?;
+        st.defaults.remove(tool.id());
+        if tool == Tool::Php {
+            composer::remove_shims(&composer_dir(&self.paths))?;
+            st.composer = None;
+        }
+        state::save(&self.state_path(), &st)?;
+        self.status()
+    }
+
+    /// Create or re-point a custom command name alias pinned to an installed version.
+    pub fn set_alias(
+        &self,
+        name: &str,
+        tool: Tool,
+        version: &str,
+    ) -> Result<PathStatus, Diagnostic> {
+        let _guard = lock::acquire()?;
+        let valid_name = alias::validate_name(name)?;
+        let version = validate_version(version)?;
+        let bin_dir = self
+            .rt
+            .bin_dir(tool.id(), &version)
+            .ok_or_else(|| Diagnostic {
+                problem: format!("{} {version} is not installed.", tool.display_name()),
+                cause: "Aliases can only point to installed OLS-managed versions.".into(),
+                fix: Some("Install this version first, then add a command name.".into()),
+            })?;
+
+        self.ensure_path_entries()?;
+        alias::write_shims(&aliases_dir(&self.paths), &valid_name, &bin_dir, tool.exe())?;
+
+        let mut st = state::load(&self.state_path())?;
+        let lower = valid_name.to_ascii_lowercase();
+        st.aliases.retain(|a| a.name.to_ascii_lowercase() != lower);
+        st.aliases.push(Alias {
+            name: valid_name,
+            tool: tool.id().to_string(),
+            version,
+        });
+        st.aliases.sort_by(|a, b| {
+            a.name
+                .to_ascii_lowercase()
+                .cmp(&b.name.to_ascii_lowercase())
+        });
+        state::save(&self.state_path(), &st)?;
+        self.status()
+    }
+
+    /// Remove a command name alias and its shims.
+    pub fn remove_alias(&self, name: &str) -> Result<PathStatus, Diagnostic> {
+        let _guard = lock::acquire()?;
+        let mut st = state::load(&self.state_path())?;
+        let lower = name.trim().to_ascii_lowercase();
+        let removed: Vec<Alias> = st
+            .aliases
+            .iter()
+            .filter(|a| a.name.to_ascii_lowercase() == lower)
+            .cloned()
+            .collect();
+        for a in &removed {
+            alias::remove_shims(&aliases_dir(&self.paths), &a.name)?;
+        }
+        // Also clean up if caller passed exact name even if state was out of sync.
+        if removed.is_empty() {
+            let _ = alias::remove_shims(&aliases_dir(&self.paths), name.trim());
+        }
+        st.aliases.retain(|a| a.name.to_ascii_lowercase() != lower);
+        state::save(&self.state_path(), &st)?;
+        self.status()
+    }
+
+    pub fn list_aliases(&self) -> Result<Vec<Alias>, Diagnostic> {
+        let st = state::load(&self.state_path())?;
+        Ok(st.aliases)
+    }
+
+    /// Return `"default"` and/or alias names that depend on `(tool, version)`.
+    pub fn dependents(&self, tool: Tool, version: &str) -> Result<Vec<String>, Diagnostic> {
+        let st = state::load(&self.state_path())?;
+        let mut deps = Vec::new();
+        if st.defaults.get(tool.id()).map(String::as_str) == Some(version) {
+            deps.push("default".to_string());
+        }
+        for a in &st.aliases {
+            if a.tool == tool.id() && a.version == version {
+                deps.push(a.name.clone());
+            }
+        }
+        Ok(deps)
+    }
+
+    /// Remove an installed version safely:
+    /// - Refuses if it is currently the default version.
+    /// - Refuses if aliases point to it unless `remove_aliases == true`.
+    pub fn remove_version(
+        &self,
+        tool: Tool,
+        version: &str,
+        remove_aliases: bool,
+    ) -> Result<PathStatus, Diagnostic> {
+        let _guard = lock::acquire()?;
+        let version = validate_version(version)?;
+        let st = state::load(&self.state_path())?;
+
+        if st.defaults.get(tool.id()).map(String::as_str) == Some(version.as_str()) {
+            return Err(Diagnostic {
+                problem: format!(
+                    "Cannot remove {} {version} because it is the default version.",
+                    tool.display_name()
+                ),
+                cause: "Removing the active default would break plain commands on your PATH."
+                    .into(),
+                fix: Some("Set another version as default (or clear the default) first.".into()),
+            });
+        }
+
+        let matching_aliases: Vec<String> = st
+            .aliases
+            .iter()
+            .filter(|a| a.tool == tool.id() && a.version == version)
+            .map(|a| a.name.clone())
+            .collect();
+
+        if !matching_aliases.is_empty() && !remove_aliases {
+            return Err(Diagnostic {
+                problem: format!(
+                    "{} {version} is used by command name(s): {}.",
+                    tool.display_name(),
+                    matching_aliases.join(", ")
+                ),
+                cause: "Removing this version would break those commands.".into(),
+                fix: Some(
+                    "Confirm removal with remove_aliases=true to delete those command names too."
+                        .into(),
+                ),
+            });
+        }
+
+        if remove_aliases && !matching_aliases.is_empty() {
+            let mut next = st;
+            for name in &matching_aliases {
+                alias::remove_shims(&aliases_dir(&self.paths), name)?;
+            }
+            next.aliases
+                .retain(|a| !(a.tool == tool.id() && a.version == version));
+            state::save(&self.state_path(), &next)?;
+        }
+
+        self.rt
+            .remove(tool.id(), &version)
+            .map_err(|e| Diagnostic {
+                problem: format!("Could not remove {} {version}.", tool.display_name()),
+                cause: e,
+                fix: Some("Close any process using this runtime and try again.".into()),
+            })?;
+
+        self.status()
+    }
+
+    /// Prepend OLS's managed entries to the system PATH (HKLM). Requires elevation.
+    pub fn apply_system_priority(&self) -> Result<PathStatus, Diagnostic> {
+        let _guard = lock::acquire()?;
+        let our_dirs = self.our_entries();
+        let (current, kind) = self.store.read(EnvScope::System)?;
+        let updated = pathstr::prepend_unique(&current, &our_dirs);
+        let _ = envstore::backup_once(&backups_dir(&self.paths), self.store.as_ref(), true)?;
+        if updated != current {
+            self.store.write(EnvScope::System, &updated, kind)?;
+            self.store.broadcast();
+        }
+        let mut st = state::load(&self.state_path())?;
+        st.system_priority = true;
+        st.backup_taken = true;
+        state::save(&self.state_path(), &st)?;
+        self.status()
+    }
+
+    /// Remove OLS's managed entries from the system PATH (HKLM). Requires elevation.
+    pub fn revert_system_priority(&self) -> Result<PathStatus, Diagnostic> {
+        let _guard = lock::acquire()?;
+        let our_dirs = self.our_entries();
+        let (current, kind) = self.store.read(EnvScope::System)?;
+        let updated = pathstr::remove_ours(&current, &our_dirs);
+        if updated != current {
+            self.store.write(EnvScope::System, &updated, kind)?;
+            self.store.broadcast();
+        }
+        let mut st = state::load(&self.state_path())?;
+        st.system_priority = false;
+        state::save(&self.state_path(), &st)?;
+        self.status()
+    }
+
+    /// Remove ONLY OLS's entries from user PATH (and system PATH if `include_system` is true).
+    /// Installed runtimes on disk are left untouched.
+    pub fn revert_all(&self, include_system: bool) -> Result<(), Diagnostic> {
+        let _guard = lock::acquire()?;
+        let our_dirs = self.our_entries();
+        let mut changed = false;
+
+        if let Ok((user_cur, user_kind)) = self.store.read(EnvScope::User) {
+            let updated = pathstr::remove_ours(&user_cur, &our_dirs);
+            if updated != user_cur && !updated.trim().is_empty() {
+                self.store.write(EnvScope::User, &updated, user_kind)?;
+                changed = true;
+            }
+        }
+
+        if include_system {
+            if let Ok((sys_cur, sys_kind)) = self.store.read(EnvScope::System) {
+                let updated = pathstr::remove_ours(&sys_cur, &our_dirs);
+                if updated != sys_cur && !updated.trim().is_empty() {
+                    self.store.write(EnvScope::System, &updated, sys_kind)?;
+                    changed = true;
+                }
+            }
+        }
+
+        if changed {
+            self.store.broadcast();
+        }
+
+        let mut st = state::load(&self.state_path()).unwrap_or_default();
+        if include_system {
+            st.system_priority = false;
+        }
+        let _ = state::save(&self.state_path(), &st);
+        Ok(())
+    }
+
+    /// Resolve a target directory for `olsc run <alias | tool@version> -- <cmd> ...`.
+    pub fn resolve_run_target(&self, spec: &str) -> Result<(Tool, String, PathBuf), Diagnostic> {
+        let trimmed = spec.trim();
+        if let Some((tool_str, ver_prefix)) = trimmed.split_once('@') {
+            let tool = Tool::parse(tool_str)?;
+            let installed = self.rt.installed_versions(tool.id());
+            let exact = installed.iter().find(|v| v.as_str() == ver_prefix);
+            let chosen = if let Some(v) = exact {
+                v.clone()
+            } else {
+                let matches: Vec<&String> = installed
+                    .iter()
+                    .filter(|v| v.starts_with(ver_prefix))
+                    .collect();
+                match matches.as_slice() {
+                    [only] => (*only).clone(),
+                    [] => {
+                        return Err(Diagnostic {
+                            problem: format!("No installed {} version matches \"{ver_prefix}\".", tool.display_name()),
+                            cause: format!("Installed versions: {}", if installed.is_empty() { "none".into() } else { installed.join(", ") }),
+                            fix: Some(format!("Install a matching version with `olsc version install {} <version>`.", tool.id())),
+                        });
+                    }
+                    many => {
+                        let list = many
+                            .iter()
+                            .map(|s| s.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        return Err(Diagnostic {
+                            problem: format!(
+                                "Version prefix \"{ver_prefix}\" is ambiguous for {}.",
+                                tool.display_name()
+                            ),
+                            cause: format!("Multiple installed versions match: {list}"),
+                            fix: Some("Specify the full version number.".into()),
+                        });
+                    }
+                }
+            };
+            let bin_dir = self
+                .rt
+                .bin_dir(tool.id(), &chosen)
+                .ok_or_else(|| Diagnostic {
+                    problem: format!(
+                        "{} {chosen} binary directory was not found.",
+                        tool.display_name()
+                    ),
+                    cause: "The runtime installation may be incomplete.".into(),
+                    fix: Some("Reinstall this version.".into()),
+                })?;
+            Ok((tool, chosen, bin_dir))
+        } else {
+            let st = state::load(&self.state_path())?;
+            let lower = trimmed.to_ascii_lowercase();
+            let a = st
+                .aliases
+                .iter()
+                .find(|a| a.name.to_ascii_lowercase() == lower)
+                .ok_or_else(|| Diagnostic {
+                    problem: format!("Unknown alias or version spec \"{trimmed}\"."),
+                    cause: "No alias with that name exists in pathmgr/state.json.".into(),
+                    fix: Some(
+                        "Use `<tool>@<version>` (e.g. php@8.3) or add an alias first.".into(),
+                    ),
+                })?;
+            let tool = Tool::parse(&a.tool)?;
+            let bin_dir = self
+                .rt
+                .bin_dir(tool.id(), &a.version)
+                .ok_or_else(|| Diagnostic {
+                    problem: format!("Alias \"{}\" points to a missing installation.", a.name),
+                    cause: format!(
+                        "{} {} is no longer installed.",
+                        tool.display_name(),
+                        a.version
+                    ),
+                    fix: Some("Reinstall that version or remove the alias.".into()),
+                })?;
+            Ok((tool, a.version.clone(), bin_dir))
+        }
+    }
+}
+
+/// Read whether MCP is allowed to perform PATH version manager write operations.
+/// Defaults to `true`.
+pub fn is_mcp_write_enabled(paths: &AppPaths) -> bool {
+    crate::db::load_settings(paths)
+        .ok()
+        .and_then(|s| s.get(SETTING_MCP_WRITE).and_then(|v| v.as_bool()))
+        .unwrap_or(true)
+}
+
+/// Persist whether MCP is allowed to perform PATH version manager write operations.
+pub fn set_mcp_write_enabled(paths: &AppPaths, enabled: bool) -> Result<(), Diagnostic> {
+    crate::db::save_setting(paths, SETTING_MCP_WRITE, &serde_json::Value::Bool(enabled))
+        .map_err(|e| Diagnostic::from(&e))
+}
+
+/// Helper for tests or internal callers checking a path is under `root`.
+#[allow(dead_code)]
+pub(crate) fn _check_exists(p: &Path) -> bool {
+    p.exists()
+}

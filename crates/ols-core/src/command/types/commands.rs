@@ -1560,4 +1560,38 @@ pub enum CoreCommand {
     GetAppGuide {
         version: Option<String>,
     },
+    RuntimeVersionsList {
+        #[serde(default)]
+        tool: Option<String>,
+    },
+    RuntimeVersionInstall {
+        tool: String,
+        version: String,
+    },
+    RuntimeInstallStatus {
+        tool: String,
+        version: String,
+    },
+    RuntimeDefaultSet {
+        tool: String,
+        version: String,
+    },
+    RuntimeDefaultClear {
+        tool: String,
+    },
+    RuntimeVersionRemove {
+        tool: String,
+        version: String,
+        #[serde(default)]
+        remove_aliases: bool,
+    },
+    RuntimeAliasSet {
+        name: String,
+        tool: String,
+        version: String,
+    },
+    RuntimeAliasRemove {
+        name: String,
+    },
+    RuntimeAliasList,
 }
