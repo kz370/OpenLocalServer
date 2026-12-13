@@ -33,6 +33,7 @@ export function ToolPage({
   onRemoveVersion,
   onSaveAlias,
   onRemoveAlias,
+  onInstallPip,
 }: {
   tool: VmTool
   status: PathStatus
@@ -51,6 +52,7 @@ export function ToolPage({
   onRemoveVersion: (version: string, aliasNames: string[]) => void
   onSaveAlias: (name: string, version: string) => Promise<void>
   onRemoveAlias: (name: string) => void
+  onInstallPip: (version: string) => void
 }) {
   const meta = TOOL_META[tool]
   const [search, setSearch] = useState('')
@@ -108,12 +110,25 @@ export function ToolPage({
       )}
 
       {tool === 'python' && (
-        <div className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
-          <Info className="mt-0.5 size-4 shrink-0" />
-          <span>
-            OLS installs the Windows embeddable Python package, which does not include{' '}
-            <code>pip</code> by default.
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-xs text-muted-foreground">
+          <div className="flex items-start gap-2.5">
+            <Info className="mt-0.5 size-4 shrink-0 text-primary" />
+            <span>
+              {data?.pip_installed
+                ? 'pip is installed and available on PATH (Scripts folder) for the default Python.'
+                : 'OLS installs the Windows embeddable Python package, which omits pip until enabled.'}
+            </span>
+          </div>
+          {defaultVersion && !data?.pip_installed && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onInstallPip(defaultVersion)}
+            >
+              Install pip
+            </Button>
+          )}
         </div>
       )}
 

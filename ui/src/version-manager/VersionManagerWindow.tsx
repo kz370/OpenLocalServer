@@ -15,6 +15,7 @@ import {
   type VmTool,
 } from './api'
 import { SystemPriorityDialog } from './components/SystemPriorityDialog'
+import { VmTitlebar } from './components/VmTitlebar'
 import type { ActiveInstall } from './components/InstallProgress'
 import { ToolPage } from './ToolPage'
 import { useVmTheme } from './useVmTheme'
@@ -164,7 +165,8 @@ export function VersionManagerWindow() {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-background text-foreground">
+    <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
+      <VmTitlebar />
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-48 shrink-0 flex-col border-r border-sidebar-border bg-sidebar p-3 text-sidebar-foreground">
           <div className="mb-4 px-2 pt-1">
@@ -246,14 +248,9 @@ export function VersionManagerWindow() {
               }}
               onRepairPath={() =>
                 void runAction(async () => {
-                  const def = lists[activeTool]?.default
-                  if (def) {
-                    const st = await vmApi.setDefault(activeTool, def)
-                    setStatus(st)
-                    showToast('PATH entries repaired. Open a new terminal to pick up the change.')
-                  } else {
-                    showToast('Set a default version first to add OLS to your PATH.')
-                  }
+                  const st = await vmApi.repairPath()
+                  setStatus(st)
+                  showToast('PATH entries repaired. Open a new terminal to pick up the change.')
                 })
               }
               onOpenSystemPriority={() => setShowSysDialog(true)}
@@ -307,6 +304,13 @@ export function VersionManagerWindow() {
                   setStatus(st)
                   await loadAll(activeTool)
                   showToast(`Removed command name "${name}".`)
+                })
+              }
+              onInstallPip={(version) =>
+                void runAction(async () => {
+                  await vmApi.installPip(version)
+                  await loadAll('python')
+                  showToast(`pip installed for Python ${version}. Open a new terminal to use it.`)
                 })
               }
             />

@@ -311,3 +311,25 @@ fn junction_retarget_and_reject_outside_parent() {
     assert!(!link.exists());
     assert!(v2.is_dir());
 }
+
+#[test]
+fn python_enable_site_packages_and_repair_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let py_dir = dir.path().join("runtimes").join("python").join("3.12.4");
+    std::fs::create_dir_all(&py_dir).unwrap();
+    let pth = py_dir.join("python312._pth");
+    std::fs::write(&pth, "python312.zip\r\n.\r\n#import site\r\n").unwrap();
+    assert!(!python_pip::has_pip(&py_dir));
+
+    assert!(python_pip::enable_site_packages(&py_dir).unwrap());
+    let updated = std::fs::read_to_string(&pth).unwrap();
+    assert!(updated.contains("import site"));
+    assert!(!updated.contains("#import site"));
+    assert!(!python_pip::enable_site_packages(&py_dir).unwrap());
+
+    // repair_path works even when no default is set
+    let (_tmp, mgr, store) = make_mgr(r"%SystemRoot%\system32", r"C:\Windows\System32");
+    let st = mgr.repair_path().unwrap();
+    assert!(st.path_ok);
+    assert!(store.broadcast_count() >= 1);
+}

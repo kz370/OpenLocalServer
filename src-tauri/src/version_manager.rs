@@ -33,6 +33,7 @@ struct ToolListResponse {
     default: Option<String>,
     aliases: Vec<pathmgr::AliasStatus>,
     composer: Option<pathmgr::ComposerState>,
+    pip_installed: bool,
 }
 
 /// Check for `--version-manager`, `--pathmgr-revert`, or `--pathmgr-system apply|revert`.
@@ -262,6 +263,8 @@ fn run_version_manager() {
             vm_alias_remove,
             vm_alias_list,
             vm_system_priority,
+            vm_repair_path,
+            vm_install_pip,
             vm_open_folder,
             vm_get_theme,
             vm_get_mcp_write,
@@ -282,6 +285,8 @@ fn run_version_manager() {
             .inner_size(980.0, 680.0)
             .min_inner_size(760.0, 520.0)
             .resizable(true)
+            .decorations(false)
+            .shadow(true)
             .center();
 
             if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!(
@@ -373,6 +378,14 @@ fn vm_list(tool: String, state: State<'_, VmState>) -> Result<ToolListResponse, 
         .into_iter()
         .filter(|a| a.tool == t.id())
         .collect();
+    let pip_installed = if t == Tool::Python {
+        default
+            .as_deref()
+            .and_then(|v| state.rt.bin_dir("python", v))
+            .is_some_and(|dir| pathmgr::python_pip::has_pip(&dir))
+    } else {
+        false
+    };
     Ok(ToolListResponse {
         tool: t.id().to_string(),
         installed,
@@ -380,6 +393,7 @@ fn vm_list(tool: String, state: State<'_, VmState>) -> Result<ToolListResponse, 
         default,
         aliases,
         composer: status.composer,
+        pip_installed,
     })
 }
 
@@ -493,6 +507,16 @@ fn vm_system_priority(apply: bool, state: State<'_, VmState>) -> Result<PathStat
     }
     run_elevated_system_flag(apply)?;
     state.mgr().status()
+}
+
+#[tauri::command]
+fn vm_repair_path(state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
+    state.mgr().repair_path()
+}
+
+#[tauri::command]
+fn vm_install_pip(version: String, state: State<'_, VmState>) -> Result<(), Diagnostic> {
+    state.mgr().ensure_python_pip(&version)
 }
 
 #[tauri::command]

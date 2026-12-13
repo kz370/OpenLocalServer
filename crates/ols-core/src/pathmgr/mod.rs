@@ -10,6 +10,7 @@ pub mod envstore;
 pub mod junction;
 pub mod lock;
 pub mod pathstr;
+pub mod python_pip;
 pub mod state;
 
 #[cfg(test)]
@@ -299,6 +300,28 @@ impl PathMgr {
         self.store.write(EnvScope::User, &updated, kind)?;
         self.store.broadcast();
         Ok(true)
+    }
+
+    /// Repair OLS's managed entries on the user PATH even when no default is currently set.
+    pub fn repair_path(&self) -> Result<PathStatus, Diagnostic> {
+        let _guard = lock::acquire()?;
+        self.ensure_path_entries()?;
+        self.status()
+    }
+
+    /// Enable `site-packages` and install `pip` into an OLS-managed Python version.
+    pub fn ensure_python_pip(&self, version: &str) -> Result<(), Diagnostic> {
+        let version = validate_version(version)?;
+        let py_dir = self
+            .rt
+            .bin_dir("python", &version)
+            .ok_or_else(|| Diagnostic {
+                problem: format!("Python {version} is not installed."),
+                cause: "pip can only be installed into an installed OLS-managed Python version."
+                    .into(),
+                fix: Some("Install this Python version first.".into()),
+            })?;
+        python_pip::install_pip(&py_dir, &self.rt)
     }
 
     /// Set the default version for `tool` (junction retarget + ensure PATH + Composer if PHP).

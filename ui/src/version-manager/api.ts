@@ -45,6 +45,7 @@ export interface ToolListResponse {
   default: string | null
   aliases: AliasStatus[]
   composer?: ComposerState | null
+  pip_installed?: boolean
 }
 
 export type InstallState =
@@ -169,6 +170,8 @@ export const vmApi = {
   aliasRemove: (name: string) => invoke<PathStatus>('vm_alias_remove', { name }),
   aliasList: () => invoke<AliasStatus[]>('vm_alias_list'),
   systemPriority: (apply: boolean) => invoke<PathStatus>('vm_system_priority', { apply }),
+  repairPath: () => invoke<PathStatus>('vm_repair_path'),
+  installPip: (version: string) => invoke<void>('vm_install_pip', { version }),
   openFolder: () => invoke<void>('vm_open_folder'),
   getTheme: () => invoke<unknown>('vm_get_theme'),
   getMcpWrite: () => invoke<boolean>('vm_get_mcp_write'),
