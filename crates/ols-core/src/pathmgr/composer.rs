@@ -70,6 +70,45 @@ pub fn parse_sha256sum(text: &str) -> Option<String> {
     }
 }
 
+/// Parse a Composer version number from `composer --version --no-ansi` output,
+/// e.g. `"Composer version 2.8.4 2024-12-11 11:57:47"` -> `Some("2.8.4")`.
+pub fn parse_version_output(output: &str) -> Option<String> {
+    let rest = output
+        .split_once("Composer version ")
+        .map(|(_, r)| r)
+        .unwrap_or(output);
+    let token = rest.split_whitespace().next()?;
+    let trimmed = token.trim_start_matches('v');
+    if !trimmed.is_empty()
+        && trimmed.chars().next().is_some_and(|c| c.is_ascii_digit())
+        && trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
+    {
+        Some(trimmed.to_string())
+    } else {
+        None
+    }
+}
+
+/// Detect the real Composer version by running `php_exe <phar_path> --version --no-ansi`.
+pub fn detect_version(php_exe: &Path, phar_path: &Path) -> Option<String> {
+    if !php_exe.is_file() || !phar_path.is_file() {
+        return None;
+    }
+    let out = std::process::Command::new(php_exe)
+        .arg(phar_path)
+        .arg("--version")
+        .arg("--no-ansi")
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    parse_version_output(&stdout)
+}
+
 /// Check that the selected PHP install has the openssl extension DLL or built-in support.
 /// (Composer refuses HTTPS downloads without OpenSSL.)
 pub fn check_php_openssl(php_bin_dir: &Path, php_version: &str) -> Result<(), Diagnostic> {

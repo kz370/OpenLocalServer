@@ -106,9 +106,32 @@ export function ToolPage({
           <Terminal className="size-4 shrink-0 text-primary" />
           <span>
             <strong>Composer:</strong>{' '}
-            {data.composer.channel === 'lts'
-              ? '2.2 LTS (PHP < 7.2.5)'
-              : `${data.composer.version || 'latest'} (latest)`}
+            {(() => {
+              const ver =
+                data.composer.version &&
+                data.composer.version !== 'latest' &&
+                data.composer.version !== 'lts'
+                  ? data.composer.version
+                  : null
+              if (data.composer.channel === 'lts') {
+                return ver ? (
+                  <>
+                    <span className="font-mono">{ver}</span>{' '}
+                    <span className="text-muted-foreground">(2.2 LTS — PHP &lt; 7.2.5)</span>
+                  </>
+                ) : (
+                  '2.2 LTS (PHP < 7.2.5)'
+                )
+              }
+              return ver ? (
+                <>
+                  <span className="font-mono">{ver}</span>{' '}
+                  <span className="text-muted-foreground">(latest)</span>
+                </>
+              ) : (
+                'latest'
+              )
+            })()}
           </span>
         </div>
       )}

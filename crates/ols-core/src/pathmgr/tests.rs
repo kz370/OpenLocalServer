@@ -260,6 +260,14 @@ fn composer_parse_sha256sum() {
         Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
     );
     assert!(composer::parse_sha256sum("not-a-hash").is_none());
+    assert_eq!(
+        composer::parse_version_output("Composer version 2.8.4 2024-12-11 11:57:47\n").as_deref(),
+        Some("2.8.4")
+    );
+    assert_eq!(
+        composer::parse_version_output("Composer version 2.2.24 2024-06-10 22:55:27\n").as_deref(),
+        Some("2.2.24")
+    );
 }
 
 #[test]

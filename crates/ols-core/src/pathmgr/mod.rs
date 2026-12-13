@@ -279,6 +279,26 @@ impl PathMgr {
             });
         }
 
+        // Fill in the real Composer version if an older state stored only "latest" / "lts".
+        if let Some(ref mut comp) = st.composer {
+            if comp.version.is_empty() || comp.version == "latest" || comp.version == "lts" {
+                let channel = if comp.channel == "lts" {
+                    composer::ComposerChannel::Lts22
+                } else {
+                    composer::ComposerChannel::Latest
+                };
+                if let Some(php_ver) = defaults.get("php").and_then(|v| v.as_deref()) {
+                    if let Some(php_exe) = self.rt.binary_path("php", php_ver) {
+                        let phar = composer_dir(&self.paths).join(channel.phar_filename());
+                        if let Some(real_ver) = composer::detect_version(&php_exe, &phar) {
+                            comp.version = real_ver;
+                            let _ = state::save(&self.state_path(), &st);
+                        }
+                    }
+                }
+            }
+        }
+
         // Sync system_priority flag if state disagrees with actual HKLM state.
         if st.system_priority && !pathstr::contains_all_first(&sys_path, &our_dirs) {
             st.system_priority = false;
@@ -363,8 +383,14 @@ impl PathMgr {
                 composer::check_php_openssl(&php_bin_dir, &version)?;
                 let channel = composer::choose_channel(&version);
                 let comp_dir = composer_dir(&self.paths);
-                let comp_state =
+                let mut comp_state =
                     composer::ensure_phar(&comp_dir, &self.rt, channel, st.composer.as_ref())?;
+                if let Some(php_exe) = self.rt.binary_path("php", &version) {
+                    let phar = comp_dir.join(channel.phar_filename());
+                    if let Some(real_ver) = composer::detect_version(&php_exe, &phar) {
+                        comp_state.version = real_ver;
+                    }
+                }
                 composer::write_shims(&comp_dir, channel)?;
                 st.composer = Some(comp_state);
             }
