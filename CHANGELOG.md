@@ -23,8 +23,6 @@ Feature release. Full notes: [`release-notes/v2.14.0.md`](./release-notes/v2.14.
 ### Fixed
 - Fixed runtime download progress notifications staying stuck at `0%`.
 - Handled OLS tools without online release feeds (`git`, `sqlite`, `k6`, `caddy`) gracefully and showed the exact error when an old patch folder cannot be removed.
-- Compacted Version Manager lists into a table view with pinned headers, aligned badges, and enabled plugins sorted to the top.
-- Fixed Version Manager close button and tray behavior: kept titlebar drag regions off window controls, made tray Exit exit reliably, deferred tray hiding off tray/focus callbacks, and added a single-instance show event so reopening from the app while hidden in the tray stays in sync and closes cleanly.
 
 ## [2.13.0] — 2026-12-03
 

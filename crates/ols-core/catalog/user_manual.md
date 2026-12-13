@@ -441,8 +441,6 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 - **Added:** Version Manager **Close to tray** setting, button placement option, clear-default confirmation dialog, smooth plugin reorder and modal/window animations, inner-scrollable version lists, and instant snapshot caching with async commands.
 - **Fixed:** Runtime download progress toast no longer stays stuck at `0%`.
 - **Fixed:** Tools without online release feeds (`git`, `sqlite`, `k6`, `caddy`) show an inline note instead of an internet error, and patch replacement warnings show the exact reason.
-- **Fixed:** Version Manager close button and tray behavior: kept titlebar drag regions off window controls, made tray Exit exit reliably, deferred tray hiding off tray/focus callbacks, and added a single-instance show event so reopening from the app while hidden in the tray stays in sync and closes cleanly.
-- **Changed:** Compacted Version Manager lists into a table view with pinned headers, aligned badges, and enabled plugins sorted to the top.
 
 ### What's New in v2.13.0
 - **Added:** Search box on the Runtimes page.
