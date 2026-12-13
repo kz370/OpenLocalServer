@@ -1,6 +1,6 @@
 # OpenLocalServer (OLS) — Comprehensive User Manual & Operations Guide
 
-> **Version:** 2.13.0
+> **Version:** 2.14.0
 > **Platform:** Windows 10 / Windows 11 (64-bit)  
 > **License:** GPL-3.0-only  
 > **CLI Binary:** `olsc`  
@@ -26,7 +26,7 @@
 14. [AI Assistant & Model Context Protocol (MCP)](#14-ai-assistant--model-context-protocol-mcp)
 15. [Command Line Interface (CLI — `olsc`)](#15-command-line-interface-cli--olsc)
 16. [Keyboard Shortcuts, Settings, Themes & Documentation](#16-keyboard-shortcuts-settings-themes--documentation)
-17. [Version 2.13.0 Specific Notes & What's New](#17-version-2130-specific-notes--whats-new)
+17. [Version 2.14.0 Specific Notes & What's New](#17-version-2140-specific-notes--whats-new)
 
 ---
 
@@ -427,7 +427,16 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 
 ---
 
-## 17. Version 2.13.0 Specific Notes & What's New
+## 17. Version 2.14.0 Specific Notes & What's New
+
+### What's New in v2.14.0
+- **Added:** Standalone **Windows PATH Version Manager** (`OLS.exe --version-manager`) with **Python**, **Node.js**, and **PHP** pages. Opens from the Start Menu (**OLS Version Manager**) when OLS is closed, or from the tray (**Open Version Manager**) while OLS runs. Syncs live with the app's theme.
+- **Added:** Junction-based per-user Windows PATH management (**Set as default**), one-time PATH backup, opt-in UAC **Take priority…** for shadowed system installs, and automatic cleanup (`--pathmgr-revert`) on uninstall.
+- **Added:** Automatic **Composer** on PATH: latest stable for PHP `>= 7.2.5`, or **2.2 LTS** for PHP `< 7.2.5` (SHA-256 verified).
+- **Added:** Custom command-name **aliases** (e.g. `php83 artisan serve`) pinned to exact installed versions for cmd, PowerShell, and Git Bash, with collision warnings and self-healing shims.
+- **Added:** CLI commands `olsc version list|install|default|alias add|remove|list` and `olsc run <alias|tool@version> <command> [args...]`.
+- **Added:** MCP tools `runtime_versions_list`, `runtime_install_status`, `runtime_alias_list`, `runtime_version_install`, `runtime_default_set`, `runtime_default_clear`, `runtime_version_remove`, `runtime_alias_set`, and `runtime_alias_remove`. Write tools obey the **Allow AI tools (MCP) to change versions** toggle (`pathmgr.mcp_write.enabled`, default on). Requires OLS or `olsc daemon` to be running.
+- **Note:** OLS installs the Windows embeddable Python package, which does not include `pip` by default. Open a new terminal after changing default versions or adding aliases.
 
 ### What's New in v2.13.0
 - **Added:** Search box on the Runtimes page.

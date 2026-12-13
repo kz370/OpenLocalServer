@@ -125,6 +125,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 ; Icons are embedded directly in each executable binary, so shortcuts read them
 ; natively from the target .exe without copying loose .ico files to {app}.
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\OLS.exe"; WorkingDir: "{app}"
+Name: "{autoprograms}\{#AppName} Version Manager"; Filename: "{app}\OLS.exe"; Parameters: "--version-manager"; WorkingDir: "{app}"; IconFilename: "{app}\OLS.exe"; Comment: "Switch Python, Node.js and PHP versions on your Windows PATH"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\OLS.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 Name: "{autoprograms}\{#AppName} Helper"; Filename: "{app}\ols-helper.exe"; WorkingDir: "{app}"
 Name: "{autoprograms}\{#AppName} MCP"; Filename: "{app}\ols-mcp.exe"; WorkingDir: "{app}"
@@ -144,6 +145,9 @@ Name: "{autoprograms}\{#AppName} CLI"; Filename: "{app}\olsc.exe"; WorkingDir: "
 ; shows its own window, and hiding the process would leave the user with no
 ; sign that anything started.
 Filename: "{app}\{#AppName}.exe"; Description: "Launch {#AppName}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{app}\{#AppName}.exe"; Parameters: "--pathmgr-revert"; RunOnceId: "RevertPathMgr"; Flags: runhidden skipifdoesntexist
 
 
 [Code]

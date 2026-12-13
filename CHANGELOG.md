@@ -5,6 +5,18 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.14.0] — 2026-12-13
+
+Feature release. Full notes: [`release-notes/v2.14.0.md`](./release-notes/v2.14.0.md).
+
+### Added
+- Standalone **Windows PATH Version Manager** (`OLS.exe --version-manager`) with Python, Node.js, and PHP pages, live theme sync, Start Menu shortcut, and tray **Open Version Manager** item.
+- Junction-based per-user PATH management with **Set as default**, one-time backup, opt-in system PATH priority (UAC), and `--pathmgr-revert` cleanup on uninstall.
+- Automatic **Composer** on PATH: latest for PHP `>= 7.2.5`, or **2.2 LTS** for PHP `< 7.2.5` (SHA-256 verified).
+- Custom command-name **aliases** (e.g. `php83 artisan serve`, `node22 app.js`, `py311 -m venv .venv`) pinned to exact installed versions for cmd, PowerShell, and Git Bash.
+- CLI commands: `olsc version list|install|default|alias add|remove|list` and `olsc run <alias|tool@version> <command> [args...]`.
+- MCP tools: `runtime_versions_list`, `runtime_install_status`, `runtime_alias_list`, `runtime_version_install`, `runtime_default_set`, `runtime_default_clear`, `runtime_version_remove`, `runtime_alias_set`, and `runtime_alias_remove` (write access controlled by `pathmgr.mcp_write.enabled`).
+
 ## [2.13.0] — 2026-12-03
 
 Feature release. Full notes: [`release-notes/v2.13.0.md`](./release-notes/v2.13.0.md).
