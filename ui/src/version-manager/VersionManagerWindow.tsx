@@ -52,6 +52,10 @@ export function VersionManagerWindow() {
     tool: VmTool
     version: string
   } | null>(null)
+  const [confirmRemoveAlias, setConfirmRemoveAlias] = useState<{
+    name: string
+    tool: VmTool
+  } | null>(null)
 
   const busy = busyLabel !== null
   const activeTool: VmTool = activeView === 'settings' ? lastTool : activeView
@@ -352,14 +356,7 @@ export function VersionManagerWindow() {
                     showToast(`Saved command name "${name}". Open a new terminal to use it.`)
                   })
                 }}
-                onRemoveAlias={(name) =>
-                  void runAction(`Removing command name "${name}"…`, async () => {
-                    const st = await vmApi.aliasRemove(name)
-                    setStatus(st)
-                    await loadAll(activeTool)
-                    showToast(`Removed command name "${name}".`)
-                  })
-                }
+                onRemoveAlias={(name) => setConfirmRemoveAlias({ name, tool: activeTool })}
                 onInstallPip={(version) =>
                   void runAction(`Installing pip for Python ${version}…`, async () => {
                     await vmApi.installPip(version)
@@ -447,6 +444,58 @@ export function VersionManagerWindow() {
               >
                 {busy && <Loader2 className="size-3.5 animate-spin" />}
                 {busy ? 'Applying…' : 'Set as default'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmRemoveAlias && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl"
+          >
+            <h2 className="mb-2 text-base font-semibold">
+              Remove command alias &ldquo;{confirmRemoveAlias.name}&rdquo;?
+            </h2>
+            <p className="mb-4 text-sm text-muted-foreground">
+              The command{' '}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
+                {confirmRemoveAlias.name}
+              </code>{' '}
+              will be deleted from your PATH.
+              {confirmRemoveAlias.tool === 'node' &&
+                ' Its companion npm and npx shims will also be removed.'}{' '}
+              The installed runtime version itself will stay on disk.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirmRemoveAlias(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  const target = confirmRemoveAlias
+                  void runAction(`Removing command name "${target.name}"…`, async () => {
+                    const st = await vmApi.aliasRemove(target.name)
+                    setStatus(st)
+                    await loadAll(activeTool)
+                    setConfirmRemoveAlias(null)
+                    showToast(`Removed command name "${target.name}".`)
+                  })
+                }}
+              >
+                {busy && <Loader2 className="size-3.5 animate-spin" />}
+                {busy ? 'Removing…' : 'Remove alias'}
               </Button>
             </div>
           </div>
