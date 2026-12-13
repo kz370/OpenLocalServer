@@ -6,6 +6,12 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { AliasStatus, VmTool } from '../api'
 
+function shortVersion(tool: VmTool, version: string): string {
+  const parts = version.replace(/^v/, '').split('.')
+  if (tool === 'node') return parts[0] || version
+  return parts.length >= 2 ? `${parts[0]}.${parts[1]}` : version
+}
+
 export function VersionRow({
   tool,
   version,
@@ -34,7 +40,7 @@ export function VersionRow({
   onRemoveVersion: () => void
 }) {
   const [copied, setCopied] = useState<string | null>(null)
-  const fallbackCmd = isDefault ? tool : `olsc run ${tool}@${version} -- ${tool}`
+  const fallbackCmd = isDefault ? tool : `olsc ${tool}@${shortVersion(tool, version)}`
 
   const copyName = (name: string) => {
     void navigator.clipboard.writeText(name).then(() => {

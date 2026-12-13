@@ -15,7 +15,8 @@ set "LEGACY_EXE=Open Local Server"
 set "CARGO_BIN=openlocalserver"
 set "HELPER_BIN=ols-helper"
 set "MCP_BIN=ols-mcp"
-set "VM_BIN=ols-version-manager"
+set "VM_PKG=ols-version-manager"
+set "VM_BIN=ols-vm"
 rem The command line. It ships with the app: the Explorer right-click menu is
 rem written to run it, and shell_menu.rs find_cli only looks beside the app or on
 rem PATH -- so an install without it has no working menu at all.
@@ -182,7 +183,7 @@ rem Update trust baked into every build: the PUBLIC key is safe to ship.
 rem A pre-set OLS_UPDATE_PUBKEY in the environment always wins.
 if not defined OLS_UPDATE_PUBKEY set "OLS_UPDATE_PUBKEY=RWQTa5rn3AFu8SRjdSvz7VsUi/pRNNdk2FPuCbmgSZMV+veJMB9XCiys"
 pushd "%ROOT%"
-cargo build -p %CARGO_BIN% -p %HELPER_BIN% -p %MCP_BIN% -p %CLI_PKG% -p %VM_BIN% --release --jobs %JOBS%
+cargo build -p %CARGO_BIN% -p %HELPER_BIN% -p %MCP_BIN% -p %CLI_PKG% -p %VM_PKG% --release --jobs %JOBS%
 set "BUILD_ERR=%ERRORLEVEL%"
 popd
 if not "%BUILD_ERR%"=="0" (
@@ -213,7 +214,7 @@ if not exist "%CLI_EXE%" (
 )
 if not exist "%VM_EXE%" (
   echo [x] Problem: %VM_BIN%.exe missing from target\release after build.
-  echo     Fix: run cargo build -p %VM_BIN% --release manually to see why.
+  echo     Fix: run cargo build -p %VM_PKG% --release manually to see why.
   goto :fail
 )
 

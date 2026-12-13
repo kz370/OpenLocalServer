@@ -79,21 +79,21 @@ export const TOOL_META: Record<
     label: 'Python',
     exe: 'python.exe',
     exampleCmd: '-m venv .venv',
-    runExample: 'olsc run python@3.12 -- python --version',
+    runExample: 'olsc python@3.12 --version',
   },
   node: {
     id: 'node',
     label: 'Node.js',
     exe: 'node.exe',
     exampleCmd: 'app.js',
-    runExample: 'olsc run node@22 -- node -v',
+    runExample: 'olsc node@22 -v',
   },
   php: {
     id: 'php',
     label: 'PHP',
     exe: 'php.exe',
     exampleCmd: 'artisan serve',
-    runExample: 'olsc run php@8.3 -- composer install',
+    runExample: 'olsc php@8.3 -v',
   },
 }
 

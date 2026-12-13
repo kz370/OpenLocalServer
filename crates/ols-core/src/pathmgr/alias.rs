@@ -179,8 +179,15 @@ fn sanitize_shim_dir(bin_dir: &Path) -> Result<String, Diagnostic> {
 pub fn render_cmd_shim(bin_dir: &Path, exe_name: &str) -> Result<String, Diagnostic> {
     let raw_dir = sanitize_shim_dir(bin_dir)?;
     let escaped = raw_dir.replace('%', "%%");
+    // Clear PHPRC for PHP aliases so a parent shell's PHPRC (pointing at another PHP
+    // version's php.ini) cannot force the wrong version's extensions to load.
+    let clear_phprc = if exe_name.eq_ignore_ascii_case("php.exe") {
+        "set \"PHPRC=\"\r\n"
+    } else {
+        ""
+    };
     let content = format!(
-        "@echo off\r\nsetlocal\r\nset \"PATH={escaped};{escaped}\\Scripts;%PATH%\"\r\n\"{escaped}\\{exe_name}\" %*\r\nexit /b %ERRORLEVEL%\r\n"
+        "@echo off\r\nsetlocal\r\n{clear_phprc}set \"PATH={escaped};{escaped}\\Scripts;%PATH%\"\r\n\"{escaped}\\{exe_name}\" %*\r\nexit /b %ERRORLEVEL%\r\n"
     );
     Ok(content)
 }
@@ -190,10 +197,20 @@ pub fn render_sh_shim(bin_dir: &Path, exe_name: &str) -> Result<String, Diagnost
     let raw_dir = sanitize_shim_dir(bin_dir)?;
     let posix = windows_to_posix(&raw_dir);
     let escaped = posix.replace('$', "\\$");
-    Ok(format!("#!/bin/sh\nexec \"{escaped}/{exe_name}\" \"$@\"\n"))
+    let unset_phprc = if exe_name.eq_ignore_ascii_case("php.exe") {
+        "unset PHPRC\n"
+    } else {
+        ""
+    };
+    Ok(format!(
+        "#!/bin/sh\n{unset_phprc}exec \"{escaped}/{exe_name}\" \"$@\"\n"
+    ))
 }
 
 fn write_atomic(path: &Path, contents: &str) -> Result<(), Diagnostic> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
     let parent = path.parent().ok_or_else(|| Diagnostic {
         problem: "Could not determine parent folder for alias shim.".into(),
         cause: path.display().to_string(),
@@ -208,7 +225,8 @@ fn write_atomic(path: &Path, contents: &str) -> Result<(), Diagnostic> {
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "shim".into());
-    let tmp = parent.join(format!(".{file_name}.tmp.{}", std::process::id()));
+    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp = parent.join(format!(".{file_name}.tmp.{}.{seq}", std::process::id()));
     std::fs::write(&tmp, contents).map_err(|e| Diagnostic {
         problem: "Could not write temporary alias shim file.".into(),
         cause: format!("{}: {e}", tmp.display()),

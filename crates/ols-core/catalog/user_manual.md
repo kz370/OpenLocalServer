@@ -430,7 +430,7 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 ## 17. Version 2.14.0 Specific Notes & What's New
 
 ### What's New in v2.14.0
-- **Added:** Standalone **OLS Version Manager** (`ols-version-manager.exe`) with its own circular icon, custom titlebar, live theme sync, Start Menu shortcut, tray item (**Open Version Manager**), and quick-open button on **Runtimes**.
+- **Added:** Standalone **OLS Version Manager** (`ols-vm.exe`) with its own circular icon, custom titlebar, live theme sync, Start Menu shortcut, tray item (**Open Version Manager**), and quick-open button on **Runtimes**.
 - **Added:** Junction-based per-user Windows PATH management (**Set as default**), **Repair PATH**, opt-in UAC **Take priority…**, and automatic cleanup (`--pathmgr-revert`) on uninstall.
 - **Added:** Automatic **Composer** on PATH (latest for PHP `>= 7.2.5`, **2.2 LTS** for PHP `< 7.2.5`) and one-click **Install pip** for embeddable Python.
 - **Added:** Custom command-name **aliases** (e.g. `php83`, `node18`) with automatic `npm`/`npx` companion shims for Node aliases.

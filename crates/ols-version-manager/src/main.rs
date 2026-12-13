@@ -1,4 +1,4 @@
-//! Standalone executable for the OLS Windows PATH Version Manager (`ols-version-manager.exe`).
+//! Standalone executable for the OLS Windows PATH Version Manager (`ols-vm.exe`).
 //!
 //! Launches the Version Manager UI window from the sibling `OLS.exe` (or `openlocalserver.exe`
 //! in dev builds) so the manager ships as its own program with its own circular icon.
@@ -23,7 +23,7 @@ fn find_host_exe() -> Option<PathBuf> {
 fn main() -> ExitCode {
     let Some(host) = find_host_exe() else {
         eprintln!(
-            "Could not find OLS.exe next to ols-version-manager.exe. \
+            "Could not find OLS.exe next to ols-vm.exe. \
              Keep both files in the same OLS installation folder."
         );
         return ExitCode::FAILURE;

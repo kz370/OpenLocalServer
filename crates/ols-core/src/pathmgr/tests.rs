@@ -194,7 +194,7 @@ fn alias_shim_rendering_crlf_and_percent_doubling() {
     let cmd = alias::render_cmd_shim(bin, "php.exe").unwrap();
     assert_eq!(
         cmd,
-        "@echo off\r\nsetlocal\r\nset \"PATH=C:\\OLS%%1\\runtimes\\php\\8.3.8;C:\\OLS%%1\\runtimes\\php\\8.3.8\\Scripts;%PATH%\"\r\n\"C:\\OLS%%1\\runtimes\\php\\8.3.8\\php.exe\" %*\r\nexit /b %ERRORLEVEL%\r\n"
+        "@echo off\r\nsetlocal\r\nset \"PHPRC=\"\r\nset \"PATH=C:\\OLS%%1\\runtimes\\php\\8.3.8;C:\\OLS%%1\\runtimes\\php\\8.3.8\\Scripts;%PATH%\"\r\n\"C:\\OLS%%1\\runtimes\\php\\8.3.8\\php.exe\" %*\r\nexit /b %ERRORLEVEL%\r\n"
     );
     let sh = alias::render_sh_shim(
         std::path::Path::new(r"C:\OLS\runtimes\php\8.3.8"),
@@ -203,8 +203,12 @@ fn alias_shim_rendering_crlf_and_percent_doubling() {
     .unwrap();
     assert_eq!(
         sh,
-        "#!/bin/sh\nexec \"/c/OLS/runtimes/php/8.3.8/php.exe\" \"$@\"\n"
+        "#!/bin/sh\nunset PHPRC\nexec \"/c/OLS/runtimes/php/8.3.8/php.exe\" \"$@\"\n"
     );
+    let node_cmd = alias::render_cmd_shim(bin, "node.exe").unwrap();
+    assert!(!node_cmd.contains("PHPRC"));
+    let node_sh = alias::render_sh_shim(bin, "node.exe").unwrap();
+    assert!(!node_sh.contains("PHPRC"));
 }
 
 #[test]

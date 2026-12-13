@@ -18,8 +18,38 @@ use std::process::ExitCode;
 use args::{Cli, Cmd};
 use ctx::Ctx;
 
+/// Rewrite `olsc <tool>@<version> [args...]` into `olsc run <tool>@<version> -- <tool> [args...]`
+/// before clap parses flags, so flags like `-v` or `--version` go straight to the runtime.
+fn expand_version_shorthand(args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
+    if args.len() < 2 {
+        return args;
+    }
+    let mut idx = 1;
+    if args[idx] == "--json" {
+        idx += 1;
+    }
+    let Some(spec) = args.get(idx).and_then(|s| s.to_str()) else {
+        return args;
+    };
+    let Some((tool, ver)) = spec.split_once('@') else {
+        return args;
+    };
+    if tool.is_empty() || ver.is_empty() || tool.starts_with('-') {
+        return args;
+    }
+    let mut out = Vec::with_capacity(args.len() + 3);
+    out.extend_from_slice(&args[..idx]);
+    out.push("run".into());
+    out.push(args[idx].clone());
+    out.push("--".into());
+    out.push(tool.into());
+    out.extend_from_slice(&args[idx + 1..]);
+    out
+}
+
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let raw_args = expand_version_shorthand(std::env::args_os().collect());
+    let cli = Cli::parse_from(raw_args);
     let paths = AppPaths::resolve();
     if let Err(e) = paths.ensure_dirs() {
         eprintln!("error: {e}");

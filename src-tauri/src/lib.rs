@@ -1763,7 +1763,7 @@ fn build_tray(app: &AppHandle, core: Core) -> tauri::Result<()> {
 
 fn launch_version_manager() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let sibling_vm = exe.parent().map(|d| d.join("ols-version-manager.exe"));
+    let sibling_vm = exe.parent().map(|d| d.join("ols-vm.exe"));
     let res = match sibling_vm {
         Some(vm_exe) if vm_exe.is_file() => std::process::Command::new(vm_exe).spawn(),
         _ => std::process::Command::new(exe)

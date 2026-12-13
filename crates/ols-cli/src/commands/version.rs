@@ -153,7 +153,7 @@ pub fn run_with_version(ctx: &Ctx, spec: String, command: Vec<String>) -> R<()> 
     };
     let rt = Arc::new(RuntimeManager::new(ctx.paths.clone()));
     let mgr = PathMgr::system(ctx.paths.clone(), rt);
-    let (_tool, _version, bin_dir) = mgr
+    let (tool, _version, bin_dir) = mgr
         .resolve_run_target(&spec)
         .map_err(|d| format!("{}: {}", d.problem, d.cause))?;
 
@@ -162,9 +162,12 @@ pub fn run_with_version(ctx: &Ctx, spec: String, command: Vec<String>) -> R<()> 
     parts.extend(std::env::split_paths(&existing_path));
     let new_path = std::env::join_paths(parts).map_err(|e| format!("failed to build PATH: {e}"))?;
 
-    let status = Command::new(program)
-        .args(args)
-        .env("PATH", new_path)
+    let mut cmd = Command::new(program);
+    cmd.args(args).env("PATH", new_path);
+    if tool == ols_core::pathmgr::Tool::Php {
+        cmd.env_remove("PHPRC");
+    }
+    let status = cmd
         .status()
         .map_err(|e| format!("failed to run `{program}`: {e}"))?;
 

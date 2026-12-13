@@ -21,6 +21,7 @@ import { AddPluginDialog } from './components/AddPluginDialog'
 import { CleanCacheDialog } from './components/CleanCacheDialog'
 import { SystemPriorityDialog } from './components/SystemPriorityDialog'
 import { VmTitlebar } from './components/VmTitlebar'
+import vmIcon from './vm-icon.png'
 import type { ActiveInstall } from './components/InstallProgress'
 import { OlsToolPage } from './OlsToolPage'
 import { PluginsPage } from './PluginsPage'
@@ -386,9 +387,9 @@ export function VersionManagerWindow() {
       <VmTitlebar />
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-48 shrink-0 flex-col border-r border-sidebar-border bg-sidebar p-3 text-sidebar-foreground">
-          <div className="mb-4 px-2 pt-1">
+          <div className="mb-4 flex items-center gap-2 px-2 pt-1">
+            <img src={vmIcon} alt="" className="size-5 shrink-0 rounded-full" aria-hidden />
             <p className="text-sm font-semibold tracking-tight">Version Manager</p>
-            <p className="text-xs text-muted-foreground">Windows PATH</p>
           </div>
           <nav className="flex flex-col gap-1" aria-label="Runtimes">
             {TOOLS.filter(({ id }) => isCoreEnabled(id)).map(({ id, label }) => {
@@ -869,11 +870,11 @@ export function VersionManagerWindow() {
       />
 
       {confirmDefault && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl"
+            className="modal-panel w-full max-w-md rounded-xl border border-border p-5 text-card-foreground shadow-2xl"
           >
             <h2 className="mb-2 text-base font-semibold">
               Set {TOOL_META[confirmDefault.tool].label} {confirmDefault.version} as default?
@@ -923,11 +924,11 @@ export function VersionManagerWindow() {
       )}
 
       {confirmRemoveAlias && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl"
+            className="modal-panel w-full max-w-md rounded-xl border border-border p-5 text-card-foreground shadow-2xl"
           >
             <h2 className="mb-2 text-base font-semibold">
               Remove command alias &ldquo;{confirmRemoveAlias.name}&rdquo;?
@@ -975,12 +976,11 @@ export function VersionManagerWindow() {
       )}
 
       {confirmClearDefault && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+        <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
           <div
             role="dialog"
             aria-modal="true"
-            style={{ backgroundColor: 'var(--dialog-surface, var(--card))' }}
-            className="w-full max-w-md rounded-xl border border-border p-5 text-card-foreground shadow-2xl"
+            className="modal-panel w-full max-w-md rounded-xl border border-border p-5 text-card-foreground shadow-2xl"
           >
             <h2 className="mb-2 text-base font-semibold">
               Clear default {TOOL_META[confirmClearDefault].label} version?
@@ -1029,11 +1029,11 @@ export function VersionManagerWindow() {
       )}
 
       {confirmRemove && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl"
+            className="modal-panel w-full max-w-md rounded-xl border border-border p-5 text-card-foreground shadow-2xl"
           >
             <h2 className="mb-2 text-base font-semibold">
               Remove {TOOL_META[confirmRemove.tool].label} {confirmRemove.version}?

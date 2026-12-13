@@ -262,6 +262,18 @@ impl PathMgr {
                             let _ = alias::write_node_companion_shims(&a_dir, &a.name, dir);
                         }
                     }
+                } else if a.tool == Tool::Php.id() {
+                    let stale = std::fs::read_to_string(&cmd_p)
+                        .map(|c| !c.contains("PHPRC="))
+                        .unwrap_or(true)
+                        || std::fs::read_to_string(&sh_p)
+                            .map(|c| !c.contains("unset PHPRC"))
+                            .unwrap_or(true);
+                    if stale {
+                        if let Ok(_guard) = lock::acquire() {
+                            let _ = alias::write_shims(&a_dir, &a.name, dir, Tool::Php.exe());
+                        }
+                    }
                 } else if a.tool == Tool::Node.id() {
                     for (comp, cmd_exe, _) in alias::node_companion_names(&a.name) {
                         let (c_cmd, c_sh) = alias::shim_paths(&a_dir, &comp);

@@ -112,7 +112,7 @@ Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#LibDir}\olsc.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#LibDir}\ols-helper.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#LibDir}\ols-mcp.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#LibDir}\ols-version-manager.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#LibDir}\ols-vm.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; The CPU limiter for Settings > Resources (§129). Shipped next to the app because
 ; resources::find_cpu_limiter looks in the current exe's directory first, so a
 ; default install can cap CPU with nothing configured.
@@ -126,7 +126,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 ; Icons are embedded directly in each executable binary, so shortcuts read them
 ; natively from the target .exe without copying loose .ico files to {app}.
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\OLS.exe"; WorkingDir: "{app}"
-Name: "{autoprograms}\{#AppName} Version Manager"; Filename: "{app}\ols-version-manager.exe"; WorkingDir: "{app}"; Comment: "Switch Python, Node.js and PHP versions on your Windows PATH"
+Name: "{autoprograms}\{#AppName} Version Manager"; Filename: "{app}\ols-vm.exe"; WorkingDir: "{app}"; Comment: "Switch Python, Node.js and PHP versions on your Windows PATH"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\OLS.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 Name: "{autoprograms}\{#AppName} Helper"; Filename: "{app}\ols-helper.exe"; WorkingDir: "{app}"
 Name: "{autoprograms}\{#AppName} MCP"; Filename: "{app}\ols-mcp.exe"; WorkingDir: "{app}"

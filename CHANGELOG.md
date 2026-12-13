@@ -10,7 +10,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 Feature release. Full notes: [`release-notes/v2.14.0.md`](./release-notes/v2.14.0.md).
 
 ### Added
-- Standalone **OLS Version Manager** (`ols-version-manager.exe`) with its own circular icon, custom titlebar, live theme sync, Start Menu shortcut, tray item, and quick-open button on **Runtimes**.
+- Standalone **OLS Version Manager** (`ols-vm.exe`) with its own circular icon, custom titlebar, live theme sync, Start Menu shortcut, tray item, and quick-open button on **Runtimes**.
 - Junction-based per-user Windows PATH management (**Set as default**), **Repair PATH**, opt-in UAC system priority, and `--pathmgr-revert` cleanup on uninstall.
 - Automatic **Composer** on PATH (latest or **2.2 LTS** for PHP `< 7.2.5`) and one-click **Install pip** for embeddable Python.
 - Custom command-name **aliases** (e.g. `php83`, `node18`) with automatic `npm`/`npx` companion shims for Node aliases.
