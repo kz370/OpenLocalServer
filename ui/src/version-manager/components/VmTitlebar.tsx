@@ -19,23 +19,27 @@ export function VmTitlebar() {
   }
 
   return (
-    <header
-      data-tauri-drag-region
-      onDoubleClick={action((win) => void win.toggleMaximize().catch(() => undefined))}
-      className="relative z-[100] flex h-9 shrink-0 select-none items-center gap-2 border-b border-sidebar-border bg-sidebar/90 px-3 backdrop-blur-xl"
-    >
+    <header className="relative z-[100] flex h-9 shrink-0 select-none items-center gap-2 border-b border-sidebar-border bg-sidebar/90 px-3 backdrop-blur-xl">
       <span
         data-tauri-drag-region
-        className="flex items-center gap-2 text-xs font-medium text-sidebar-foreground"
+        onDoubleClick={action((win) => void win.toggleMaximize().catch(() => undefined))}
+        className="flex h-full items-center gap-2 text-xs font-medium text-sidebar-foreground"
       >
-        <img src={vmIcon} alt="" className="size-4 rounded-full" aria-hidden />
-        <span>OLS Version Manager</span>
+        <img src={vmIcon} alt="" className="pointer-events-none size-4 rounded-full" aria-hidden />
+        <span className="pointer-events-none">OLS Version Manager</span>
       </span>
 
-      <div data-tauri-drag-region className="min-w-0 flex-1" />
+      <div
+        data-tauri-drag-region
+        onDoubleClick={action((win) => void win.toggleMaximize().catch(() => undefined))}
+        className="h-full min-w-0 flex-1"
+      />
 
       {isTauri() && (
-        <div className="flex items-center gap-1">
+        <div
+          className="flex items-center gap-1"
+          onMouseDown={(e) => e.stopPropagation()}
+        >
           <button
             type="button"
             onClick={action((win) => void win.minimize().catch(() => undefined))}

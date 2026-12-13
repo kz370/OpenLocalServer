@@ -318,16 +318,20 @@ fn run_version_manager() {
             let handle_for_close = app.handle().clone();
             let close_flag = close_to_tray.clone();
             let win_for_close = win.clone();
-            win.on_window_event(move |event| {
-                if let WindowEvent::CloseRequested { api, .. } = event {
+            win.on_window_event(move |event| match event {
+                WindowEvent::CloseRequested { api, .. } => {
                     if close_flag.load(Ordering::Relaxed) {
                         api.prevent_close();
-                        let _ = ensure_vm_tray(&handle_for_close);
                         let _ = win_for_close.hide();
+                        let _ = show_vm_tray(&handle_for_close);
                     } else {
-                        handle_for_close.exit(0);
+                        force_exit_vm(&handle_for_close);
                     }
                 }
+                WindowEvent::Focused(true) => {
+                    hide_vm_tray(&handle_for_close);
+                }
+                _ => {}
             });
 
             // Forward RuntimeManager events -> `ols:vm-runtime-event`.
@@ -633,7 +637,9 @@ fn vm_migrate_patch(
 }
 
 #[tauri::command]
-async fn vm_scan_cache(state: State<'_, VmState>) -> Result<pathmgr::cache::CacheScanReport, Diagnostic> {
+async fn vm_scan_cache(
+    state: State<'_, VmState>,
+) -> Result<pathmgr::cache::CacheScanReport, Diagnostic> {
     let paths = state.paths.clone();
     tauri::async_runtime::spawn_blocking(move || pathmgr::cache::scan_app_cache(&paths))
         .await
@@ -778,11 +784,42 @@ fn read_close_to_tray(paths: &AppPaths) -> bool {
         .unwrap_or(false)
 }
 
-fn ensure_vm_tray(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
+fn restore_from_tray(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window(VM_WINDOW_LABEL) {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+    if let Some(tray) = app.tray_by_id(VM_TRAY_ID) {
+        let _ = tray.set_visible(false);
+    }
+}
+
+fn hide_vm_tray(app: &tauri::AppHandle) {
+    if let Some(tray) = app.tray_by_id(VM_TRAY_ID) {
+        let _ = tray.set_visible(false);
+    }
+}
+
+fn force_exit_vm(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window(VM_WINDOW_LABEL) {
+        let _ = w.hide();
+    }
+    hide_vm_tray(app);
+    // Watchdog in case Tauri/WebView2 event loop stalls with background threads or tray menu open.
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_millis(150));
+        std::process::exit(0);
+    });
+    app.exit(0);
+}
+
+fn show_vm_tray(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
     use tauri::menu::{MenuBuilder, MenuItemBuilder};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
-    if app.tray_by_id(VM_TRAY_ID).is_some() {
+    if let Some(tray) = app.tray_by_id(VM_TRAY_ID) {
+        let _ = tray.set_visible(true);
         return Ok(());
     }
 
@@ -799,17 +836,8 @@ fn ensure_vm_tray(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "vm-open" => {
-                if let Some(w) = app.get_webview_window(VM_WINDOW_LABEL) {
-                    let _ = w.show();
-                    let _ = w.unminimize();
-                    let _ = w.set_focus();
-                }
-                let _ = app.remove_tray_by_id(VM_TRAY_ID);
-            }
-            "vm-exit" => {
-                app.exit(0);
-            }
+            "vm-open" => restore_from_tray(app),
+            "vm-exit" => force_exit_vm(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -819,13 +847,7 @@ fn ensure_vm_tray(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
                 ..
             } = event
             {
-                let app = tray.app_handle();
-                if let Some(w) = app.get_webview_window(VM_WINDOW_LABEL) {
-                    let _ = w.show();
-                    let _ = w.unminimize();
-                    let _ = w.set_focus();
-                }
-                let _ = app.remove_tray_by_id(VM_TRAY_ID);
+                restore_from_tray(tray.app_handle());
             }
         });
 
@@ -862,19 +884,24 @@ fn vm_set_close_to_tray(
     })?;
     state.close_to_tray.store(enabled, Ordering::Relaxed);
     if !enabled {
-        let _ = app.remove_tray_by_id(VM_TRAY_ID);
+        hide_vm_tray(&app);
     }
     Ok(())
 }
 
 #[tauri::command]
-fn vm_close_window(app: tauri::AppHandle, state: State<'_, VmState>) {
-    if state.close_to_tray.load(Ordering::Relaxed) {
-        let _ = ensure_vm_tray(&app);
-        if let Some(w) = app.get_webview_window(VM_WINDOW_LABEL) {
-            let _ = w.hide();
+async fn vm_close_window(app: tauri::AppHandle, state: State<'_, VmState>) -> Result<(), String> {
+    let to_tray = state.close_to_tray.load(Ordering::Relaxed);
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if to_tray {
+            if let Some(w) = handle.get_webview_window(VM_WINDOW_LABEL) {
+                let _ = w.hide();
+            }
+            let _ = show_vm_tray(&handle);
+        } else {
+            force_exit_vm(&handle);
         }
-    } else {
-        app.exit(0);
-    }
+    });
+    Ok(())
 }
