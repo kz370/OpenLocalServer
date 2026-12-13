@@ -36,6 +36,7 @@ It is actively developed, so feedback, suggestions, and bug reports are very wel
 - [Download](#-download)
 - [Tour](#-tour)
 - [Features](#-features)
+  - [Version Manager (`ols-vm.exe`)](#-version-manager-ols-vmexe)
   - [Runtimes & Toolchain](#-runtimes--toolchain)
   - [Sites, Web Servers & HTTPS](#-sites-web-servers--https)
   - [Projects & Reproducible Environments](#-projects--reproducible-environments)
@@ -68,7 +69,7 @@ It is actively developed, so feedback, suggestions, and bug reports are very wel
 
 Grab the latest installer (`OLS-2.14.0-setup.exe`) from the [Releases page](https://github.com/kz370/OpenLocalServer/releases).
 
-- **What ships in the installer:** The desktop app (`OLS.exe`), the CLI (`olsc.exe`), the elevated helper service (`ols-helper.exe`), the MCP server (`ols-mcp.exe`), and the CPU limiter (`cpulimit.exe`).
+- **What ships in the installer:** The desktop app (`OLS.exe`), the standalone **Version Manager** (`ols-vm.exe`), the CLI (`olsc.exe`), the elevated helper service (`ols-helper.exe`), the MCP server (`ols-mcp.exe`), and the CPU limiter (`cpulimit.exe`).
 - **Runtimes are downloaded on demand:** The app itself does not bundle third-party runtimes or databases. You download only the runtimes (PHP, Node.js, Python), web servers (Nginx, Apache, Caddy), and databases (MariaDB, PostgreSQL, MongoDB, Redis) you need with SHA-256 verification, or point OLS to existing installations already on your computer. If an automatic download fails or you are offline, see [Troubleshooting & Manual Runtimes](./docs/TROUBLESHOOTING.md).
 - **SmartScreen notice:** Until the installer binary is code-signed, Windows SmartScreen may display a warning. Click **More info**, then **Run anyway**.
 
@@ -105,7 +106,7 @@ Grab the latest installer (`OLS-2.14.0-setup.exe`) from the [Releases page](http
 <p align="center">
   <img width="49%" src="./assets/version-manager.webp" alt="Version Manager — Dark Theme">
   <img width="49%" src="./assets/version-manager-light.webp" alt="Version Manager — Light Theme">
-  <br><em>Version Manager — search, install, and manage runtime versions (Dark & Light)</em>
+  <br><em>Version Manager — standalone <code>ols-vm.exe</code> for Windows PATH defaults, aliases, plugins, and patch updates (Dark & Light)</em>
 </p>
 
 <p align="center">
@@ -147,6 +148,14 @@ Grab the latest installer (`OLS-2.14.0-setup.exe`) from the [Releases page](http
 ---
 
 ## ✨ Features
+
+### 🧩 Version Manager (`ols-vm.exe`)
+
+- **Standalone launcher:** Dedicated window (`ols-vm.exe`) with its own icon, live theme sync, close-to-tray, Start Menu shortcut, and quick-open button on **Runtimes**.
+- **Windows PATH switching:** Manages per-user `HKCU\Environment\Path` via stable junctions (**Set as default**), backup/repair, opt-in UAC **Take priority…**, and automatic cleanup on uninstall.
+- **Aliases & CLI shorthand:** Pin any installed version to a custom command (e.g. `php85`, `node22`, `py312`) with isolated `PHPRC` for PHP and companion `npm`/`npx` shims for Node — or run any version on the fly with `olsc php@8.5 -v`.
+- **Automatic Composer & `pip`:** Keeps Composer matched to your active PHP (latest or **2.2 LTS** for PHP `< 7.2.5`) and adds one-click **Install pip** for embeddable Python.
+- **Plugins, updates & cache cleaner:** Built-in runtimes, 12 OLS tools, official/custom `.yaml` plugins (`go`, `bun`, `java`, `dotnet`, or local folders), in-place patch updates with config/package migration, and an app cache cleaner.
 
 ### 📦 Runtimes & Toolchain
 

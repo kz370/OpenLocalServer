@@ -43,6 +43,7 @@
         <nav aria-label="Main">
           <ul class="nav__links" id="nav-links">
             <li><a href="#what">What it is</a></li>
+            <li><a href="#version-manager">Version Manager</a></li>
             <li><a href="#features">Features</a></li>
             <li><a href="#showcase">Tour</a></li>
             <li><a href="#start">Getting started</a></li>
@@ -154,26 +155,62 @@
         </div>
       </section>
 
-      <!-- ── 2.13.0 release highlights ────────────────────────── -->
-      <section class="section" id="release-2-13">
+      <!-- ── 2.14.0 release highlights ────────────────────────── -->
+      <section class="section" id="release-2-14">
         <div class="wrap">
           <div class="section__head reveal">
-            <div class="eyebrow">What's new · v2.13.0</div>
-            <h2>Smoother repairs and commands</h2>
+            <div class="eyebrow">What's new · v2.14.0</div>
+            <h2>Standalone Version Manager &amp; faster switching</h2>
           </div>
           <div class="features">
             <article class="card reveal">
-              <h3>Better Laravel repairs</h3>
-              <p>A missing <code>APP_KEY</code> is fixed even before <code>composer install</code>.</p>
+              <h3>OLS Version Manager (<code>ols-vm.exe</code>)</h3>
+              <p>A dedicated window with live theme sync, close-to-tray, Start Menu shortcut, and junction-based Windows PATH switching.</p>
             </article>
             <article class="card reveal">
-              <h3>Clearer command runner</h3>
-              <p>Run buttons show progress and stay disabled until the command finishes.</p>
+              <h3>Aliases &amp; <code>olsc php@8.5</code></h3>
+              <p>Pin custom commands like <code>php85</code>, <code>node22</code>, and <code>py312</code>, or run any installed version directly with <code>olsc php@8.5 -v</code>.</p>
             </article>
             <article class="card reveal">
-              <h3>Options in a dialog</h3>
-              <p>Set a command’s arguments and options without losing sight of its output.</p>
+              <h3>Patch updates &amp; cache cleaner</h3>
+              <p>In-place patch updates across core runtimes and 12 OLS tools with extension/package migration, plus a built-in cache cleaner.</p>
             </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── version manager ──────────────────────────────────── -->
+      <section class="section" id="version-manager">
+        <div class="wrap what">
+          <div class="prose reveal">
+            <div class="eyebrow">New · Standalone App</div>
+            <h2>OLS Version Manager (<code>ols-vm.exe</code>)</h2>
+            <p>
+              Switch the default <strong>PHP</strong>, <strong>Node.js</strong>, and <strong>Python</strong> versions on your Windows PATH from a fast, dedicated window — without touching the main server dashboard.
+            </p>
+            <p>
+              Uses stable junctions under <code>HKCU\Environment\Path</code>, automatic <strong>Composer</strong> switching (latest or <strong>2.2 LTS</strong> for PHP &lt; 7.2.5), one-click <strong>Install pip</strong> for Python, and custom command aliases with isolated <code>PHPRC</code> so side-by-side PHP versions never clash.
+            </p>
+            <p>
+              Extend it with official or custom <code>.yaml</code> runtime plugins (Go, Bun, Java, .NET, or local folders), update patches in place, and inspect or clean downloaded archives from one place.
+            </p>
+            <p>
+              <a class="btn btn--ghost btn--sm" href="https://github.com/kz370/OpenLocalServer/releases/latest">
+                Run <code>olsc php@8.5 -v</code>
+              </a>
+            </p>
+          </div>
+
+          <div class="reveal">
+            <div class="shot__frame">
+              <img
+                src="website/assets/img/version-manager.webp"
+                width="1920"
+                height="1032"
+                loading="lazy"
+                alt="OLS Version Manager: manage installed PHP, Node.js, and Python versions, Windows PATH defaults, custom command aliases, and plugins."
+              />
+            </div>
           </div>
         </div>
       </section>
@@ -1009,7 +1046,8 @@
           <div>
             <h4>Product</h4>
             <ul>
-              <li><a href="#features">Features</a></li>
+              <li><a href="#version-manager">Version Manager</a></li>
+            <li><a href="#features">Features</a></li>
               <li><a href="#showcase">Tour</a></li>
               <li><a href="#start">Getting started</a></li>
               <li><a href="#dev">Architecture</a></li>
