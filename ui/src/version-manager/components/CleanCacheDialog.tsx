@@ -53,12 +53,13 @@ export function CleanCacheDialog({
     .reduce((acc, i) => acc + i.bytes, 0)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="clean-cache-title"
-        className="w-full max-w-lg rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl"
+        style={{ backgroundColor: 'var(--dialog-surface, var(--card))' }}
+        className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-border p-6 text-card-foreground shadow-2xl"
       >
         <div className="mb-1 flex items-center gap-2">
           <Trash2 className="size-4 text-destructive" />
@@ -72,24 +73,29 @@ export function CleanCacheDialog({
         </p>
 
         {scanning ? (
-          <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+          <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin text-primary" />
             Scanning cache folders…
           </div>
         ) : (
-          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
             {(report?.items ?? []).map((item) => {
               const checked = selected.has(item.id)
               const empty = item.bytes === 0 && item.files === 0
               return (
                 <label
                   key={item.id}
-                  className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors ${
+                  style={
+                    !checked && !empty
+                      ? { backgroundColor: 'var(--dialog-card, var(--card))' }
+                      : undefined
+                  }
+                  className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-sm transition-colors ${
                     empty
-                      ? 'cursor-not-allowed border-border/50 bg-muted/20 opacity-55'
+                      ? 'cursor-not-allowed border-border/50 bg-muted/25 opacity-55'
                       : checked
-                        ? 'cursor-pointer border-primary/40 bg-primary/5'
-                        : 'cursor-pointer border-border/80 bg-card/80 hover:border-border'
+                        ? 'cursor-pointer border-primary/50 bg-primary/10'
+                        : 'cursor-pointer border-border hover:border-primary/30'
                   }`}
                 >
                   <input
