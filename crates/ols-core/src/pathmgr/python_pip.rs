@@ -92,11 +92,12 @@ pub fn install_pip(py_dir: &Path, rt: &RuntimeManager) -> Result<(), Diagnostic>
         fix: Some("Check disk space and write permissions.".into()),
     })?;
 
-    let output = Command::new(&py_exe)
-        .arg(&tmp_script)
+    let mut cmd = Command::new(&py_exe);
+    cmd.arg(&tmp_script)
         .arg("--no-warn-script-location")
-        .current_dir(py_dir)
-        .output();
+        .current_dir(py_dir);
+    crate::exec::hide_window(&mut cmd);
+    let output = cmd.output();
 
     let _ = std::fs::remove_file(&tmp_script);
 

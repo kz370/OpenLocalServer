@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
+  compareVersions,
   filterLatestPatchPerBranch,
   findPatchUpdates,
   parseDiagnostic,
@@ -74,7 +75,7 @@ export function OlsToolPage({
     void load().then(() => void refresh())
   }, [entry.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const installed = data?.installed ?? entry.installed
+  const installed = [...(data?.installed ?? entry.installed)].sort((a, b) => compareVersions(b, a))
   const allAvail = data?.available ?? []
   const patchUpdates = findPatchUpdates('php', installed, allAvail)
   const updateTargets = new Set(Object.values(patchUpdates))

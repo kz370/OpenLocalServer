@@ -241,24 +241,31 @@ impl RuntimeManager {
 }
 
 pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
-    let parts = |v: &str| {
-        v.split('.')
+    let parse = |v: &str| {
+        let trimmed = v.trim().trim_start_matches('v');
+        let (core, rev) = match trimmed.split_once('-') {
+            Some((c, r)) => (c, r.parse::<u64>().unwrap_or(0)),
+            None => (trimmed, 0),
+        };
+        let parts = core
+            .split('.')
             .map(|p| p.parse::<u64>().unwrap_or(0))
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        (parts, rev)
     };
-    let (a, b) = (parts(a), parts(b));
-    for i in 0..a.len().max(b.len()) {
-        match a
+    let ((a_parts, a_rev), (b_parts, b_rev)) = (parse(a), parse(b));
+    for i in 0..a_parts.len().max(b_parts.len()) {
+        match a_parts
             .get(i)
             .copied()
             .unwrap_or(0)
-            .cmp(&b.get(i).copied().unwrap_or(0))
+            .cmp(&b_parts.get(i).copied().unwrap_or(0))
         {
             std::cmp::Ordering::Equal => {}
             other => return other,
         }
     }
-    std::cmp::Ordering::Equal
+    a_rev.cmp(&b_rev)
 }
 
 pub(crate) fn runtime_binary(id: &str) -> Option<&'static str> {

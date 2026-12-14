@@ -478,13 +478,15 @@ async fn vm_list(tool: String, state: State<'_, VmState>) -> Result<ToolListResp
             });
         }
         let status = PathMgr::system(paths, rt.clone()).status()?;
-        let installed = rt.installed_versions(&lower);
-        let available = rt
+        let mut installed = rt.installed_versions(&lower);
+        installed.sort_by(|a, b| ols_core::runtime::compare_versions(b, a));
+        let mut available: Vec<String> = rt
             .catalog()
             .into_iter()
             .filter(|e| e.id == lower && !e.installed)
             .map(|e| e.version)
             .collect();
+        available.sort_by(|a, b| ols_core::runtime::compare_versions(b, a));
         let default = status.defaults.get(&lower).cloned().flatten();
         let aliases = status
             .aliases

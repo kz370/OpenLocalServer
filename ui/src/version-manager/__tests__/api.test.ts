@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
+  compareVersions,
   filterLatestPatchPerBranch,
   findPatchUpdates,
   parseDiagnostic,
@@ -62,5 +63,12 @@ describe('version manager api helpers', () => {
       findPatchUpdates('node', ['20.11.0', '22.11.0'], ['20.18.1', '22.11.0', '23.0.0']),
       { '20.11.0': '20.18.1' },
     )
+  })
+
+  it('sorts versions numerically including revision suffixes', () => {
+    const sorted = ['8.1.34', '8.5.12', '8.5.12-1', '8.5.13', '8.6.0', '8.4.28'].sort((a, b) =>
+      compareVersions(b, a),
+    )
+    assert.deepEqual(sorted, ['8.6.0', '8.5.13', '8.5.12-1', '8.5.12', '8.4.28', '8.1.34'])
   })
 })

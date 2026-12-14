@@ -96,12 +96,10 @@ pub fn detect_version(php_exe: &Path, phar_path: &Path) -> Option<String> {
     if !php_exe.is_file() || !phar_path.is_file() {
         return None;
     }
-    let out = std::process::Command::new(php_exe)
-        .arg(phar_path)
-        .arg("--version")
-        .arg("--no-ansi")
-        .output()
-        .ok()?;
+    let mut cmd = std::process::Command::new(php_exe);
+    cmd.arg(phar_path).arg("--version").arg("--no-ansi");
+    crate::exec::hide_window(&mut cmd);
+    let out = cmd.output().ok()?;
     if !out.status.success() {
         return None;
     }

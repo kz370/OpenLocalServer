@@ -141,14 +141,22 @@ export function suggestAliasName(tool: VmTool, version: string): string {
 
 /** Compare two version strings numerically (descending-friendly when called as b, a). */
 export function compareVersions(a: string, b: string): number {
-  const pa = a.split('.').map((p) => Number.parseInt(p, 10) || 0)
-  const pb = b.split('.').map((p) => Number.parseInt(p, 10) || 0)
-  const len = Math.max(pa.length, pb.length)
+  const parse = (v: string) => {
+    const trimmed = v.trim().replace(/^v/i, '')
+    const dash = trimmed.indexOf('-')
+    const core = dash >= 0 ? trimmed.slice(0, dash) : trimmed
+    const rev = dash >= 0 ? Number.parseInt(trimmed.slice(dash + 1), 10) || 0 : 0
+    const parts = core.split('.').map((p) => Number.parseInt(p, 10) || 0)
+    return { parts, rev }
+  }
+  const pa = parse(a)
+  const pb = parse(b)
+  const len = Math.max(pa.parts.length, pb.parts.length)
   for (let i = 0; i < len; i++) {
-    const diff = (pa[i] ?? 0) - (pb[i] ?? 0)
+    const diff = (pa.parts[i] ?? 0) - (pb.parts[i] ?? 0)
     if (diff !== 0) return diff
   }
-  return 0
+  return pa.rev - pb.rev
 }
 
 /** Branch key: major for Node.js, major.minor for Python and PHP. */

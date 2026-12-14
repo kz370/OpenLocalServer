@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
   branchKey,
+  compareVersions,
   filterLatestPatchPerBranch,
   findPatchUpdates,
   TOOL_META,
@@ -73,8 +74,8 @@ export function ToolPage({
     warning?: string | null
   } | null>(null)
 
-  const installed = data?.installed ?? []
-  const allAvailable = data?.available ?? []
+  const installed = [...(data?.installed ?? [])].sort((a, b) => compareVersions(b, a))
+  const allAvailable = [...(data?.available ?? [])].sort((a, b) => compareVersions(b, a))
   const defaultVersion = data?.default ?? null
   const aliases = data?.aliases ?? []
   const patchUpdates = findPatchUpdates(tool, installed, allAvailable)
