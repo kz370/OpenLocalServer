@@ -158,17 +158,16 @@ export function OlsToolPage({
               const updateActive = updateVer ? activeInstalls[`${entry.id}@${updateVer}`] : undefined
               if (updateActive && updateVer) {
                 return (
-                  <div key={ver} className="p-2">
-                    <InstallProgress
-                      version={ver}
-                      targetVersion={updateVer}
-                      install={updateActive}
-                      onPauseToggle={() =>
-                        onPauseToggle(entry.id, updateVer, updateActive.state !== 'paused')
-                      }
-                      onCancel={() => onCancelInstall(entry.id, updateVer)}
-                    />
-                  </div>
+                  <InstallProgress
+                    key={ver}
+                    version={ver}
+                    targetVersion={updateVer}
+                    install={updateActive}
+                    onPauseToggle={() =>
+                      onPauseToggle(entry.id, updateVer, updateActive.state !== 'paused')
+                    }
+                    onCancel={() => onCancelInstall(entry.id, updateVer)}
+                  />
                 )
               }
               return (
@@ -254,16 +253,15 @@ export function OlsToolPage({
               const active = activeInstalls[`${entry.id}@${ver}`]
               if (active) {
                 return (
-                  <div key={ver} className="p-2">
-                    <InstallProgress
-                      version={ver}
-                      install={active}
-                      onPauseToggle={() =>
-                        onPauseToggle(entry.id, ver, active.state !== 'paused')
-                      }
-                      onCancel={() => onCancelInstall(entry.id, ver)}
-                    />
-                  </div>
+                  <InstallProgress
+                    key={ver}
+                    version={ver}
+                    install={active}
+                    onPauseToggle={() =>
+                      onPauseToggle(entry.id, ver, active.state !== 'paused')
+                    }
+                    onCancel={() => onCancelInstall(entry.id, ver)}
+                  />
                 )
               }
               return (

@@ -79,83 +79,76 @@ export function InstallProgress({
       : ''
 
   return (
-    <div className="flex w-full flex-col gap-3 rounded-xl border border-border/80 bg-card px-5 py-4 shadow-xs">
-      {/* Top row: version + badge | % + pause/cancel */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="font-mono text-base font-semibold tracking-tight text-foreground">
-            {version}
-            {targetVersion ? (
-              <span className="ml-2 text-xs font-normal text-primary">→ {targetVersion}</span>
-            ) : null}
+    <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 text-xs transition-colors sm:flex-nowrap">
+      {/* Version column — aligns with VersionRow w-36 without clipping update arrows */}
+      <div className="flex min-w-36 shrink-0 items-center gap-1.5 whitespace-nowrap">
+        <span className="font-mono text-[13px] font-semibold tracking-tight text-foreground">
+          {version}
+        </span>
+        {targetVersion ? (
+          <span className="font-mono text-[11px] font-normal text-primary">
+            → {targetVersion}
           </span>
+        ) : null}
+      </div>
+
+      {/* Inline progress bar + compact status */}
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="h-1.5 min-w-20 flex-1 overflow-hidden rounded-full bg-muted">
+          <div
+            className={`h-full rounded-full transition-all duration-300 ${
+              isPaused ? 'bg-warning' : 'bg-primary'
+            }`}
+            style={{ width: pct !== null ? `${pct}%` : '40%' }}
+          />
+        </div>
+        <div className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
           <span
-            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-              isPaused
-                ? 'bg-warning/15 text-warning'
-                : 'bg-primary/15 text-primary'
+            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium leading-none ${
+              isPaused ? 'bg-warning/15 text-warning' : 'bg-primary/15 text-primary'
             }`}
           >
             {label}
           </span>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-3">
           {pct !== null && (
-            <span className="font-mono text-base font-semibold tabular-nums text-foreground">
-              {pct}%
+            <span className="w-8 text-right font-mono font-semibold text-foreground">{pct}%</span>
+          )}
+          <span className="hidden whitespace-nowrap md:inline">
+            {formatMb(install.downloaded)}
+            {install.total ? ` / ${formatMb(install.total)}` : ''}
+          </span>
+          {speedBps > 0 && install.state === 'downloading' && (
+            <span className="hidden whitespace-nowrap lg:inline">
+              {formatMb(speedBps)}/s{eta ? ` · ${eta}` : ''}
             </span>
           )}
-          <div className="flex items-center gap-1.5">
-            {canPause && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-8 w-8 rounded-lg p-0"
-                onClick={onPauseToggle}
-                title={isPaused ? 'Resume download' : 'Pause download'}
-                aria-label={isPaused ? 'Resume download' : 'Pause download'}
-              >
-                {isPaused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-8 w-8 rounded-lg border-border/80 p-0 text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
-              onClick={onCancel}
-              title="Cancel install"
-              aria-label="Cancel install"
-            >
-              <X className="size-3.5" />
-            </Button>
-          </div>
         </div>
       </div>
 
-      {/* Progress bar */}
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-        <div
-          className={`h-full rounded-full transition-all duration-300 ${
-            isPaused ? 'bg-warning' : 'bg-primary'
-          }`}
-          style={{ width: pct !== null ? `${pct}%` : '40%' }}
-        />
-      </div>
-
-      {/* Bottom row: downloaded of total | speed + ETA */}
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
-        <span>
-          {formatMb(install.downloaded)}
-          {install.total ? ` of ${formatMb(install.total)}` : ''}
-        </span>
-        <span>
-          {speedBps > 0 && install.state === 'downloading'
-            ? `${formatMb(speedBps)}/s${eta ? `, ${eta}` : ''}`
-            : isPaused
-              ? 'Paused'
-              : ''}
-        </span>
+      {/* Actions — matches VersionRow h-7 height */}
+      <div className="flex shrink-0 items-center justify-end gap-1">
+        {canPause && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 w-7 rounded-md p-0"
+            onClick={onPauseToggle}
+            title={isPaused ? 'Resume download' : 'Pause download'}
+            aria-label={isPaused ? 'Resume download' : 'Pause download'}
+          >
+            {isPaused ? <Play className="size-3" /> : <Pause className="size-3" />}
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 w-7 rounded-md border-border/80 p-0 text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
+          onClick={onCancel}
+          title="Cancel install"
+          aria-label="Cancel install"
+        >
+          <X className="size-3" />
+        </Button>
       </div>
     </div>
   )

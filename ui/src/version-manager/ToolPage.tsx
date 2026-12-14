@@ -75,6 +75,8 @@ export function ToolPage({
 
   const installed = data?.installed ?? []
   const allAvailable = data?.available ?? []
+  const defaultVersion = data?.default ?? null
+  const aliases = data?.aliases ?? []
   const patchUpdates = findPatchUpdates(tool, installed, allAvailable)
   const pendingUpdateList = installed
     .filter((v) => Boolean(patchUpdates[v]) && !activeInstalls[`${tool}@${patchUpdates[v]}`])
@@ -90,8 +92,6 @@ export function ToolPage({
     : filterLatestPatchPerBranch(tool, allAvailable).filter(
         (v) => !installedBranches.has(branchKey(tool, v)),
       )
-  const defaultVersion = data?.default ?? null
-  const aliases = data?.aliases ?? []
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -220,17 +220,16 @@ export function ToolPage({
               const updateActive = updateVer ? activeInstalls[`${tool}@${updateVer}`] : undefined
               if (updateActive && updateVer) {
                 return (
-                  <div key={ver} className="p-2">
-                    <InstallProgress
-                      version={ver}
-                      targetVersion={updateVer}
-                      install={updateActive}
-                      onPauseToggle={() =>
-                        onPauseToggle(updateVer, updateActive.state !== 'paused')
-                      }
-                      onCancel={() => onCancelInstall(updateVer)}
-                    />
-                  </div>
+                  <InstallProgress
+                    key={ver}
+                    version={ver}
+                    targetVersion={updateVer}
+                    install={updateActive}
+                    onPauseToggle={() =>
+                      onPauseToggle(updateVer, updateActive.state !== 'paused')
+                    }
+                    onCancel={() => onCancelInstall(updateVer)}
+                  />
                 )
               }
               return (
@@ -339,14 +338,13 @@ export function ToolPage({
               const active = activeInstalls[key]
               if (active) {
                 return (
-                  <div key={ver} className="p-2">
-                    <InstallProgress
-                      version={ver}
-                      install={active}
-                      onPauseToggle={() => onPauseToggle(ver, active.state !== 'paused')}
-                      onCancel={() => onCancelInstall(ver)}
-                    />
-                  </div>
+                  <InstallProgress
+                    key={ver}
+                    version={ver}
+                    install={active}
+                    onPauseToggle={() => onPauseToggle(ver, active.state !== 'paused')}
+                    onCancel={() => onCancelInstall(ver)}
+                  />
                 )
               }
               return (

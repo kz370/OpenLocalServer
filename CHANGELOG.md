@@ -5,9 +5,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [2.14.1] — 2026-12-14
+## [2.14.0] — 2026-12-14
 
-Patch release. Full notes: [`release-notes/v2.14.1.md`](./release-notes/v2.14.1.md).
+Patch release. Full notes: [`release-notes/v2.14.0.md`](./release-notes/v2.14.0.md).
 
 ### Fixed
 - Kept `ols-vm.exe` in the installer's post-install allow-list and closed `ols-mcp.exe`/`ols-vm.exe` before upgrades.
