@@ -96,7 +96,7 @@ pub fn save(path: &Path, state: &PathState) -> Result<(), Diagnostic> {
         cause: e.to_string(),
         fix: None,
     })?;
-    let tmp = parent.join(format!("state.json.tmp.{}", std::process::id()));
+    let tmp = super::unique_tmp_path(parent, "state.json");
     std::fs::write(&tmp, json).map_err(|e| Diagnostic {
         problem: "Could not write temporary state file.".into(),
         cause: format!("{}: {e}", tmp.display()),

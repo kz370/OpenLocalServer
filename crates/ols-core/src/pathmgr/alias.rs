@@ -208,9 +208,6 @@ pub fn render_sh_shim(bin_dir: &Path, exe_name: &str) -> Result<String, Diagnost
 }
 
 fn write_atomic(path: &Path, contents: &str) -> Result<(), Diagnostic> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
-
     let parent = path.parent().ok_or_else(|| Diagnostic {
         problem: "Could not determine parent folder for alias shim.".into(),
         cause: path.display().to_string(),
@@ -225,8 +222,7 @@ fn write_atomic(path: &Path, contents: &str) -> Result<(), Diagnostic> {
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "shim".into());
-    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let tmp = parent.join(format!(".{file_name}.tmp.{}.{seq}", std::process::id()));
+    let tmp = super::unique_tmp_path(parent, &file_name);
     std::fs::write(&tmp, contents).map_err(|e| Diagnostic {
         problem: "Could not write temporary alias shim file.".into(),
         cause: format!("{}: {e}", tmp.display()),

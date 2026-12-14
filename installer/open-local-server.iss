@@ -179,6 +179,7 @@ const
     shim [Files] has just written. }
   LimiterExe  = 'cpulimit.exe';
   McpExe      = 'ols-mcp.exe';
+  VmExe       = 'ols-vm.exe';
   { The Start Menu folder an install made before the rename created. The group
     name is NOT read from DefaultGroupName on an upgrade: Inno takes it from the
     previous install's uninstaller (unins000.exe carries the name), so it runs
@@ -447,6 +448,18 @@ begin
       Result := Result + ' and ';
     Result := Result + HelperExe;
   end;
+  if ImageRunningInApp(McpExe) then
+  begin
+    if Result <> '' then
+      Result := Result + ' and ';
+    Result := Result + McpExe;
+  end;
+  if ImageRunningInApp(VmExe) then
+  begin
+    if Result <> '' then
+      Result := Result + ' and ';
+    Result := Result + VmExe;
+  end;
 end;
 
 { Kill one image by name globally (no path filter), used in InitializeSetup
@@ -498,7 +511,8 @@ begin
     in the test because an install that predates the rename is running under
     that name, and it holds the file [Files] is about to write. }
   if not (ImageRunning(AppExe) or ImageRunning(LegacyAppExe) or
-          ImageRunning(DaemonExe)) then
+          ImageRunning(DaemonExe) or ImageRunning(McpExe) or
+          ImageRunning(VmExe)) then
   begin
     Result := True;
     Exit;
@@ -520,6 +534,8 @@ begin
     KillByImageNameGlobal(AppExe);
     KillByImageNameGlobal(DaemonExe);
     KillByImageNameGlobal(HelperExe);
+    KillByImageNameGlobal(McpExe);
+    KillByImageNameGlobal(VmExe);
   end;
 end;
 
@@ -677,6 +693,18 @@ begin
       Stubborn := Stubborn + ' and ';
     Stubborn := Stubborn + HelperExe;
   end;
+  if not StopAppImage(McpExe) then
+  begin
+    if Stubborn <> '' then
+      Stubborn := Stubborn + ' and ';
+    Stubborn := Stubborn + McpExe;
+  end;
+  if not StopAppImage(VmExe) then
+  begin
+    if Stubborn <> '' then
+      Stubborn := Stubborn + ' and ';
+    Stubborn := Stubborn + VmExe;
+  end;
   if Stubborn <> '' then
   begin
     Result := 'OLS could not be closed: ' + Stubborn +
@@ -717,7 +745,7 @@ var
 begin
   Shipped := '|' + Lowercase(AppExe) + '|' + Lowercase(DaemonExe) + '|' +
              Lowercase(HelperExe) + '|' + Lowercase(LimiterExe) + '|' +
-             Lowercase(McpExe) + '|' +
+             Lowercase(McpExe) + '|' + Lowercase(VmExe) + '|' +
              'unins000.exe|unins000.dat|';
   if FindFirst(ExpandConstant('{app}\*'), Found) then
   begin

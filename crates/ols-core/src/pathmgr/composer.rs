@@ -271,7 +271,7 @@ pub fn write_shims(composer_dir: &Path, channel: ComposerChannel) -> Result<(), 
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
-        let tmp = composer_dir.join(format!(".{name}.tmp.{}", std::process::id()));
+        let tmp = super::unique_tmp_path(composer_dir, &name);
         std::fs::write(&tmp, content).map_err(|e| Diagnostic {
             problem: "Could not write Composer shim.".into(),
             cause: format!("{}: {e}", tmp.display()),

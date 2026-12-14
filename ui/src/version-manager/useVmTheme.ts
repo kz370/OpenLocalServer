@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 
 import { applyThemeToDom, computeEffectiveOptions, computeEffectiveTokens } from '@/lib/theme/apply'
 import { BUILTIN_PRESETS, DEFAULT_THEME_ID } from '@/lib/theme/presets'
-import type { ThemeSettings } from '@/lib/theme/types'
+import type { ThemeDefinition, ThemeOptions, ThemeSettings } from '@/lib/theme/types'
 import { DEFAULT_THEME_SETTINGS, validateThemeSettings } from '@/lib/theme/validation'
 import { vmApi } from './api'
 
@@ -16,21 +16,29 @@ function getSystemMode(): 'light' | 'dark' {
  * Syncs the standalone Version Manager window with the main app's saved theme
  * (`settings['appearance']` in SQLite) and live `ols:vm-theme-changed` events.
  */
-export function useVmTheme(): 'light' | 'dark' {
+export function useVmTheme(): {
+  mode: 'light' | 'dark'
+  preset: ThemeDefinition
+  options: ThemeOptions
+} {
   const [settings, setSettings] = useState<ThemeSettings>(DEFAULT_THEME_SETTINGS)
   const [systemMode, setSystemMode] = useState<'light' | 'dark'>(getSystemMode)
 
   const resolvedMode: 'light' | 'dark' =
     settings.mode === 'system' ? systemMode : settings.mode
 
-  useEffect(() => {
-    const preset =
-      BUILTIN_PRESETS.find((p) => p.id === settings.presetId) ??
-      BUILTIN_PRESETS.find((p) => p.id === DEFAULT_THEME_ID)!
-    const tokens = computeEffectiveTokens(preset, resolvedMode, settings.overrides)
-    const options = computeEffectiveOptions(preset, settings.overrides, resolvedMode)
-    applyThemeToDom(tokens, options, resolvedMode)
+  const { preset, options } = useMemo(() => {
+    const p =
+      BUILTIN_PRESETS.find((item) => item.id === settings.presetId) ??
+      BUILTIN_PRESETS.find((item) => item.id === DEFAULT_THEME_ID)!
+    const opts = computeEffectiveOptions(p, settings.overrides, resolvedMode)
+    return { preset: p, options: opts }
   }, [settings, resolvedMode])
+
+  useEffect(() => {
+    const tokens = computeEffectiveTokens(preset, resolvedMode, settings.overrides)
+    applyThemeToDom(tokens, options, resolvedMode)
+  }, [preset, options, resolvedMode, settings.overrides])
 
   useEffect(() => {
     let alive = true
@@ -65,5 +73,5 @@ export function useVmTheme(): 'light' | 'dark' {
     return () => mql.removeEventListener('change', onChange)
   }, [])
 
-  return resolvedMode
+  return { mode: resolvedMode, preset, options }
 }

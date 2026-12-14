@@ -1,6 +1,6 @@
 # OpenLocalServer (OLS) — Comprehensive User Manual & Operations Guide
 
-> **Version:** 2.14.0
+> **Version:** 2.14.1
 > **Platform:** Windows 10 / Windows 11 (64-bit)  
 > **License:** GPL-3.0-only  
 > **CLI Binary:** `olsc`  
@@ -26,7 +26,7 @@
 14. [AI Assistant & Model Context Protocol (MCP)](#14-ai-assistant--model-context-protocol-mcp)
 15. [Command Line Interface (CLI — `olsc`)](#15-command-line-interface-cli--olsc)
 16. [Keyboard Shortcuts, Settings, Themes & Documentation](#16-keyboard-shortcuts-settings-themes--documentation)
-17. [Version 2.14.0 Specific Notes & What's New](#17-version-2140-specific-notes--whats-new)
+17. [Version 2.14.1 Specific Notes & What's New](#17-version-2141-specific-notes--whats-new)
 
 ---
 
@@ -427,7 +427,14 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 
 ---
 
-## 17. Version 2.14.0 Specific Notes & What's New
+## 17. Version 2.14.1 Specific Notes & What's New
+
+### What's New in v2.14.1
+- **Fixed:** Installer no longer deletes `ols-vm.exe` after setup, and stops `ols-mcp.exe` and `ols-vm.exe` cleanly before upgrades.
+- **Fixed:** Resolved a production bundle chunk cycle (`Cannot access 'F' before initialization`) on window startup.
+- **Fixed:** PHP alias shims and `olsc <tool>@<version>` clear `PHPRC` so side-by-side PHP versions load only their own extensions, with race-free alias shim writes.
+- **Fixed:** Version Manager now shares the main app's Aurora/gradient background, active sidebar highlight, transparent headers, sidebar app icon, and animated solid confirmation dialogs.
+- **Fixed:** Added missing `olsc version clear|remove|migrate|cache` commands and `runtime_patch_migrate` / `app_cache_scan` / `app_cache_clean` MCP tools.
 
 ### What's New in v2.14.0
 - **Added:** Standalone **OLS Version Manager** (`ols-vm.exe`) with its own circular icon, custom titlebar, live theme sync, Start Menu shortcut, tray item (**Open Version Manager**), and quick-open button on **Runtimes**.

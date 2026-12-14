@@ -38,7 +38,7 @@ export function SettingsPage({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="shrink-0 border-b border-border/60 bg-background/95 px-6 py-4 backdrop-blur-md">
+      <header className="shrink-0 border-b border-border/60 px-6 py-4 backdrop-blur-md">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">Settings</h1>
         <p className="text-sm text-muted-foreground">
           Configure AI tool permissions, system PATH priority, and managed files.

@@ -10,7 +10,7 @@ function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }
 
-export function VmTitlebar() {
+export function VmTitlebar({ isGradient = false }: { isGradient?: boolean }) {
   const { maximized } = useWindowState()
 
   const action = (fn: (win: ReturnType<typeof getCurrentWindow>) => void) => () => {
@@ -19,7 +19,12 @@ export function VmTitlebar() {
   }
 
   return (
-    <header className="relative z-[100] flex h-9 shrink-0 select-none items-center gap-2 border-b border-sidebar-border bg-sidebar/90 px-3 backdrop-blur-xl">
+    <header
+      className={cn(
+        'relative z-[100] flex h-9 shrink-0 select-none items-center gap-2 border-b border-sidebar-border px-3 backdrop-blur-xl transition-colors duration-300',
+        isGradient ? 'bg-sidebar/40' : 'bg-sidebar/85',
+      )}
+    >
       <span
         data-tauri-drag-region
         onDoubleClick={action((win) => void win.toggleMaximize().catch(() => undefined))}

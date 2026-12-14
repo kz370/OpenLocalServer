@@ -23,7 +23,7 @@ export function PluginToolPage({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex shrink-0 items-center gap-3 border-b border-border/60 bg-background/95 px-6 py-4 backdrop-blur-md">
+      <header className="flex shrink-0 items-center gap-3 border-b border-border/60 px-6 py-4 backdrop-blur-md">
         <TechTile id={entry.id} className="size-10" />
         <div>
           <div className="flex items-center gap-2">

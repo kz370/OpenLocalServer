@@ -14,18 +14,16 @@ export default defineConfig({
   clearScreen: false,
   build: {
     // Tauri loads assets from local disk, so chunk size only affects parse time,
-    // not download. Split big vendor libs into their own chunks so no single
-    // chunk crosses the warning limit. Static imports keep load order unchanged.
-    chunkSizeWarningLimit: 1600,
+    // not download. Only split standalone zero-React-dep vendor libs (CodeMirror, xterm);
+    // splitting react/icons into separate manual chunks causes circular chunk imports
+    // in rolldown and `Cannot access '<id>' before initialization` TDZ errors at runtime.
+    chunkSizeWarningLimit: 2400,
     rolldownOptions: {
       output: {
         codeSplitting: {
           groups: [
             { name: 'vendor-codemirror', test: /node_modules[\\/](@codemirror|@lezer|codemirror|@marijn|style-mod|w3c-keyname|crelt)[\\/]/ },
             { name: 'vendor-xterm', test: /node_modules[\\/]@xterm[\\/]/ },
-            { name: 'vendor-icons', test: /node_modules[\\/](simple-icons|lucide-react|@fortawesome)[\\/]/ },
-            { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
-            { name: 'vendor', test: /node_modules[\\/]/ },
           ],
         },
       },

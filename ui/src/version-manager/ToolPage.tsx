@@ -95,7 +95,7 @@ export function ToolPage({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-background/95 px-6 py-4 backdrop-blur-md">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 px-6 py-4 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <TechTile id={tool} className="size-10" />
           <div>

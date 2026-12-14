@@ -12,10 +12,18 @@
  */
 import { useThemeSafe } from '@/lib/theme'
 
-export function GlobalAuroraBackground() {
+export function GlobalAuroraBackground({
+  backgroundType,
+  presetId,
+}: {
+  backgroundType?: string
+  presetId?: string
+} = {}) {
   const theme = useThemeSafe()
-  const isGradient = theme?.options.background.type === 'gradient'
-  const isAurora = !theme || theme.preset.id === 'default'
+  const resolvedBackgroundType = backgroundType ?? theme?.options.background.type
+  const resolvedPresetId = presetId ?? theme?.preset.id
+  const isGradient = resolvedBackgroundType === 'gradient'
+  const isAurora = !resolvedPresetId || resolvedPresetId === 'default'
 
   if (isGradient) {
     return (

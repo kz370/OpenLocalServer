@@ -5,6 +5,17 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.14.1] — 2026-12-14
+
+Patch release. Full notes: [`release-notes/v2.14.1.md`](./release-notes/v2.14.1.md).
+
+### Fixed
+- Kept `ols-vm.exe` in the installer's post-install allow-list and closed `ols-mcp.exe`/`ols-vm.exe` before upgrades.
+- Fixed a production bundle chunk cycle (`Cannot access 'F' before initialization`) in `ui/vite.config.ts`.
+- Cleared `PHPRC` in PHP alias shims and `olsc <tool>@<version>` so side-by-side PHP versions never load mismatched extensions, and prevented concurrent alias shim write races.
+- Added the main app's Aurora/gradient background, matching sidebar active highlight, transparent headers, sidebar app icon, and animated solid confirmation dialogs to Version Manager.
+- Added `olsc version clear|remove|migrate|cache` and `runtime_patch_migrate` / `app_cache_scan` / `app_cache_clean` MCP tools.
+
 ## [2.14.0] — 2026-12-14
 
 Feature release. Full notes: [`release-notes/v2.14.0.md`](./release-notes/v2.14.0.md).

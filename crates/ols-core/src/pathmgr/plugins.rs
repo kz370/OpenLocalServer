@@ -150,7 +150,7 @@ pub fn save_config(paths: &AppPaths, cfg: &VmPluginConfig) -> Result<(), Diagnos
         fix: None,
     })?;
     let dest = config_file(paths);
-    let tmp = parent.join(format!("plugins.json.tmp.{}", std::process::id()));
+    let tmp = super::unique_tmp_path(&parent, "plugins.json");
     std::fs::write(&tmp, json).map_err(|e| Diagnostic {
         problem: "Could not save plugin settings.".into(),
         cause: format!("{}: {e}", tmp.display()),
@@ -488,7 +488,7 @@ pub fn add_custom_yaml(
         fix: Some("Check write permissions on the OLS data directory.".into()),
     })?;
     let dest = dir.join(format!("{id}.yaml"));
-    let tmp = dir.join(format!(".{id}.yaml.tmp.{}", std::process::id()));
+    let tmp = super::unique_tmp_path(&dir, &format!("{id}.yaml"));
     std::fs::write(&tmp, yaml_text).map_err(|e| Diagnostic {
         problem: "Could not write plugin YAML file.".into(),
         cause: format!("{}: {e}", tmp.display()),

@@ -2,8 +2,11 @@ import { CheckCircle2, Loader2, Puzzle, Settings as SettingsIcon, ShieldAlert, X
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 
+import { GlobalAuroraBackground } from '@/components/layout/GlobalAuroraBackground'
 import { TechIcon } from '@/components/TechIcon'
 import { Button } from '@/components/ui/button'
+import { backgroundSuitsMode } from '@/lib/theme/background'
+import { cn } from '@/lib/utils'
 import {
   findPatchUpdates,
   parseDiagnostic,
@@ -40,6 +43,24 @@ const TOOLS: { id: VmTool; label: string }[] = [
 
 const VM_SNAPSHOT_KEY = 'ols-vm-snapshot-v1'
 
+function vmNavBtnClass(active: boolean): string {
+  return cn(
+    'group relative flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-all duration-150',
+    active
+      ? 'border border-primary/70 bg-gradient-to-r from-primary/15 via-primary/5 to-transparent font-semibold text-foreground shadow-xs dark:border-primary/80 dark:from-primary/20 dark:via-primary/5 dark:to-transparent dark:text-white dark:shadow-[0_0_15px_var(--ring)]'
+      : 'border border-transparent text-sidebar-foreground/75 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground',
+  )
+}
+
+function VmNavActivePill() {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute top-1.5 bottom-1.5 left-0 w-1 rounded-r-full bg-primary shadow-[0_0_8px_var(--primary)]"
+    />
+  )
+}
+
 interface VmSnapshot {
   status?: PathStatus | null
   lists?: Partial<Record<VmTool, ToolListResponse>>
@@ -69,7 +90,10 @@ function writeVmSnapshot(next: VmSnapshot) {
 }
 
 export function VersionManagerWindow() {
-  useVmTheme()
+  const vmTheme = useVmTheme()
+  const isGradient =
+    vmTheme.options.background.type === 'gradient' &&
+    backgroundSuitsMode(vmTheme.options.background, vmTheme.mode)
 
   const initialSnap = useRef<VmSnapshot>(readVmSnapshot()).current
   const [activeView, setActiveView] = useState<VmView>(initialSnap.lastTool ?? 'php')
@@ -383,10 +407,19 @@ export function VersionManagerWindow() {
   }
 
   return (
-    <div className="vm-window-enter flex h-screen flex-col overflow-hidden bg-background text-foreground">
-      <VmTitlebar />
-      <div className="flex min-h-0 flex-1">
-        <aside className="flex w-48 shrink-0 flex-col border-r border-sidebar-border bg-sidebar p-3 text-sidebar-foreground">
+    <div className="vm-window-enter relative isolate flex h-screen flex-col overflow-hidden text-foreground">
+      <GlobalAuroraBackground
+        backgroundType={vmTheme.options.background.type}
+        presetId={vmTheme.preset.id}
+      />
+      <VmTitlebar isGradient={isGradient} />
+      <div className="relative z-10 flex min-h-0 flex-1">
+        <aside
+          className={cn(
+            'flex w-48 shrink-0 flex-col border-r border-sidebar-border p-3 text-sidebar-foreground backdrop-blur-xl transition-colors duration-300',
+            isGradient ? 'bg-sidebar/40' : 'bg-sidebar/85',
+          )}
+        >
           <div className="mb-4 flex items-center gap-2 px-2 pt-1">
             <img src={vmIcon} alt="" className="size-5 shrink-0 rounded-full" aria-hidden />
             <p className="text-sm font-semibold tracking-tight">Version Manager</p>
@@ -403,13 +436,10 @@ export function VersionManagerWindow() {
                     setLastTool(id)
                     setActiveView(id)
                   }}
-                  className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors ${
-                    active
-                      ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                      : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/50'
-                  }`}
+                  className={vmNavBtnClass(active)}
                 >
-                  <TechIcon id={id} className="size-4 shrink-0" />
+                  {active && <VmNavActivePill />}
+                  <TechIcon id={id} className="size-4 shrink-0 transition-transform duration-150 group-hover:scale-105" />
                   {label}
                 </button>
               )
@@ -423,13 +453,10 @@ export function VersionManagerWindow() {
                   type="button"
                   aria-current={active ? 'page' : undefined}
                   onClick={() => setActiveView(viewKey)}
-                  className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors ${
-                    active
-                      ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                      : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/50'
-                  }`}
+                  className={vmNavBtnClass(active)}
                 >
-                  <TechIcon id={p.id} className="size-4 shrink-0" />
+                  {active && <VmNavActivePill />}
+                  <TechIcon id={p.id} className="size-4 shrink-0 transition-transform duration-150 group-hover:scale-105" />
                   <span className="truncate">{p.name}</span>
                 </button>
               )
@@ -441,26 +468,20 @@ export function VersionManagerWindow() {
               type="button"
               aria-current={activeView === 'plugins' ? 'page' : undefined}
               onClick={() => setActiveView('plugins')}
-              className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors ${
-                activeView === 'plugins'
-                  ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                  : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/50'
-              }`}
+              className={vmNavBtnClass(activeView === 'plugins')}
             >
-              <Puzzle className="size-4 shrink-0" />
+              {activeView === 'plugins' && <VmNavActivePill />}
+              <Puzzle className="size-4 shrink-0 transition-transform duration-150 group-hover:scale-105" />
               Plugins
             </button>
             <button
               type="button"
               aria-current={activeView === 'settings' ? 'page' : undefined}
               onClick={() => setActiveView('settings')}
-              className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors ${
-                activeView === 'settings'
-                  ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                  : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/50'
-              }`}
+              className={vmNavBtnClass(activeView === 'settings')}
             >
-              <SettingsIcon className="size-4 shrink-0" />
+              {activeView === 'settings' && <VmNavActivePill />}
+              <SettingsIcon className="size-4 shrink-0 transition-transform duration-150 group-hover:scale-105" />
               Settings
             </button>
           </div>
