@@ -11,6 +11,7 @@ export function AliasDialog({
   tool,
   version,
   initialName,
+  defaultName,
   warning,
   busy,
   onSave,
@@ -20,6 +21,7 @@ export function AliasDialog({
   tool: VmTool
   version: string
   initialName?: string
+  defaultName?: string
   warning?: string | null
   busy: boolean
   onSave: (name: string) => void
@@ -29,9 +31,9 @@ export function AliasDialog({
 
   useEffect(() => {
     if (open) {
-      setName(initialName ?? suggestAliasName(tool, version))
+      setName(initialName ?? defaultName ?? suggestAliasName(tool, version))
     }
-  }, [open, initialName, tool, version])
+  }, [open, initialName, defaultName, tool, version])
 
   const { mounted, state } = usePresence(open)
   if (!mounted) return null
@@ -66,8 +68,9 @@ export function AliasDialog({
           autoFocus
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder={suggestAliasName(tool, version)}
+          placeholder={defaultName ?? suggestAliasName(tool, version)}
           aria-label="Command name"
+          className="h-10 font-mono text-base"
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !validationError && !busy) {
               onSave(name.trim())

@@ -130,13 +130,48 @@ export function validateAliasName(raw: string): string | null {
 
 /** Suggest a default alias command name such as `php83`, `node22`, `py312`. */
 export function suggestAliasName(tool: VmTool, version: string): string {
-  const digits = version
+  const core = version.trim().replace(/^v/i, '').split('-')[0] ?? ''
+  const digits = core
     .split('.')
-    .map((p) => p.replace(/^v/i, ''))
     .filter((p) => p.length > 0 && /^\d+$/.test(p))
   if (tool === 'php') return `php${digits[0] ?? ''}${digits[1] ?? ''}`
   if (tool === 'node') return `node${digits[0] ?? ''}`
   return `py${digits[0] ?? ''}${digits[1] ?? ''}`
+}
+
+/**
+ * Pick a unique, valid auto-alias name for `tool` + `version`, avoiding collisions
+ * with existing `takenNames` (case-insensitive) and adding it to `takenNames`.
+ */
+export function pickAutoAliasName(
+  tool: VmTool,
+  version: string,
+  takenNames: Set<string>,
+): string {
+  const core = version.trim().replace(/^v/i, '').split('-')[0] ?? ''
+  const parts = core.split('.').filter((p) => p.length > 0 && /^\d+$/.test(p))
+  const base = suggestAliasName(tool, version)
+  const candidates = [base]
+  if (tool === 'node' && parts[1]) {
+    candidates.push(`node${parts[0]}${parts[1]}`)
+    if (parts[2]) candidates.push(`node${parts[0]}${parts[1]}${parts[2]}`)
+  } else if (parts[2]) {
+    candidates.push(`${base}${parts[2]}`)
+  }
+  for (const c of candidates) {
+    if (!takenNames.has(c.toLowerCase()) && validateAliasName(c) === null) {
+      takenNames.add(c.toLowerCase())
+      return c
+    }
+  }
+  for (let n = 2; n < 100; n++) {
+    const candidate = `${base}_${n}`
+    if (!takenNames.has(candidate.toLowerCase()) && validateAliasName(candidate) === null) {
+      takenNames.add(candidate.toLowerCase())
+      return candidate
+    }
+  }
+  return base
 }
 
 /** Compare two version strings numerically (descending-friendly when called as b, a). */

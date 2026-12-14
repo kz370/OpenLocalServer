@@ -1,4 +1,4 @@
-import { ArrowUpCircle, ChevronDown, ChevronRight, Download, Info, Loader2, RefreshCw, Terminal, XCircle } from 'lucide-react'
+import { ArrowUpCircle, ChevronDown, ChevronRight, Download, Info, RefreshCw, RotateCcw, Sparkles, Terminal, XCircle } from 'lucide-react'
 import { useState } from 'react'
 
 import { TechTile } from '@/components/TechIcon'
@@ -9,6 +9,7 @@ import {
   compareVersions,
   filterLatestPatchPerBranch,
   findPatchUpdates,
+  pickAutoAliasName,
   TOOL_META,
   type AliasStatus,
   type PathStatus,
@@ -26,6 +27,7 @@ export function ToolPage({
   data,
   activeInstalls,
   busy,
+  busyRows,
   refreshing,
   onRefresh,
   onRepairPath,
@@ -39,6 +41,8 @@ export function ToolPage({
   onCancelInstall,
   onRemoveVersion,
   onSaveAlias,
+  onAutoAliasAll,
+  onResetAliases,
   onRemoveAlias,
   onInstallPip,
 }: {
@@ -47,6 +51,7 @@ export function ToolPage({
   data: ToolListResponse | null
   activeInstalls: Record<string, ActiveInstall>
   busy: boolean
+  busyRows?: Record<string, boolean>
   refreshing: boolean
   onRefresh: () => void
   onRepairPath: () => void
@@ -61,7 +66,9 @@ export function ToolPage({
   onPauseToggle: (version: string, paused: boolean) => void
   onCancelInstall: (version: string) => void
   onRemoveVersion: (version: string, aliasNames: string[]) => void
-  onSaveAlias: (name: string, version: string) => Promise<void>
+  onSaveAlias: (name: string, version: string, previousName?: string) => Promise<void>
+  onAutoAliasAll: (items: { name: string; version: string }[]) => Promise<void>
+  onResetAliases: (names: string[]) => void
   onRemoveAlias: (name: string) => void
   onInstallPip: (version: string) => void
 }) {
@@ -71,6 +78,7 @@ export function ToolPage({
   const [aliasDialog, setAliasDialog] = useState<{
     version: string
     initialName?: string
+    defaultName?: string
     warning?: string | null
   } | null>(null)
 
@@ -88,6 +96,14 @@ export function ToolPage({
       wasDefault: defaultVersion === v,
     }))
   const installedBranches = new Set(installed.map((v) => branchKey(tool, v)))
+  const takenAliasNames = new Set(status.aliases.map((a) => a.name.toLowerCase()))
+  const autoAliasQueue = installed
+    .filter((v) => !aliases.some((a) => a.version === v))
+    .map((v) => ({
+      version: v,
+      name: pickAutoAliasName(tool, v, takenAliasNames),
+    }))
+  const autoAliasByVersion = new Map(autoAliasQueue.map((item) => [item.version, item.name]))
   const available = search.trim()
     ? allAvailable.filter((v) => v.toLowerCase().includes(search.trim().toLowerCase()))
     : filterLatestPatchPerBranch(tool, allAvailable).filter(
@@ -178,8 +194,7 @@ export function ToolPage({
               disabled={busy}
               onClick={() => onInstallPip(defaultVersion)}
             >
-              {busy && <Loader2 className="size-3.5 animate-spin" />}
-              {busy ? 'Installing pip…' : 'Install pip'}
+              Install pip
             </Button>
           )}
         </div>
@@ -190,18 +205,46 @@ export function ToolPage({
           <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Installed ({installed.length})
           </h2>
-          {pendingUpdateList.length > 0 && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              className="h-7 gap-1.5 rounded-lg border-primary/40 bg-primary/10 text-xs font-medium text-primary hover:bg-primary hover:text-primary-foreground"
-              onClick={() => onUpdateAll(pendingUpdateList)}
-            >
-              <ArrowUpCircle className="size-3.5" />
-              Update all ({pendingUpdateList.length})
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {aliases.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                className="h-7 gap-1.5 rounded-lg border-border/80 bg-card/60 text-xs font-medium text-muted-foreground hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => onResetAliases(aliases.map((a) => a.name))}
+                title={`Remove all ${aliases.length} ${meta.label} aliases`}
+              >
+                <RotateCcw className="size-3.5" />
+                Reset aliases ({aliases.length})
+              </Button>
+            )}
+            {autoAliasQueue.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                className="h-7 gap-1.5 rounded-lg border-border/80 bg-card/60 text-xs font-medium text-foreground hover:border-primary/60 hover:bg-primary/10 hover:text-primary"
+                onClick={() => void onAutoAliasAll(autoAliasQueue)}
+                title={`Automatically create aliases (${autoAliasQueue.map((i) => i.name).join(', ')})`}
+              >
+                <Sparkles className="size-3.5" />
+                Auto-alias all ({autoAliasQueue.length})
+              </Button>
+            )}
+            {pendingUpdateList.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                className="h-7 gap-1.5 rounded-lg border-primary/40 bg-primary/10 text-xs font-medium text-primary hover:bg-primary hover:text-primary-foreground"
+                onClick={() => onUpdateAll(pendingUpdateList)}
+              >
+                <ArrowUpCircle className="size-3.5" />
+                Update all ({pendingUpdateList.length})
+              </Button>
+            )}
+          </div>
         </div>
         {installed.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border bg-card/50 px-4 py-6 text-center text-sm text-muted-foreground">
@@ -241,7 +284,18 @@ export function ToolPage({
                   isDefault={isDefaultRow}
                   aliases={rowAliases}
                   updateVersion={updateVer}
+                  autoAliasName={(() => {
+                    const existing = autoAliasByVersion.get(ver)
+                    if (existing) return existing
+                    const taken = new Set(
+                      status.aliases
+                        .filter((a) => !rowAliases.some((ra) => ra.name.toLowerCase() === a.name.toLowerCase()))
+                        .map((a) => a.name.toLowerCase()),
+                    )
+                    return pickAutoAliasName(tool, ver, taken)
+                  })()}
                   busy={busy}
+                  rowBusy={Boolean(busyRows?.[`${tool}@${ver}`])}
                   onSetDefault={() => onSetDefault(ver)}
                   onUpdate={
                     updateVer
@@ -254,7 +308,21 @@ export function ToolPage({
                           )
                       : undefined
                   }
-                  onAddAlias={() => setAliasDialog({ version: ver })}
+                  onAutoAlias={() => {
+                    const taken = new Set(
+                      status.aliases
+                        .filter((a) => !rowAliases.some((ra) => ra.name.toLowerCase() === a.name.toLowerCase()))
+                        .map((a) => a.name.toLowerCase()),
+                    )
+                    const name = autoAliasByVersion.get(ver) ?? pickAutoAliasName(tool, ver, taken)
+                    void onSaveAlias(name, ver, rowAliases[0]?.name)
+                  }}
+                  onAddAlias={() =>
+                    setAliasDialog({
+                      version: ver,
+                      defaultName: autoAliasByVersion.get(ver),
+                    })
+                  }
                   onEditAlias={(a) =>
                     setAliasDialog({
                       version: ver,
@@ -379,12 +447,13 @@ export function ToolPage({
         tool={tool}
         version={aliasDialog?.version ?? ''}
         initialName={aliasDialog?.initialName}
+        defaultName={aliasDialog?.defaultName}
         warning={aliasDialog?.warning}
-        busy={busy}
+        busy={busy || Boolean(aliasDialog && busyRows?.[`${tool}@${aliasDialog.version}`])}
         onCancel={() => setAliasDialog(null)}
         onSave={async (name) => {
           if (!aliasDialog) return
-          await onSaveAlias(name, aliasDialog.version)
+          await onSaveAlias(name, aliasDialog.version, aliasDialog.initialName)
           setAliasDialog(null)
         }}
       />

@@ -620,13 +620,23 @@ fn vm_cancel(tool: String, version: String, state: State<'_, VmState>) -> Result
 }
 
 #[tauri::command]
-fn vm_set_default(
+async fn vm_set_default(
     tool: String,
     version: String,
     state: State<'_, VmState>,
 ) -> Result<PathStatus, Diagnostic> {
     let t = Tool::parse(&tool)?;
-    state.mgr().set_default(t, &version)
+    let paths = state.paths.clone();
+    let rt = state.rt.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        PathMgr::system(paths, rt).set_default(t, &version)
+    })
+    .await
+    .map_err(|e| Diagnostic {
+        problem: "Could not set default version.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?
 }
 
 #[tauri::command]
@@ -686,8 +696,16 @@ fn vm_repair_path(state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
 }
 
 #[tauri::command]
-fn vm_install_pip(version: String, state: State<'_, VmState>) -> Result<(), Diagnostic> {
-    state.mgr().ensure_python_pip(&version)
+async fn vm_install_pip(version: String, state: State<'_, VmState>) -> Result<(), Diagnostic> {
+    let paths = state.paths.clone();
+    let rt = state.rt.clone();
+    tauri::async_runtime::spawn_blocking(move || PathMgr::system(paths, rt).ensure_python_pip(&version))
+        .await
+        .map_err(|e| Diagnostic {
+            problem: "Could not install pip.".into(),
+            cause: e.to_string(),
+            fix: None,
+        })?
 }
 
 #[tauri::command]

@@ -6,6 +6,7 @@ import {
   filterLatestPatchPerBranch,
   findPatchUpdates,
   parseDiagnostic,
+  pickAutoAliasName,
   suggestAliasName,
   validateAliasName,
 } from '../api.ts'
@@ -70,5 +71,14 @@ describe('version manager api helpers', () => {
       compareVersions(b, a),
     )
     assert.deepEqual(sorted, ['8.6.0', '8.5.13', '8.5.12-1', '8.5.12', '8.4.28', '8.1.34'])
+  })
+
+  it('picks unique auto-alias names when multiple patches share a branch', () => {
+    const taken = new Set<string>(['php86'])
+    assert.equal(pickAutoAliasName('php', '8.5.13', taken), 'php85')
+    assert.equal(pickAutoAliasName('php', '8.5.12-1', taken), 'php8512')
+    assert.equal(pickAutoAliasName('php', '8.5.12', taken), 'php85_2')
+    assert.equal(pickAutoAliasName('node', '24.24.0', taken), 'node24')
+    assert.equal(pickAutoAliasName('python', '3.15.1', taken), 'py315')
   })
 })

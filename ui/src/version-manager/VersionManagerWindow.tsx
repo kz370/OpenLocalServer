@@ -119,6 +119,7 @@ export function VersionManagerWindow() {
   const [closeToTray, setCloseToTray] = useState(initialSnap.closeToTray ?? false)
   const autoUpdatedTools = useRef<Partial<Record<VmTool, boolean>>>({})
   const [busyLabel, setBusyLabel] = useState<string | null>(null)
+  const [busyRows, setBusyRows] = useState<Record<string, boolean>>({})
   const [refreshing, setRefreshing] = useState(false)
   const autoRefreshed = useRef<Partial<Record<VmTool, boolean>>>({})
   const pendingUpdates = useRef<
@@ -143,6 +144,10 @@ export function VersionManagerWindow() {
   const [confirmRemoveAlias, setConfirmRemoveAlias] = useState<{
     name: string
     tool: VmTool
+  } | null>(null)
+  const [confirmResetAliases, setConfirmResetAliases] = useState<{
+    tool: VmTool
+    names: string[]
   } | null>(null)
 
   const busy = busyLabel !== null
@@ -643,6 +648,7 @@ export function VersionManagerWindow() {
                 data={lists[activeTool] ?? null}
                 activeInstalls={activeInstalls}
                 busy={busy}
+                busyRows={busyRows}
                 refreshing={refreshing}
                 onRefresh={() => {
                   setRefreshing(true)
@@ -687,15 +693,48 @@ export function VersionManagerWindow() {
                 onRemoveVersion={(version, aliasNames) => {
                   setConfirmRemove({ tool: activeTool, version, aliases: aliasNames })
                 }}
-                onSaveAlias={async (name, version) => {
-                  await runAction(`Saving command name "${name}"…`, async () => {
-                    const st = await vmApi.aliasSet(name, activeTool, version)
+                onSaveAlias={async (name, version, previousName) => {
+                  const rowKey = `${activeTool}@${version}`
+                  setBusyRows((prev) => ({ ...prev, [rowKey]: true }))
+                  setError(null)
+                  try {
+                    let st = await vmApi.aliasSet(name, activeTool, version)
+                    if (previousName && previousName.toLowerCase() !== name.toLowerCase()) {
+                      st = await vmApi.aliasRemove(previousName)
+                    }
                     setStatus(st)
                     await loadAll(activeTool)
                     showToast(`Saved command name "${name}". Open a new terminal to use it.`)
-                  })
+                  } catch (err) {
+                    setError(parseDiagnostic(err))
+                  } finally {
+                    setBusyRows((prev) => {
+                      const next = { ...prev }
+                      delete next[rowKey]
+                      return next
+                    })
+                  }
+                }}
+                onAutoAliasAll={async (items) => {
+                  await runAction(
+                    `Creating ${items.length} command ${items.length === 1 ? 'name' : 'names'}…`,
+                    async () => {
+                      let latestStatus = status
+                      for (const item of items) {
+                        latestStatus = await vmApi.aliasSet(item.name, activeTool, item.version)
+                      }
+                      if (latestStatus) setStatus(latestStatus)
+                      await loadAll(activeTool)
+                      showToast(
+                        items.length === 1
+                          ? `Saved command name "${items[0].name}". Open a new terminal to use it.`
+                          : `Created ${items.length} aliases (${items.map((i) => i.name).join(', ')}). Open a new terminal to use them.`,
+                      )
+                    },
+                  )
                 }}
                 onRemoveAlias={(name) => setConfirmRemoveAlias({ name, tool: activeTool })}
+                onResetAliases={(names) => setConfirmResetAliases({ tool: activeTool, names })}
                 onInstallPip={(version) =>
                   void runAction(`Installing pip for Python ${version}…`, async () => {
                     await vmApi.installPip(version)
@@ -927,13 +966,13 @@ export function VersionManagerWindow() {
                 disabled={busy}
                 onClick={() => {
                   const target = confirmDefault
+                  setConfirmDefault(null)
                   void runAction(
                     `Setting ${TOOL_META[target.tool].label} ${target.version} as default…`,
                     async () => {
                       const st = await vmApi.setDefault(target.tool, target.version)
                       setStatus(st)
                       await loadAll(target.tool)
-                      setConfirmDefault(null)
                       showToast('Open a new terminal to pick up the change.')
                     },
                   )
@@ -993,6 +1032,65 @@ export function VersionManagerWindow() {
               >
                 {busy && <Loader2 className="size-3.5 animate-spin" />}
                 {busy ? 'Removing…' : 'Remove alias'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmResetAliases && (
+        <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="modal-panel w-full max-w-md rounded-xl border border-border p-5 text-card-foreground shadow-2xl"
+          >
+            <h2 className="mb-2 text-base font-semibold">
+              Reset all {TOOL_META[confirmResetAliases.tool].label} aliases?
+            </h2>
+            <p className="mb-4 text-sm text-muted-foreground">
+              This will remove{' '}
+              <span className="font-mono text-foreground">
+                {confirmResetAliases.names.join(', ')}
+              </span>{' '}
+              from your PATH. Installed versions and your default version will stay untouched.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirmResetAliases(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  const target = confirmResetAliases
+                  void runAction(
+                    `Removing ${target.names.length} ${TOOL_META[target.tool].label} aliases…`,
+                    async () => {
+                      let latestStatus = status
+                      for (const name of target.names) {
+                        latestStatus = await vmApi.aliasRemove(name)
+                      }
+                      if (latestStatus) setStatus(latestStatus)
+                      await loadAll(target.tool)
+                      setConfirmResetAliases(null)
+                      showToast(
+                        `Reset ${target.names.length} ${TOOL_META[target.tool].label} ${
+                          target.names.length === 1 ? 'alias' : 'aliases'
+                        }.`,
+                      )
+                    },
+                  )
+                }}
+              >
+                {busy && <Loader2 className="size-3.5 animate-spin" />}
+                {busy ? 'Resetting…' : 'Reset aliases'}
               </Button>
             </div>
           </div>
