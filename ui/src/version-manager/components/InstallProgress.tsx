@@ -80,53 +80,52 @@ export function InstallProgress({
 
   return (
     <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 text-xs transition-colors sm:flex-nowrap">
-      {/* Version column — aligns with VersionRow w-36 without clipping update arrows */}
-      <div className="flex min-w-36 shrink-0 items-center gap-1.5 whitespace-nowrap">
-        <span className="font-mono text-[13px] font-semibold tracking-tight text-foreground">
+      {/* Version column — fixed w-36 to match VersionRow and keep bars aligned */}
+      <div className="flex w-36 shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap">
+        <span className="truncate font-mono text-[13px] font-semibold tracking-tight text-foreground">
           {version}
         </span>
         {targetVersion ? (
-          <span className="font-mono text-[11px] font-normal text-primary">
+          <span className="shrink-0 font-mono text-[11px] font-normal text-primary">
             → {targetVersion}
           </span>
         ) : null}
       </div>
 
-      {/* Inline progress bar + compact status */}
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <div className="h-1.5 min-w-20 flex-1 overflow-hidden rounded-full bg-muted">
-          <div
-            className={`h-full rounded-full transition-all duration-300 ${
-              isPaused ? 'bg-warning' : 'bg-primary'
+      {/* Progress bar — identical width across rows because all sibling columns are fixed */}
+      <div className="h-1.5 min-w-20 flex-1 overflow-hidden rounded-full bg-muted">
+        <div
+          className={`h-full rounded-full transition-all duration-300 ${isPaused ? 'bg-warning' : 'bg-primary'
             }`}
-            style={{ width: pct !== null ? `${pct}%` : '40%' }}
-          />
-        </div>
-        <div className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
-          <span
-            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium leading-none ${
-              isPaused ? 'bg-warning/15 text-warning' : 'bg-primary/15 text-primary'
-            }`}
-          >
-            {label}
-          </span>
-          {pct !== null && (
-            <span className="w-8 text-right font-mono font-semibold text-foreground">{pct}%</span>
-          )}
-          <span className="hidden whitespace-nowrap md:inline">
-            {formatMb(install.downloaded)}
-            {install.total ? ` / ${formatMb(install.total)}` : ''}
-          </span>
-          {speedBps > 0 && install.state === 'downloading' && (
-            <span className="hidden whitespace-nowrap lg:inline">
-              {formatMb(speedBps)}/s{eta ? ` · ${eta}` : ''}
-            </span>
-          )}
-        </div>
+          style={{ width: pct !== null ? `${pct}%` : '40%' }}
+        />
       </div>
 
-      {/* Actions — matches VersionRow h-7 height */}
-      <div className="flex shrink-0 items-center justify-end gap-1">
+      {/* Fixed-width status columns for vertical alignment across rows */}
+      <div className="flex shrink-0 items-center gap-3 text-[11px] text-muted-foreground tabular-nums">
+        <span
+          className={`inline-flex w-22 shrink-0 items-center justify-center rounded-full px-2 py-0.5 text-[10px] font-medium leading-none ${isPaused ? 'bg-warning/15 text-warning' : 'bg-primary/15 text-primary'
+            }`}
+        >
+          {label}
+        </span>
+        <span className="w-10 shrink-0 text-right font-mono font-semibold text-foreground">
+          {pct !== null ? `${pct}%` : '—'}
+        </span>
+        <span className="hidden w-32 shrink-0 text-right whitespace-nowrap md:inline-block">
+          {formatMb(install.downloaded)}
+          {install.total ? ` / ${formatMb(install.total)}` : ''}
+        </span>
+        <span className="hidden w-20 shrink-0 text-right whitespace-nowrap lg:inline-block">
+          {speedBps > 0 && install.state === 'downloading' ? `${formatMb(speedBps)}/s` : ''}
+        </span>
+        <span className="hidden w-28 shrink-0 truncate text-right whitespace-nowrap lg:inline-block">
+          {speedBps > 0 && install.state === 'downloading' ? eta : ''}
+        </span>
+      </div>
+
+      {/* Actions — fixed w-[60px] so Cancel stays aligned even when Pause is hidden */}
+      <div className="flex w-[60px] shrink-0 items-center justify-end gap-1">
         {canPause && (
           <Button
             size="sm"

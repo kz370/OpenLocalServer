@@ -275,36 +275,6 @@ export function ToolPage({
         )}
       </section>
 
-      <section className="rounded-lg border border-border bg-card/60">
-        <button
-          type="button"
-          className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-medium text-foreground"
-          onClick={() => setShowRunHelp((v) => !v)}
-          aria-expanded={showRunHelp}
-        >
-          {showRunHelp ? (
-            <ChevronDown className="size-3.5 text-muted-foreground" />
-          ) : (
-            <ChevronRight className="size-3.5 text-muted-foreground" />
-          )}
-          Run a specific version
-        </button>
-        {showRunHelp && (
-          <div className="space-y-1.5 border-t border-border px-4 py-3 text-xs text-muted-foreground">
-            <p>
-              Add a custom <strong>Command name</strong> (for example <code>php83</code>) on any
-              installed version to call it directly in any new terminal, independent of the default.
-            </p>
-            <p>
-              For a one-off command without creating an alias:{' '}
-              <code className="rounded bg-muted px-1.5 py-0.5 text-foreground">
-                {meta.runExample}
-              </code>
-            </p>
-          </div>
-        )}
-      </section>
-
       <section className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -368,6 +338,36 @@ export function ToolPage({
                 </div>
               )
             })}
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-lg border border-border bg-card/60">
+        <button
+          type="button"
+          className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-medium text-foreground"
+          onClick={() => setShowRunHelp((v) => !v)}
+          aria-expanded={showRunHelp}
+        >
+          {showRunHelp ? (
+            <ChevronDown className="size-3.5 text-muted-foreground" />
+          ) : (
+            <ChevronRight className="size-3.5 text-muted-foreground" />
+          )}
+          Run a specific version
+        </button>
+        {showRunHelp && (
+          <div className="space-y-1.5 border-t border-border px-4 py-3 text-xs text-muted-foreground">
+            <p>
+              Add a custom <strong>Command name</strong> (for example <code>php83</code>) on any
+              installed version to call it directly in any new terminal, independent of the default.
+            </p>
+            <p>
+              For a one-off command without creating an alias:{' '}
+              <code className="rounded bg-muted px-1.5 py-0.5 text-foreground">
+                {meta.runExample}
+              </code>
+            </p>
           </div>
         )}
       </section>

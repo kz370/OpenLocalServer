@@ -511,6 +511,7 @@ export function VersionManagerWindow() {
           ) : activePlugin ? (
             activePlugin.source === 'ols' ? (
               <OlsToolPage
+                key={activePlugin.id}
                 entry={activePlugin}
                 activeInstalls={activeInstalls}
                 busy={busy}
@@ -529,6 +530,7 @@ export function VersionManagerWindow() {
               />
             ) : (
               <PluginToolPage
+                key={activePlugin.id}
                 entry={activePlugin}
                 busy={busy}
                 onToast={(msg) => showToast(msg)}
@@ -635,6 +637,7 @@ export function VersionManagerWindow() {
           ) : (
             status && (
               <ToolPage
+                key={activeTool}
                 tool={activeTool}
                 status={status}
                 data={lists[activeTool] ?? null}
