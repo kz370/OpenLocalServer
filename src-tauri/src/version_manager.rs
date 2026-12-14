@@ -358,7 +358,7 @@ fn run_version_manager() {
             )
             .title(VM_WINDOW_TITLE)
             .inner_size(980.0, 680.0)
-            .min_inner_size(760.0, 520.0)
+            .min_inner_size(960.0, 600.0)
             .resizable(true)
             .decorations(false)
             .shadow(true)
