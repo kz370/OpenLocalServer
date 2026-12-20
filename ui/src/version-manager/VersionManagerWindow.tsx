@@ -13,7 +13,6 @@ import {
   parseDiagnostic,
   TOOL_META,
   vmApi,
-  type CacheScanReport,
   type Diagnostic,
   type PathStatus,
   type RuntimeEvent,
@@ -22,7 +21,6 @@ import {
   type VmTool,
 } from './api'
 import { AddPluginDialog } from './components/AddPluginDialog'
-import { CleanCacheDialog } from './components/CleanCacheDialog'
 import { SystemPriorityDialog } from './components/SystemPriorityDialog'
 import { VmTitlebar } from './components/VmTitlebar'
 import vmIcon from './vm-icon.png'
@@ -159,10 +157,6 @@ export function VersionManagerWindow() {
   const [error, setError] = useState<Diagnostic | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [showSysDialog, setShowSysDialog] = useState(false)
-  const [confirmRevertAll, setConfirmRevertAll] = useState(false)
-  const [cacheDialogOpen, setCacheDialogOpen] = useState(false)
-  const [cacheScanning, setCacheScanning] = useState(false)
-  const [cacheReport, setCacheReport] = useState<CacheScanReport | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<{
     tool: VmTool
     version: string
@@ -421,17 +415,6 @@ export function VersionManagerWindow() {
       runUpdates(activeTool, entries, true)
     }
   }, [autoUpdate, activeTool, activeView, lists, runUpdates])
-
-  // Auto-scan app cache when viewing Settings so "Clean cache…" disables when nothing is left.
-  useEffect(() => {
-    if (activeView !== 'settings') return
-    setCacheScanning(true)
-    void vmApi
-      .scanCache()
-      .then((r) => setCacheReport(r))
-      .catch(() => undefined)
-      .finally(() => setCacheScanning(false))
-  }, [activeView])
 
   // Auto-refresh the online catalog once per core tool when opened (quietly if offline),
   // even when cached/built-in available versions are already shown.
@@ -787,6 +770,18 @@ export function VersionManagerWindow() {
                     : 'Auto-update turned off.',
                 )
               }}
+              autoDeleteOldPatches={status?.auto_delete_old_patches ?? true}
+              onToggleAutoDeleteOldPatches={(next) =>
+                void runAction('Saving auto-delete preference…', async () => {
+                  const st = await vmApi.setAutoDeleteOldPatches(next)
+                  setStatus(st)
+                  showToast(
+                    next
+                      ? 'Auto-delete enabled. Idle pending patches will be removed automatically.'
+                      : 'Auto-delete turned off. Kept old patches stay until removed manually.',
+                  )
+                })
+              }
               closeToTray={closeToTray}
               onToggleCloseToTray={(next) => {
                 setCloseToTray(next)
@@ -805,35 +800,6 @@ export function VersionManagerWindow() {
                 })
               }}
               onOpenSystemPriority={() => setShowSysDialog(true)}
-              onRevertAllPath={() => setConfirmRevertAll(true)}
-              onRepairPath={() =>
-                void runAction('Adding OLS to Windows PATH…', async () => {
-                  const st = await vmApi.repairPath()
-                  setStatus(st)
-                  showToast('Added OLS to Windows PATH. Open a new terminal to apply.')
-                })
-              }
-              cacheReport={cacheReport}
-              cacheScanning={cacheScanning}
-              onOpenCleanCache={() => {
-                if (cacheReport && cacheReport.total_bytes === 0) {
-                  showToast('Cache is already clean — nothing to remove.')
-                  return
-                }
-                setCacheDialogOpen(true)
-                setCacheScanning(true)
-                void vmApi
-                  .scanCache()
-                  .then((r) => {
-                    setCacheReport(r)
-                    if (r.total_bytes === 0) {
-                      setCacheDialogOpen(false)
-                      showToast('Cache is already clean — nothing to remove.')
-                    }
-                  })
-                  .catch((e) => setError(parseDiagnostic(e)))
-                  .finally(() => setCacheScanning(false))
-              }}
               onOpenFolder={() =>
                 void vmApi.openFolder().catch((e) => setError(parseDiagnostic(e)))
               }
@@ -977,9 +943,9 @@ export function VersionManagerWindow() {
       </div>
 
       {/* Floating notifications (never shift page layout; hide busy toast while modal shows spinner) */}
-      {((busyLabel && !showSysDialog && !confirmRevertAll) || error || toast) && (
+      {((busyLabel && !showSysDialog) || error || toast) && (
         <div className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-full max-w-sm flex-col gap-2">
-          {busyLabel && !showSysDialog && !confirmRevertAll && (
+          {busyLabel && !showSysDialog && (
             <div
               role="status"
               aria-live="polite"
@@ -1105,35 +1071,6 @@ export function VersionManagerWindow() {
         </div>
       )}
 
-      <CleanCacheDialog
-        open={cacheDialogOpen}
-        report={cacheReport}
-        scanning={cacheScanning}
-        busy={busy}
-        onCancel={() => setCacheDialogOpen(false)}
-        onConfirm={(itemIds) => {
-          void runAction('Cleaning selected cache files…', async () => {
-            const res = await vmApi.cleanCache(itemIds)
-            setCacheDialogOpen(false)
-            void vmApi
-              .scanCache()
-              .then((r) => setCacheReport(r))
-              .catch(() => undefined)
-            const freedMb = (res.freed_bytes / (1024 * 1024)).toFixed(1)
-            showToast(
-              `Cleaned ${res.removed_files} file${res.removed_files === 1 ? '' : 's'} (${freedMb} MB freed).`,
-            )
-            if (res.warnings.length > 0) {
-              setError({
-                problem: 'Some cache files could not be removed.',
-                cause: res.warnings.slice(0, 3).join('; '),
-                fix: 'Close any process using those files and try again.',
-              })
-            }
-          })
-        }}
-      />
-
       <SystemPriorityDialog
         open={showSysDialog}
         systemPriority={status?.system_priority ?? false}
@@ -1157,52 +1094,6 @@ export function VersionManagerWindow() {
           )
         }}
       />
-
-      {confirmRevertAll && (
-        <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="modal-panel w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl"
-          >
-            <div className="mb-2 flex items-center gap-2">
-              <ShieldAlert className="size-5 shrink-0 text-warning" />
-              <h2 className="text-base font-semibold">Remove OLS from Windows PATH?</h2>
-            </div>
-            <p className="mb-4 text-sm text-muted-foreground">
-              This removes OLS from both your <strong>User</strong> and <strong>System</strong>{' '}
-              Windows PATH. Windows will ask for administrator permission (UAC). Your installed
-              runtimes, sites, and databases will not be deleted.
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => setConfirmRevertAll(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                disabled={busy}
-                onClick={() =>
-                  void runAction('Removing OLS from Windows PATH…', async () => {
-                    const st = await vmApi.revertAll()
-                    setStatus(st)
-                    setConfirmRevertAll(false)
-                    showToast('Removed OLS from Windows PATH. Open a new terminal to apply.')
-                  })
-                }
-              >
-                {busy && <Loader2 className="size-3.5 animate-spin" />}
-                {busy ? 'Removing…' : 'Remove from PATH (Admin)'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {confirmDefault && (
         <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">

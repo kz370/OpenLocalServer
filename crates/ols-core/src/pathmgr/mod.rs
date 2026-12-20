@@ -148,6 +148,10 @@ pub fn managed_path_entries(paths: &AppPaths) -> Vec<PathBuf> {
     ]
 }
 
+fn default_auto_delete() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AliasStatus {
     pub name: String,
@@ -183,6 +187,8 @@ pub struct PathStatus {
     pub phprc_warning: Option<String>,
     #[serde(default)]
     pub pending_removals: Vec<PendingRemoval>,
+    #[serde(default = "default_auto_delete")]
+    pub auto_delete_old_patches: bool,
     pub path_ok: bool,
     pub system_priority: bool,
     pub shadowed: Vec<Shadow>,
@@ -402,9 +408,8 @@ impl PathMgr {
     /// Read current PATH manager status, self-healing missing alias shims when target exists,
     /// and flushing any pending patch removals whose processes have exited.
     pub fn status(&self) -> Result<PathStatus, Diagnostic> {
-        let initial_state = state::load(&self.state_path())?;
-        if !initial_state.pending_removals.is_empty() {
-            let _ = migrate::flush_pending_removals(&self.paths, &self.rt);
+        if migrate::has_auto_delete_candidates(&self.paths, &self.rt) {
+            let _ = migrate::flush_pending_removals(&self.paths, self.rt.clone());
         }
         let mut st = state::load(&self.state_path())?;
         let mut defaults = BTreeMap::new();
@@ -579,6 +584,7 @@ impl PathMgr {
             composer_php,
             phprc_warning,
             pending_removals: st.pending_removals,
+            auto_delete_old_patches: st.auto_delete_old_patches,
             path_ok,
             system_priority: st.system_priority,
             shadowed,
@@ -653,7 +659,18 @@ impl PathMgr {
     }
 
     pub fn flush_pending_removals(&self) -> Vec<String> {
-        migrate::flush_pending_removals(&self.paths, &self.rt)
+        migrate::flush_pending_removals(&self.paths, self.rt.clone())
+    }
+
+    /// Persist whether kept old patches should be auto-deleted once no process uses them.
+    /// Enabling this immediately flushes any idle pending removals.
+    pub fn set_auto_delete_old_patches(&self, enabled: bool) -> Result<PathStatus, Diagnostic> {
+        let _guard = lock::acquire()?;
+        let mut st = state::load(&self.state_path())?;
+        st.auto_delete_old_patches = enabled;
+        state::save(&self.state_path(), &st)?;
+        drop(_guard);
+        self.status()
     }
 
     /// Enable `site-packages` and install `pip` into an OLS-managed Python version.

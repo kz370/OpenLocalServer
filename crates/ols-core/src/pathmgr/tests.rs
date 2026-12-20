@@ -922,6 +922,44 @@ fn pending_removal_auto_flushes_when_idle() {
     let status = mgr.status().unwrap();
     assert!(!old_php.exists());
     assert!(status.pending_removals.is_empty());
+
+    // When auto_delete_old_patches is off, pending removals are kept until re-enabled.
+    let old_php2 = fake_install(dir.path(), "php", "8.5.12", "php.exe");
+    let st = mgr.set_auto_delete_old_patches(false).unwrap();
+    assert!(!st.auto_delete_old_patches);
+    migrate::mark_pending_removal(mgr.paths(), Tool::Php, "8.5.12", Some("8.5.14"));
+    let st = mgr.status().unwrap();
+    assert!(old_php2.exists());
+    assert_eq!(st.pending_removals.len(), 1);
+
+    let st = mgr.set_auto_delete_old_patches(true).unwrap();
+    assert!(st.auto_delete_old_patches);
+    assert!(!old_php2.exists());
+    assert!(st.pending_removals.is_empty());
+}
+
+#[test]
+fn auto_delete_cleans_unreferenced_older_patches_and_keeps_aliased_ones() {
+    let (dir, mgr, _store) = make_mgr(r"C:\Windows\System32", r"C:\Windows\System32");
+    let old_unaliased = fake_install(dir.path(), "php", "8.5.12-1", "php.exe");
+    let old_aliased = fake_install(dir.path(), "php", "8.5.13", "php.exe");
+    let newest = fake_install(dir.path(), "php", "8.5.14", "php.exe");
+
+    let mut st = PathState::default();
+    st.auto_delete_old_patches = true;
+    st.aliases.push(Alias {
+        name: "php8513".into(),
+        tool: "php".into(),
+        version: "8.5.13".into(),
+    });
+    state::save(&mgr.state_path(), &st).unwrap();
+
+    // Unaliased older patch (even without pending_removals entry) is auto-deleted;
+    // aliased older patch and newest patch are kept.
+    let _ = mgr.status().unwrap();
+    assert!(!old_unaliased.exists());
+    assert!(old_aliased.exists());
+    assert!(newest.exists());
 }
 
 #[test]

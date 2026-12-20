@@ -176,14 +176,87 @@ pub fn clear_pending_removal(paths: &AppPaths, tool: Tool, version: &str) {
     }
 }
 
-/// Try to remove any old patches previously marked "Pending removal" once no process is
-/// using them and no alias or default still points at them. Returns removed `<tool>@<version>` IDs.
-pub fn flush_pending_removals(paths: &AppPaths, rt: &RuntimeManager) -> Vec<String> {
+fn branch_key_for_tool(tool: Tool, version: &str) -> String {
+    let core = version.trim().trim_start_matches(['v', 'V']);
+    let core = core.split('-').next().unwrap_or(core);
+    let mut parts = core.split('.');
+    let major = parts.next().unwrap_or(core);
+    match tool {
+        Tool::Node => major.to_string(),
+        Tool::Python | Tool::Php => match parts.next() {
+            Some(minor) => format!("{major}.{minor}"),
+            None => major.to_string(),
+        },
+    }
+}
+
+/// Find older installed patches superseded by a strictly newer installed patch in the same
+/// release line (Node `major`, Python/PHP `major.minor`).
+pub fn find_superseded_installed(rt: &RuntimeManager) -> Vec<(Tool, String, String)> {
+    let mut out = Vec::new();
+    for tool in Tool::ALL {
+        let installed = rt.installed_versions(tool.id());
+        if installed.len() < 2 {
+            continue;
+        }
+        let mut newest_by_branch: std::collections::BTreeMap<String, String> =
+            std::collections::BTreeMap::new();
+        for v in &installed {
+            let key = branch_key_for_tool(tool, v);
+            let replace = newest_by_branch.get(&key).is_none_or(|cur| {
+                crate::runtime::compare_versions(v, cur) == std::cmp::Ordering::Greater
+            });
+            if replace {
+                newest_by_branch.insert(key, v.clone());
+            }
+        }
+        for v in installed {
+            let key = branch_key_for_tool(tool, &v);
+            if let Some(newest) = newest_by_branch.get(&key) {
+                if crate::runtime::compare_versions(newest, &v) == std::cmp::Ordering::Greater {
+                    out.push((tool, v, newest.clone()));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Returns `true` when there are pending removals OR duplicate-branch installed patches
+/// worth checking (cheap check so `status()` avoids calling `sysinfo` on idle polls).
+pub fn has_auto_delete_candidates(paths: &AppPaths, rt: &RuntimeManager) -> bool {
+    let sp = state_file(paths);
+    let Ok(st) = state::load(&sp) else {
+        return false;
+    };
+    if !st.auto_delete_old_patches {
+        return false;
+    }
+    if !st.pending_removals.is_empty() {
+        return true;
+    }
+    find_superseded_installed(rt)
+        .into_iter()
+        .any(|(tool, ver, _)| {
+            let is_default = st.defaults.get(tool.id()).map(String::as_str) == Some(ver.as_str());
+            let has_alias = st
+                .aliases
+                .iter()
+                .any(|a| a.tool == tool.id() && a.version == ver);
+            !is_default && !has_alias
+        })
+}
+
+/// Try to remove any old patches marked "Pending removal" AND any unreferenced idle older
+/// patches superseded by a newer patch in the same release line, once no process is using
+/// them and no alias or default still points at them.
+/// Returns removed `<tool>@<version>` IDs.
+pub fn flush_pending_removals(paths: &AppPaths, rt: Arc<RuntimeManager>) -> Vec<String> {
     let sp = state_file(paths);
     let Ok(st) = state::load(&sp) else {
         return Vec::new();
     };
-    if st.pending_removals.is_empty() {
+    if !st.auto_delete_old_patches {
         return Vec::new();
     }
 
@@ -241,6 +314,42 @@ pub fn flush_pending_removals(paths: &AppPaths, rt: &RuntimeManager) -> Vec<Stri
             }
         }
     }
+
+    // Also migrate and remove unreferenced idle older patches superseded by a newer patch
+    // in the same release line (never touches defaults, aliased versions, or running ones).
+    if let Ok(latest) = state::load(&sp) {
+        if latest.auto_delete_old_patches {
+            for (tool, old_v, new_v) in find_superseded_installed(&rt) {
+                let id = format!("{}@{old_v}", tool.id());
+                if removed_ids.contains(&id) {
+                    continue;
+                }
+                let is_default =
+                    latest.defaults.get(tool.id()).map(String::as_str) == Some(old_v.as_str());
+                let has_alias = latest
+                    .aliases
+                    .iter()
+                    .any(|a| a.tool == tool.id() && a.version == old_v);
+                if is_default || has_alias {
+                    continue;
+                }
+                let old_dir = rt.version_dir(tool.id(), &old_v);
+                if !old_dir.exists() || !find_running_in_dir(&old_dir).is_empty() {
+                    continue;
+                }
+                // Preserve any user overrides/extensions before deleting.
+                let _ = migrate_patch_state(paths, rt.clone(), tool, &old_v, &new_v);
+                if rt.remove(tool.id(), &old_v).is_ok() {
+                    if tool == Tool::Php {
+                        crate::php::cleanup_removed_ini_dir(paths, &old_v);
+                    }
+                    clear_pending_removal(paths, tool, &old_v);
+                    removed_ids.push(id);
+                }
+            }
+        }
+    }
+
     removed_ids
 }
 

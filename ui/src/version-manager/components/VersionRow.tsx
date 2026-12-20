@@ -120,7 +120,12 @@ export function VersionRow({
         ) : null}
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 gap-1.5',
+          isDefault ? 'flex-col items-start' : 'flex-wrap items-center',
+        )}
+      >
         {isDefault && (
           <div
             className="inline-flex h-7 items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 px-2.5 text-[11px] text-foreground"
@@ -147,7 +152,7 @@ export function VersionRow({
           <div
             className={cn(
               'inline-flex h-7 max-w-full items-center justify-between gap-2 rounded-md border px-2.5 text-[11px]',
-              isDefault ? 'w-auto' : 'w-56',
+              'w-56',
               primaryAlias
                 ? primaryAlias.broken
                   ? 'border-destructive/50 bg-destructive/10 text-destructive'
@@ -237,70 +242,74 @@ export function VersionRow({
           </div>
         )}
 
-        {extraAliases.map((a) => (
-          <div
-            key={a.name}
-            className={cn(
-              'inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-[11px]',
-              a.broken
-                ? 'border-destructive/50 bg-destructive/10 text-destructive'
-                : 'border-border/80 bg-muted/45 text-foreground',
-            )}
-            title={a.warning ?? `Command alias: ${a.name} (click to edit)`}
-          >
-            {a.broken && (
-              <button
-                type="button"
-                onClick={() => onEditAlias(a)}
-                disabled={isDisabled}
-                aria-label={`Repair ${a.name}`}
-                title="Repair alias"
-                className="cursor-pointer rounded p-0.5 text-warning transition-colors hover:bg-warning/15 disabled:opacity-40"
+        {extraAliases.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {extraAliases.map((a) => (
+              <div
+                key={a.name}
+                className={cn(
+                  'inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-[11px]',
+                  a.broken
+                    ? 'border-destructive/50 bg-destructive/10 text-destructive'
+                    : 'border-border/80 bg-muted/45 text-foreground',
+                )}
+                title={a.warning ?? `Command alias: ${a.name} (click to edit)`}
               >
-                <Wrench className="size-3" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onEditAlias(a)}
-              disabled={isDisabled}
-              className="cursor-pointer font-mono font-medium hover:underline disabled:opacity-40"
-            >
-              {a.name}
-            </button>
-            <button
-              type="button"
-              onClick={() => onEditAlias(a)}
-              disabled={isDisabled}
-              aria-label={`Edit alias ${a.name}`}
-              title={`Edit alias "${a.name}"`}
-              className="cursor-pointer rounded p-0.5 text-sky-400 transition-colors hover:bg-sky-500/15 disabled:opacity-40"
-            >
-              <Pencil className="size-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => copyName(a.name)}
-              aria-label={`Copy ${a.name}`}
-              title={`Copy ${a.name}`}
-              className="cursor-pointer rounded p-0.5 text-muted-foreground hover:text-primary"
-            >
-              {copied === a.name ? (
-                <Check className="size-3 text-success" />
-              ) : (
-                <Copy className="size-3" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => onRemoveAlias(a.name)}
-              aria-label={`Remove alias ${a.name}`}
-              className="cursor-pointer rounded p-0.5 text-muted-foreground hover:text-destructive"
-            >
-              <X className="size-3" />
-            </button>
+                {a.broken && (
+                  <button
+                    type="button"
+                    onClick={() => onEditAlias(a)}
+                    disabled={isDisabled}
+                    aria-label={`Repair ${a.name}`}
+                    title="Repair alias"
+                    className="cursor-pointer rounded p-0.5 text-warning transition-colors hover:bg-warning/15 disabled:opacity-40"
+                  >
+                    <Wrench className="size-3" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onEditAlias(a)}
+                  disabled={isDisabled}
+                  className="cursor-pointer font-mono font-medium hover:underline disabled:opacity-40"
+                >
+                  {a.name}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onEditAlias(a)}
+                  disabled={isDisabled}
+                  aria-label={`Edit alias ${a.name}`}
+                  title={`Edit alias "${a.name}"`}
+                  className="cursor-pointer rounded p-0.5 text-sky-400 transition-colors hover:bg-sky-500/15 disabled:opacity-40"
+                >
+                  <Pencil className="size-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => copyName(a.name)}
+                  aria-label={`Copy ${a.name}`}
+                  title={`Copy ${a.name}`}
+                  className="cursor-pointer rounded p-0.5 text-muted-foreground hover:text-primary"
+                >
+                  {copied === a.name ? (
+                    <Check className="size-3 text-success" />
+                  ) : (
+                    <Copy className="size-3" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRemoveAlias(a.name)}
+                  aria-label={`Remove alias ${a.name}`}
+                  className="cursor-pointer rounded p-0.5 text-muted-foreground hover:text-destructive"
+                >
+                  <X className="size-3" />
+                </button>
+              </div>
+            ))}
           </div>
-        ))}
+        )}
       </div>
 
       <div className="flex shrink-0 items-center justify-end gap-2">

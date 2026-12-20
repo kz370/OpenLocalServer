@@ -72,6 +72,7 @@ export interface PathStatus {
   composer_php?: ComposerPhpInfo | null
   phprc_warning?: string | null
   pending_removals?: PendingRemoval[]
+  auto_delete_old_patches?: boolean
   path_ok: boolean
   system_priority: boolean
   shadowed: Shadow[]
@@ -432,6 +433,8 @@ export const vmApi = {
   getTheme: () => invoke<unknown>('vm_get_theme'),
   getMcpWrite: () => invoke<boolean>('vm_get_mcp_write'),
   setMcpWrite: (enabled: boolean) => invoke<void>('vm_set_mcp_write', { enabled }),
+  setAutoDeleteOldPatches: (enabled: boolean) =>
+    invoke<PathStatus>('vm_set_auto_delete_old_patches', { enabled }),
   getCloseToTray: () => invoke<boolean>('vm_get_close_to_tray'),
   setCloseToTray: (enabled: boolean) => invoke<void>('vm_set_close_to_tray', { enabled }),
 }

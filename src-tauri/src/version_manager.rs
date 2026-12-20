@@ -358,6 +358,7 @@ fn run_version_manager() {
             vm_get_theme,
             vm_get_mcp_write,
             vm_set_mcp_write,
+            vm_set_auto_delete_old_patches,
             vm_get_close_to_tray,
             vm_set_close_to_tray,
             vm_close_window,
@@ -1071,6 +1072,24 @@ fn vm_get_mcp_write(state: State<'_, VmState>) -> bool {
 #[tauri::command]
 fn vm_set_mcp_write(enabled: bool, state: State<'_, VmState>) -> Result<(), Diagnostic> {
     pathmgr::set_mcp_write_enabled(&state.paths, enabled)
+}
+
+#[tauri::command]
+async fn vm_set_auto_delete_old_patches(
+    enabled: bool,
+    state: State<'_, VmState>,
+) -> Result<PathStatus, Diagnostic> {
+    let paths = state.paths.clone();
+    let rt = state.rt.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        PathMgr::system(paths, rt).set_auto_delete_old_patches(enabled)
+    })
+    .await
+    .map_err(|e| Diagnostic {
+        problem: "Could not save auto-delete setting.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?
 }
 
 const VM_TRAY_ID: &str = "vm-tray";

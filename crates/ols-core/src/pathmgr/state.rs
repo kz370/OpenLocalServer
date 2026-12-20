@@ -52,6 +52,13 @@ pub struct PathState {
     /// Old patch versions kept after an update because a process was still using them.
     #[serde(default)]
     pub pending_removals: Vec<PendingRemoval>,
+    /// Automatically remove kept old patches once no process is using them.
+    #[serde(default = "default_true")]
+    pub auto_delete_old_patches: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_schema() -> u32 {
@@ -68,6 +75,7 @@ impl Default for PathState {
             system_priority: false,
             backup_taken: false,
             pending_removals: Vec::new(),
+            auto_delete_old_patches: true,
         }
     }
 }
