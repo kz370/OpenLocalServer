@@ -221,6 +221,15 @@ impl PathMgr {
         managed_path_entries(&self.paths)
     }
 
+    /// Only the managed PATH entries that currently exist on disk, so we never add dead
+    /// folders (such as `current\python` when no default Python is selected) to PATH.
+    fn active_entries(&self) -> Vec<PathBuf> {
+        self.our_entries()
+            .into_iter()
+            .filter(|p| p.exists())
+            .collect()
+    }
+
     fn tool_runtimes_dir(&self, tool: Tool) -> PathBuf {
         self.paths.runtimes_dir().join(tool.id())
     }
@@ -412,6 +421,12 @@ impl PathMgr {
         }
 
         let our_dirs = self.our_entries();
+        let active_dirs = self.active_entries();
+        let check_dirs = if active_dirs.is_empty() {
+            &our_dirs
+        } else {
+            &active_dirs
+        };
         let (user_path, _) = self
             .store
             .read(EnvScope::User)
@@ -420,8 +435,8 @@ impl PathMgr {
             .store
             .read(EnvScope::System)
             .unwrap_or_else(|_| (String::new(), RegKind::ExpandSz));
-        let path_ok = pathstr::contains_all(&user_path, &our_dirs)
-            || pathstr::contains_all_first(&sys_path, &our_dirs);
+        let path_ok = pathstr::contains_all(&user_path, check_dirs)
+            || pathstr::contains_all_first(&sys_path, check_dirs);
 
         let sys_entries = pathstr::split_entries(&sys_path);
         let tools_spec = [
@@ -574,12 +589,25 @@ impl PathMgr {
         })
     }
 
-    /// Idempotently prepend OLS's fixed directories to the user PATH.
+    /// Idempotently place only existing OLS directories on the user PATH and prune dead ones.
+    /// Skips adding duplicates when System PATH already has active OLS entries first.
     /// Broadcasts `WM_SETTINGCHANGE` only if the PATH string actually changed.
     pub fn ensure_path_entries(&self) -> Result<bool, Diagnostic> {
         let our_dirs = self.our_entries();
+        let active_dirs = self.active_entries();
+        let to_add = if active_dirs.is_empty() {
+            &our_dirs
+        } else {
+            &active_dirs
+        };
+        if let Ok((sys_cur, _)) = self.store.read(EnvScope::System) {
+            if pathstr::contains_all_first(&sys_cur, to_add) {
+                return Ok(false);
+            }
+        }
         let (current, kind) = self.store.read(EnvScope::User)?;
-        let updated = pathstr::prepend_unique(&current, &our_dirs);
+        let cleaned = pathstr::remove_ours(&current, &our_dirs);
+        let updated = pathstr::prepend_unique(&cleaned, to_add);
         if updated == current {
             return Ok(false);
         }
@@ -702,6 +730,7 @@ impl PathMgr {
             st.composer = None;
         }
         state::save(&self.state_path(), &st)?;
+        let _ = self.ensure_path_entries();
         self.status()
     }
 
@@ -870,15 +899,34 @@ impl PathMgr {
         self.status()
     }
 
-    /// Prepend OLS's managed entries to the system PATH (HKLM). Requires elevation.
+    /// Prepend existing OLS entries to the system PATH (HKLM), prune dead OLS entries,
+    /// and remove duplicate copies from the user PATH (HKCU). Requires elevation.
     pub fn apply_system_priority(&self) -> Result<PathStatus, Diagnostic> {
         let _guard = lock::acquire()?;
         let our_dirs = self.our_entries();
+        let active_dirs = self.active_entries();
+        let to_add = if active_dirs.is_empty() {
+            &our_dirs
+        } else {
+            &active_dirs
+        };
         let (current, kind) = self.store.read(EnvScope::System)?;
-        let updated = pathstr::prepend_unique(&current, &our_dirs);
+        let cleaned = pathstr::remove_ours(&current, &our_dirs);
+        let updated = pathstr::prepend_unique(&cleaned, to_add);
         let _ = envstore::backup_once(&backups_dir(&self.paths), self.store.as_ref(), true)?;
+        let mut changed = false;
         if updated != current {
             self.store.write(EnvScope::System, &updated, kind)?;
+            changed = true;
+        }
+        if let Ok((user_cur, user_kind)) = self.store.read(EnvScope::User) {
+            let user_updated = pathstr::remove_ours(&user_cur, &our_dirs);
+            if user_updated != user_cur && !user_updated.trim().is_empty() {
+                self.store.write(EnvScope::User, &user_updated, user_kind)?;
+                changed = true;
+            }
+        }
+        if changed {
             self.store.broadcast();
         }
         let mut st = state::load(&self.state_path())?;
@@ -907,14 +955,33 @@ impl PathMgr {
         self.status()
     }
 
-    /// Remove OLS's managed entries from the system PATH (HKLM). Requires elevation.
+    /// Remove OLS's managed entries from the system PATH (HKLM) and restore existing
+    /// OLS entries on the user PATH (HKCU) so commands keep working. Requires elevation.
     pub fn revert_system_priority(&self) -> Result<PathStatus, Diagnostic> {
         let _guard = lock::acquire()?;
         let our_dirs = self.our_entries();
+        let active_dirs = self.active_entries();
+        let to_add = if active_dirs.is_empty() {
+            &our_dirs
+        } else {
+            &active_dirs
+        };
         let (current, kind) = self.store.read(EnvScope::System)?;
         let updated = pathstr::remove_ours(&current, &our_dirs);
+        let mut changed = false;
         if updated != current {
             self.store.write(EnvScope::System, &updated, kind)?;
+            changed = true;
+        }
+        if let Ok((user_cur, user_kind)) = self.store.read(EnvScope::User) {
+            let cleaned = pathstr::remove_ours(&user_cur, &our_dirs);
+            let user_updated = pathstr::prepend_unique(&cleaned, to_add);
+            if user_updated != user_cur {
+                self.store.write(EnvScope::User, &user_updated, user_kind)?;
+                changed = true;
+            }
+        }
+        if changed {
             self.store.broadcast();
         }
         let mut st = state::load(&self.state_path())?;

@@ -923,3 +923,51 @@ fn pending_removal_auto_flushes_when_idle() {
     assert!(!old_php.exists());
     assert!(status.pending_removals.is_empty());
 }
+
+#[test]
+fn system_priority_moves_entries_between_user_and_system_without_duplicates() {
+    let (_dir, mgr, store) = make_mgr(r"C:\Tools", r"C:\Windows\System32");
+    let ours = mgr.our_entries();
+
+    // Start with OLS on User PATH.
+    assert!(mgr.ensure_path_entries().unwrap());
+    assert!(contains_all(&store.read(EnvScope::User).unwrap().0, &ours));
+
+    // Applying system priority puts OLS first on System PATH and removes User copies.
+    let st = mgr.apply_system_priority().unwrap();
+    assert!(st.system_priority);
+    assert!(contains_all_first(
+        &store.read(EnvScope::System).unwrap().0,
+        &ours
+    ));
+    let user_after_apply = store.read(EnvScope::User).unwrap().0;
+    assert_eq!(user_after_apply, r"C:\Tools");
+
+    // Calling ensure_path_entries while System priority is active must NOT re-add User duplicates.
+    assert!(!mgr.ensure_path_entries().unwrap());
+    assert_eq!(store.read(EnvScope::User).unwrap().0, r"C:\Tools");
+
+    // Reverting system priority removes System entries and restores User PATH entries.
+    let st = mgr.revert_system_priority().unwrap();
+    assert!(!st.system_priority);
+    assert_eq!(
+        store.read(EnvScope::System).unwrap().0,
+        r"C:\Windows\System32"
+    );
+    assert!(contains_all(&store.read(EnvScope::User).unwrap().0, &ours));
+}
+
+#[test]
+fn ensure_path_entries_skips_missing_dirs_when_active_dirs_exist() {
+    let (_dir, mgr, store) = make_mgr(r"C:\Tools", r"C:\Windows\System32");
+    let php_dir = current_dir(mgr.paths()).join("php");
+    std::fs::create_dir_all(&php_dir).unwrap();
+    let py_dir = current_dir(mgr.paths()).join("python");
+    let py_scripts = py_dir.join("Scripts");
+
+    assert!(mgr.ensure_path_entries().unwrap());
+    let user_path = store.read(EnvScope::User).unwrap().0;
+    assert!(user_path.contains(&php_dir.to_string_lossy().to_string()));
+    assert!(!user_path.contains(&py_dir.to_string_lossy().to_string()));
+    assert!(!user_path.contains(&py_scripts.to_string_lossy().to_string()));
+}

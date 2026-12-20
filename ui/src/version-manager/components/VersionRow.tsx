@@ -52,8 +52,10 @@ export function VersionRow({
 }) {
   const [copied, setCopied] = useState<string | null>(null)
   const isDisabled = busy || rowBusy
-  const primaryAlias = aliases[0] ?? null
-  const extraAliases = aliases.slice(1)
+  // The default row always shows the direct plain command (`php`, `node`, `python`)
+  // as its primary command; any custom aliases on that row stay visible next to it.
+  const primaryAlias = isDefault ? null : aliases[0] ?? null
+  const extraAliases = isDefault ? aliases : aliases.slice(1)
   // Only the newest installed patch in a minor line claims `olsc php@8.5`; older patches
   // show their exact version so two rows never look like the same command.
   const fallbackCmd = isDefault
@@ -126,7 +128,9 @@ export function VersionRow({
               ? primaryAlias.broken
                 ? 'border-destructive/50 bg-destructive/10 text-destructive'
                 : 'border-border/80 bg-muted/45 text-foreground'
-              : 'border-dashed border-border/70 bg-muted/25 text-muted-foreground',
+              : isDefault
+                ? 'border-primary/40 bg-primary/10 text-foreground'
+                : 'border-dashed border-border/70 bg-muted/25 text-muted-foreground',
           )}
           title={
             primaryAlias
