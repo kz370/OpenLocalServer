@@ -90,7 +90,9 @@ export function SystemPriorityDialog({
           <Button size="sm" onClick={onConfirm} disabled={busy}>
             {busy && <Loader2 className="size-3.5 animate-spin" />}
             {busy
-              ? 'Waiting for UAC…'
+              ? systemPriority
+                ? 'Removing…'
+                : 'Updating…'
               : systemPriority
                 ? 'Revert system PATH'
                 : 'Continue with Admin (UAC)'}

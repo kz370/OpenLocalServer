@@ -14,6 +14,7 @@ import { Markdown } from '@/components/ui/Markdown'
 import { ReleaseNotesView } from '@/components/ReleaseNotesView'
 import { ApiCard, SystemCard, UpdatesCard } from '@/components/ReleaseCards'
 import { AppCacheCard } from '@/components/settings/AppCacheCard'
+import { WindowsPathCard } from '@/components/settings/WindowsPathCard'
 import { PerformanceSettings } from '@/components/settings/PerformanceSettings'
 import { MigrationGuardSettings } from '@/components/project/BackupsPanel'
 import { DumpViewerSettings } from '@/components/project/DumpsPanel'
@@ -1159,6 +1160,7 @@ export function SettingsPage() {
             <>
               <ResourcesCard />
               <PerformanceSettings />
+              <WindowsPathCard />
               <AppCacheCard />
             </>
           )}

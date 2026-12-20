@@ -159,6 +159,7 @@ export function VersionManagerWindow() {
   const [error, setError] = useState<Diagnostic | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [showSysDialog, setShowSysDialog] = useState(false)
+  const [confirmRevertAll, setConfirmRevertAll] = useState(false)
   const [cacheDialogOpen, setCacheDialogOpen] = useState(false)
   const [cacheScanning, setCacheScanning] = useState(false)
   const [cacheReport, setCacheReport] = useState<CacheScanReport | null>(null)
@@ -804,6 +805,14 @@ export function VersionManagerWindow() {
                 })
               }}
               onOpenSystemPriority={() => setShowSysDialog(true)}
+              onRevertAllPath={() => setConfirmRevertAll(true)}
+              onRepairPath={() =>
+                void runAction('Adding OLS to Windows PATH…', async () => {
+                  const st = await vmApi.repairPath()
+                  setStatus(st)
+                  showToast('Added OLS to Windows PATH. Open a new terminal to apply.')
+                })
+              }
               cacheReport={cacheReport}
               cacheScanning={cacheScanning}
               onOpenCleanCache={() => {
@@ -967,10 +976,10 @@ export function VersionManagerWindow() {
         </main>
       </div>
 
-      {/* Floating notifications (never shift page layout) */}
-      {(busyLabel || error || toast) && (
+      {/* Floating notifications (never shift page layout; hide busy toast while modal shows spinner) */}
+      {((busyLabel && !showSysDialog && !confirmRevertAll) || error || toast) && (
         <div className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-full max-w-sm flex-col gap-2">
-          {busyLabel && (
+          {busyLabel && !showSysDialog && !confirmRevertAll && (
             <div
               role="status"
               aria-live="polite"
@@ -1134,9 +1143,7 @@ export function VersionManagerWindow() {
         onConfirm={() => {
           const apply = !(status?.system_priority ?? false)
           void runAction(
-            apply
-              ? 'Updating system PATH (waiting for administrator approval / UAC)…'
-              : 'Removing OLS from system PATH (waiting for administrator approval / UAC)…',
+            apply ? 'Updating system PATH…' : 'Removing OLS from system PATH…',
             async () => {
               const st = await vmApi.systemPriority(apply)
               setStatus(st)
@@ -1150,6 +1157,52 @@ export function VersionManagerWindow() {
           )
         }}
       />
+
+      {confirmRevertAll && (
+        <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="modal-panel w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl"
+          >
+            <div className="mb-2 flex items-center gap-2">
+              <ShieldAlert className="size-5 shrink-0 text-warning" />
+              <h2 className="text-base font-semibold">Remove OLS from Windows PATH?</h2>
+            </div>
+            <p className="mb-4 text-sm text-muted-foreground">
+              This removes OLS from both your <strong>User</strong> and <strong>System</strong>{' '}
+              Windows PATH. Windows will ask for administrator permission (UAC). Your installed
+              runtimes, sites, and databases will not be deleted.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirmRevertAll(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  void runAction('Removing OLS from Windows PATH…', async () => {
+                    const st = await vmApi.revertAll()
+                    setStatus(st)
+                    setConfirmRevertAll(false)
+                    showToast('Removed OLS from Windows PATH. Open a new terminal to apply.')
+                  })
+                }
+              >
+                {busy && <Loader2 className="size-3.5 animate-spin" />}
+                {busy ? 'Removing…' : 'Remove from PATH (Admin)'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {confirmDefault && (
         <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">

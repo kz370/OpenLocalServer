@@ -190,7 +190,7 @@ fn acquire_vm_single_instance() -> Option<windows::Win32::Foundation::HANDLE> {
 }
 
 #[cfg(windows)]
-fn run_elevated_system_action(action: &str) -> Result<(), Diagnostic> {
+pub(crate) fn run_elevated_system_action(action: &str) -> Result<(), Diagnostic> {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
@@ -208,6 +208,7 @@ fn run_elevated_system_action(action: &str) -> Result<(), Diagnostic> {
         "apply" => "--pathmgr-system apply",
         "revert" => "--pathmgr-system revert",
         "clear-phprc" => "--pathmgr-system clear-phprc",
+        "revert-all" => "--pathmgr-revert",
         other => {
             return Err(Diagnostic {
                 problem: format!("Unsupported elevated action \"{other}\"."),
@@ -232,13 +233,15 @@ fn run_elevated_system_action(action: &str) -> Result<(), Diagnostic> {
 
     let ok = unsafe { ShellExecuteExW(&mut sei) };
     if ok.is_err() {
+        let what = if action == "revert-all" {
+            "Windows PATH"
+        } else {
+            "System PATH priority"
+        };
         return Err(Diagnostic {
             problem: "You declined the admin prompt.".into(),
-            cause: "System PATH priority was not changed.".into(),
-            fix: Some(
-                "Your per-user PATH still works; system programs may take priority if installed."
-                    .into(),
-            ),
+            cause: format!("{what} was not changed."),
+            fix: Some("Accept the administrator (UAC) prompt to complete this change.".into()),
         });
     }
 
@@ -263,7 +266,7 @@ fn run_elevated_system_action(action: &str) -> Result<(), Diagnostic> {
 }
 
 #[cfg(not(windows))]
-fn run_elevated_system_action(_action: &str) -> Result<(), Diagnostic> {
+pub(crate) fn run_elevated_system_action(_action: &str) -> Result<(), Diagnostic> {
     Err(Diagnostic {
         problem: "System PATH priority is only supported on Windows.".into(),
         cause: "Cannot elevate on this OS.".into(),
@@ -335,6 +338,7 @@ fn run_version_manager() {
             vm_alias_list,
             vm_system_priority,
             vm_clear_system_phprc,
+            vm_revert_all,
             vm_repair_path,
             vm_install_pip,
             vm_migrate_patch,
@@ -692,25 +696,71 @@ fn vm_alias_list(state: State<'_, VmState>) -> Result<Vec<Alias>, Diagnostic> {
 }
 
 #[tauri::command]
-fn vm_system_priority(apply: bool, state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
-    if pathmgr::is_elevated() {
-        return if apply {
-            state.mgr().apply_system_priority()
-        } else {
-            state.mgr().revert_system_priority()
-        };
-    }
-    run_elevated_system_action(if apply { "apply" } else { "revert" })?;
-    state.mgr().status()
+async fn vm_system_priority(
+    apply: bool,
+    state: State<'_, VmState>,
+) -> Result<PathStatus, Diagnostic> {
+    let paths = state.paths.clone();
+    let rt = state.rt.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mgr = PathMgr::system(paths, rt);
+        if pathmgr::is_elevated() {
+            return if apply {
+                mgr.apply_system_priority()
+            } else {
+                mgr.revert_system_priority()
+            };
+        }
+        run_elevated_system_action(if apply { "apply" } else { "revert" })?;
+        mgr.status()
+    })
+    .await
+    .map_err(|e| Diagnostic {
+        problem: "Could not update system PATH.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?
 }
 
 #[tauri::command]
-fn vm_clear_system_phprc(state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
-    if pathmgr::is_elevated() {
-        return state.mgr().clear_system_phprc();
-    }
-    run_elevated_system_action("clear-phprc")?;
-    state.mgr().status()
+async fn vm_clear_system_phprc(state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
+    let paths = state.paths.clone();
+    let rt = state.rt.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mgr = PathMgr::system(paths, rt);
+        if pathmgr::is_elevated() {
+            return mgr.clear_system_phprc();
+        }
+        run_elevated_system_action("clear-phprc")?;
+        mgr.status()
+    })
+    .await
+    .map_err(|e| Diagnostic {
+        problem: "Could not remove system PHPRC.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?
+}
+
+#[tauri::command]
+async fn vm_revert_all(state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
+    let paths = state.paths.clone();
+    let rt = state.rt.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mgr = PathMgr::system(paths, rt);
+        if pathmgr::is_elevated() {
+            mgr.revert_all(true)?;
+        } else {
+            run_elevated_system_action("revert-all")?;
+        }
+        mgr.status()
+    })
+    .await
+    .map_err(|e| Diagnostic {
+        problem: "Could not remove OLS from Windows PATH.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?
 }
 
 #[tauri::command]

@@ -1778,6 +1778,58 @@ fn open_version_manager() -> Result<(), String> {
     launch_version_manager()
 }
 
+#[tauri::command]
+async fn pathmgr_status() -> Result<ols_core::pathmgr::PathStatus, ols_core::error::Diagnostic> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let paths = AppPaths::resolve();
+        let rt = std::sync::Arc::new(ols_core::runtime::RuntimeManager::new(paths.clone()));
+        ols_core::pathmgr::PathMgr::system(paths, rt).status()
+    })
+    .await
+    .map_err(|e| ols_core::error::Diagnostic {
+        problem: "Could not read Windows PATH status.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?
+}
+
+#[tauri::command]
+async fn pathmgr_revert_all() -> Result<ols_core::pathmgr::PathStatus, ols_core::error::Diagnostic>
+{
+    tauri::async_runtime::spawn_blocking(|| {
+        let paths = AppPaths::resolve();
+        let rt = std::sync::Arc::new(ols_core::runtime::RuntimeManager::new(paths.clone()));
+        let mgr = ols_core::pathmgr::PathMgr::system(paths, rt);
+        if ols_core::pathmgr::is_elevated() {
+            mgr.revert_all(true)?;
+        } else {
+            version_manager::run_elevated_system_action("revert-all")?;
+        }
+        mgr.status()
+    })
+    .await
+    .map_err(|e| ols_core::error::Diagnostic {
+        problem: "Could not remove OLS from Windows PATH.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?
+}
+
+#[tauri::command]
+async fn pathmgr_repair() -> Result<ols_core::pathmgr::PathStatus, ols_core::error::Diagnostic> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let paths = AppPaths::resolve();
+        let rt = std::sync::Arc::new(ols_core::runtime::RuntimeManager::new(paths.clone()));
+        ols_core::pathmgr::PathMgr::system(paths, rt).repair_path()
+    })
+    .await
+    .map_err(|e| ols_core::error::Diagnostic {
+        problem: "Could not add OLS to Windows PATH.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Standalone PATH Version Manager & headless cleanup/elevation flags.
@@ -2332,7 +2384,10 @@ pub fn run() {
             run_command,
             run_health_check,
             request_exit,
-            open_version_manager
+            open_version_manager,
+            pathmgr_status,
+            pathmgr_revert_all,
+            pathmgr_repair
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

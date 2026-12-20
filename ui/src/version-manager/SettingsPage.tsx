@@ -1,4 +1,4 @@
-import { FolderOpen, Loader2, Minimize2, ShieldAlert, Sparkles, Trash2 } from 'lucide-react'
+import { FolderOpen, Loader2, Minimize2, Plus, ShieldAlert, Sparkles, Terminal, Trash2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -16,6 +16,8 @@ export function SettingsPage({
   cacheReport,
   cacheScanning,
   onOpenSystemPriority,
+  onRevertAllPath,
+  onRepairPath,
   onOpenCleanCache,
   onOpenFolder,
 }: {
@@ -30,6 +32,8 @@ export function SettingsPage({
   cacheReport: { total_bytes: number } | null
   cacheScanning: boolean
   onOpenSystemPriority: () => void
+  onRevertAllPath: () => void
+  onRepairPath: () => void
   onOpenCleanCache: () => void
   onOpenFolder: () => void
 }) {
@@ -134,6 +138,45 @@ export function SettingsPage({
             {busy && <Loader2 className="size-3.5 animate-spin" />}
             {status?.system_priority ? 'Revert system PATH…' : 'Take priority…'}
           </Button>
+        </div>
+      </section>
+
+      <section className="rounded-lg border border-border bg-card p-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Terminal className="mt-0.5 size-4 shrink-0 text-primary" />
+            <div>
+              <h2 className="text-sm font-medium text-foreground">Windows PATH</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {status?.path_ok
+                  ? 'OLS is registered on your Windows PATH. Removing clears both User and System entries (requires Admin/UAC). Installed runtimes are kept.'
+                  : 'OLS is not currently on your Windows PATH. Click Add to PATH to restore it.'}
+              </p>
+            </div>
+          </div>
+          {status?.path_ok ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={onRevertAllPath}
+              className="gap-1.5 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 className="size-3.5" />
+              Remove from PATH…
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={onRepairPath}
+              className="gap-1.5"
+            >
+              <Plus className="size-3.5" />
+              Add to PATH
+            </Button>
+          )}
         </div>
       </section>
 

@@ -29,12 +29,12 @@ export function PathStatusBanner({
           <div>
             <p className="font-medium text-foreground">OLS PATH entries are missing</p>
             <p className="text-xs text-muted-foreground">
-              Set a default version or click Repair to add OLS back to your user PATH.
+              OLS is not on your Windows PATH. Click Add to PATH to restore it.
             </p>
           </div>
         </div>
         <Button size="sm" variant="outline" onClick={onRepair} disabled={busy}>
-          Repair
+          Add to PATH
         </Button>
       </div>
     )
