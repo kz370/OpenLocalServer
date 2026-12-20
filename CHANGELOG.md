@@ -14,12 +14,13 @@ Minor release. Full notes: [`release-notes/v2.15.0.md`](./release-notes/v2.15.0.
 - Safe patch updates ask whether to keep the old patch, stop listed services and replace it, or cancel.
 - Kept old patches show **Pending removal** and are removed automatically once stopped.
 - Older patches in the same minor line are clearly labeled and removable via **Clean old patches**.
+- Added **Remove from PATH…** / **Add to PATH** controls in both **Settings → Resources** and **Version Manager**.
 
 ### Fixed
 - Fixed PHP extensions breaking after updating PHP to a new patch version.
 - Old PHP config files are now cleaned up automatically when a version is removed (custom overrides are kept).
 - Composer now always uses the active default PHP config, even if an old `PHPRC` variable exists.
-- Version Manager checks for updates when opening a runtime and fixes overflow in the system priority dialog.
+- Version Manager checks for updates when opening a runtime, fixes overflow in the system priority dialog, and shows clearer progress during admin PATH changes.
 
 ## [2.14.0] — 2026-12-14
 

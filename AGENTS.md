@@ -98,3 +98,9 @@ These rules apply to every code change, feature, bug fix, and refactoring.
 10. **Security Review:** Before finalizing any change, review the modified code for newly introduced vulnerabilities, unintended side effects, and regressions.
 
 **Golden Rule:** Every change must be secure, tested, and backward-compatible wherever possible. Never sacrifice security or existing functionality for convenience.
+
+## 7. Commit & Push Workflow (binding)
+
+- After completing and verifying a requested change (quality gates green, specs synced, and release notes updated when applicable), **always commit and push** to the current working branch without waiting to be asked again.
+- Follow Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`).
+- Never push directly to `main` unless the user explicitly asks.
