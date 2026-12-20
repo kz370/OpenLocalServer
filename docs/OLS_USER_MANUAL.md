@@ -1,6 +1,6 @@
 # OpenLocalServer (OLS) — Comprehensive User Manual & Operations Guide
 
-> **Version:** 2.14.0
+> **Version:** 2.14.1
 > **Platform:** Windows 10 / Windows 11 (64-bit)  
 > **License:** GPL-3.0-only  
 > **CLI Binary:** `olsc`  
@@ -26,7 +26,7 @@
 14. [AI Assistant & Model Context Protocol (MCP)](#14-ai-assistant--model-context-protocol-mcp)
 15. [Command Line Interface (CLI — `olsc`)](#15-command-line-interface-cli--olsc)
 16. [Keyboard Shortcuts, Settings, Themes & Documentation](#16-keyboard-shortcuts-settings-themes--documentation)
-17. [Version 2.14.0 Specific Notes & What's New](#17-version-2140-specific-notes--whats-new)
+17. [Version 2.14.1 Specific Notes & What's New](#17-version-2141-specific-notes--whats-new)
 
 ---
 
@@ -427,7 +427,13 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 
 ---
 
-## 17. Version 2.14.0 Specific Notes & What's New
+## 17. Version 2.14.1 Specific Notes & What's New
+
+### What's New in v2.14.1
+- **Added:** **Version Manager** now shows which PHP version Composer is using.
+- **Fixed:** Fixed PHP extensions breaking after updating PHP to a new patch version.
+- **Fixed:** Old PHP config files are now cleaned up automatically when a version is removed (custom overrides are kept).
+- **Fixed:** Composer now always uses the active default PHP config, even if an old `PHPRC` variable exists.
 
 ### What's New in v2.14.0
 - **Fixed:** Installer no longer deletes `ols-vm.exe` after setup, and stops `ols-mcp.exe` and `ols-vm.exe` cleanly before upgrades.

@@ -1,7 +1,7 @@
 # RUNTIME
 
 ## Files to Process
-Total meaningful source files: 394 (excluding target/, node_modules/, .git/, dist/, data/services/postgres runtime data, icon bulk).
+Total meaningful source files: 395 (excluding target/, node_modules/, .git/, dist/, data/services/postgres runtime data, icon bulk).
 
 ### Rust core (crates/ols-core/src, 91 files)
 - src/lib.rs, app/ (mod.rs, domains.rs, projects.rs, quickapp.rs, system.rs, web.rs, tests.rs), command/ (mod.rs, types.rs, dispatch.rs, tests.rs), control.rs, api.rs, paths.rs, settings.rs, secrets.rs, db.rs
@@ -76,6 +76,8 @@ ui/src/lib/cache.ts added 2026-11-01; Files Processed is now 261, matching Files
 ui/src/lib/notify.ts, ui/src/components/NotificationHost.tsx, ui/src/components/NotificationsPopover.tsx added 2026-11-01; Files Processed is now 264, matching Files to Process.
 
 ## Log
+- [2026-12-20] chore(release): Bumped app version `2.14.0` -> `2.14.1` across manifests (`Cargo.toml`, `Cargo.lock` including `ols-version-manager`, `src-tauri/tauri.conf.json`, `ui/package.json`, `ui/package-lock.json`), `README.md`, `index.html`, `CHANGELOG.md`, `release-notes/v2.14.1.md`, `ui/src/pages/Settings.tsx`, and both user manuals (helper kept at `2.12.0`). Added `release-notes/v2.14.1.md`; Files Processed is now 395, matching Files to Process.
+- [2026-12-20] fix(php,pathmgr,vm): Mirrored generated `php.ini` into OLS-managed `runtimes/php/<version>/php.ini` (and refreshed on extension/xdebug changes), added `cleanup_removed_ini_dir` on PHP removal to drop stale `php.ini`/`opcache/` (and template-only dirs), added `EnvStore::read_var`/`delete_var` to auto-clear OLS-managed User `PHPRC` and warn on stale System `PHPRC`, added `current/php-ini` junction and `PHPRC`-isolated Composer shims with self-healing, and exposed `composer_php` (`ComposerPhpInfo`) and `phprc_warning` in VM `ToolPage.tsx` and `PathStatusBanner.tsx` (branch `release/v2.14.1`). Updated `specs/data_models.txt` and `specs/full_documentation.md`. No new files; Files Processed remains 394, matching Files to Process.
 - [2026-11-09] fix(ui): GlobalTooltipHost now runs a MutationObserver that migrates every `title` attribute (existing, added or changed) to `data-tooltip` so the native browser tooltip never shows anywhere in the app. Updated full_documentation.md note on tooltip behavior. No new files; Files Processed remains 393, matching Files to Process.
 - [2026-11-09] fix(ui): DiagnosticsCard truncation tooltip now uses data-tooltip (app tooltip) instead of native title, so the browser tooltip no longer appears alongside it. No new files; no other spec content affected. Files Processed remains 393, matching Files to Process.
 - [2026-11-09] fix(ui): DiagnosticsCard detail tooltip now only appears when the text is actually truncated. No new files; no other spec content affected. Files Processed remains 393, matching Files to Process.

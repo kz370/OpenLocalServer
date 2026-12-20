@@ -35,6 +35,7 @@ struct ToolListResponse {
     default: Option<String>,
     aliases: Vec<pathmgr::AliasStatus>,
     composer: Option<pathmgr::ComposerState>,
+    composer_php: Option<pathmgr::ComposerPhpInfo>,
     pip_installed: bool,
 }
 
@@ -508,6 +509,7 @@ async fn vm_list(tool: String, state: State<'_, VmState>) -> Result<ToolListResp
             default,
             aliases,
             composer: status.composer,
+            composer_php: status.composer_php,
             pip_installed,
         })
     })
@@ -699,13 +701,15 @@ fn vm_repair_path(state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
 async fn vm_install_pip(version: String, state: State<'_, VmState>) -> Result<(), Diagnostic> {
     let paths = state.paths.clone();
     let rt = state.rt.clone();
-    tauri::async_runtime::spawn_blocking(move || PathMgr::system(paths, rt).ensure_python_pip(&version))
-        .await
-        .map_err(|e| Diagnostic {
-            problem: "Could not install pip.".into(),
-            cause: e.to_string(),
-            fix: None,
-        })?
+    tauri::async_runtime::spawn_blocking(move || {
+        PathMgr::system(paths, rt).ensure_python_pip(&version)
+    })
+    .await
+    .map_err(|e| Diagnostic {
+        problem: "Could not install pip.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?
 }
 
 #[tauri::command]

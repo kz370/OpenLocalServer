@@ -261,6 +261,9 @@ impl Core {
                         }
                         return Err(CoreError::ServiceError(error));
                     }
+                    if id == "php" {
+                        crate::php::cleanup_removed_ini_dir(&i.paths, &version);
+                    }
                     Ok(R::Ok)
                 }
 

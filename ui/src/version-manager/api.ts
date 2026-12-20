@@ -28,10 +28,19 @@ export interface ComposerState {
   sha256: string
 }
 
+export interface ComposerPhpInfo {
+  version: string
+  ini_dir?: string | null
+  healthy: boolean
+  phprc_override?: string | null
+}
+
 export interface PathStatus {
   defaults: Record<string, string | null>
   aliases: AliasStatus[]
   composer?: ComposerState | null
+  composer_php?: ComposerPhpInfo | null
+  phprc_warning?: string | null
   path_ok: boolean
   system_priority: boolean
   shadowed: Shadow[]
@@ -45,6 +54,7 @@ export interface ToolListResponse {
   default: string | null
   aliases: AliasStatus[]
   composer?: ComposerState | null
+  composer_php?: ComposerPhpInfo | null
   pip_installed?: boolean
 }
 

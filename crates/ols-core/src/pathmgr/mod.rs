@@ -158,11 +158,29 @@ pub struct AliasStatus {
     pub warning: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComposerPhpInfo {
+    /// Active default PHP version invoked via `current/php/php.exe`.
+    pub version: String,
+    /// Directory containing the `php.ini` loaded by Composer, when present.
+    #[serde(default)]
+    pub ini_dir: Option<String>,
+    /// True when the backing `php.exe` and `php.ini` exist and no conflicting global `PHPRC` remains.
+    pub healthy: bool,
+    /// Set when a global `PHPRC` overrides or conflicts with the active PHP version.
+    #[serde(default)]
+    pub phprc_override: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PathStatus {
     pub defaults: BTreeMap<String, Option<String>>,
     pub aliases: Vec<AliasStatus>,
     pub composer: Option<ComposerState>,
+    #[serde(default)]
+    pub composer_php: Option<ComposerPhpInfo>,
+    #[serde(default)]
+    pub phprc_warning: Option<String>,
     pub path_ok: bool,
     pub system_priority: bool,
     pub shadowed: Vec<Shadow>,
@@ -207,6 +225,118 @@ impl PathMgr {
 
     fn junction_path(&self, tool: Tool) -> PathBuf {
         current_dir(&self.paths).join(tool.id())
+    }
+
+    fn php_ini_junction_path(&self) -> PathBuf {
+        current_dir(&self.paths).join("php-ini")
+    }
+
+    /// Ensure `services/php/<version>/php.ini` (and its managed runtime mirror) exist and
+    /// `pathmgr/current/php-ini` points at `services/php/<version>`.
+    fn ensure_php_ini_ready(&self, version: &str) -> Result<PathBuf, Diagnostic> {
+        let services_php = self.paths.services_dir().join("php");
+        let target = services_php.join(version);
+        if self.rt.binary_path("php", version).is_some() {
+            let supervisor = Arc::new(crate::process::ProcessSupervisor::new());
+            let pools = crate::php::PhpPools::new(self.paths.clone(), self.rt.clone(), supervisor);
+            if let Err(e) = pools.write_ini(version) {
+                tracing::warn!(version = %version, error = %e, "could not generate php.ini for default PHP");
+            }
+        }
+        if target.is_dir() {
+            junction::retarget(&self.php_ini_junction_path(), &target, &services_php)?;
+        }
+        Ok(target)
+    }
+
+    /// If `raw` points inside OLS's `<data>/services/php/<version>`, return `<version>`.
+    /// Never matches files at the root of `services/php/` or paths outside OLS.
+    fn extract_ols_php_ini_version(&self, raw: &str) -> Option<String> {
+        let root = self
+            .paths
+            .services_dir()
+            .join("php")
+            .to_string_lossy()
+            .replace('\\', "/")
+            .trim_end_matches('/')
+            .to_ascii_lowercase();
+        let cleaned = raw
+            .trim()
+            .trim_matches('"')
+            .replace('\\', "/")
+            .trim_end_matches('/')
+            .to_ascii_lowercase();
+        let prefix = format!("{root}/");
+        let rest = cleaned.strip_prefix(&prefix)?;
+        let seg = rest.split('/').next()?.trim();
+        if seg.is_empty()
+            || seg.eq_ignore_ascii_case("ols-dumps.php")
+            || seg.eq_ignore_ascii_case("ols-prepend.php")
+        {
+            return None;
+        }
+        Some(seg.to_string())
+    }
+
+    /// Clear any User-level `PHPRC` pointing inside OLS's `services/php/<version>` so global
+    /// `PHPRC` can never pin PHP/Composer to a deleted or mismatched version.
+    /// Returns `(warning, override)` when a System-level or un-clearable `PHPRC` still conflicts.
+    fn heal_global_phprc(&self, default_php: Option<&str>) -> (Option<String>, Option<String>) {
+        let mut warning = None;
+        let mut phprc_override = None;
+
+        if let Ok(Some((user_phprc, _))) = self.store.read_var(EnvScope::User, "PHPRC") {
+            let trimmed = user_phprc.trim();
+            if !trimmed.is_empty() {
+                if let Some(ver) = self.extract_ols_php_ini_version(trimmed) {
+                    match self.store.delete_var(EnvScope::User, "PHPRC") {
+                        Ok(true) => {
+                            self.store.broadcast();
+                            tracing::info!(
+                                stale_version = %ver,
+                                phprc = %trimmed,
+                                "cleared OLS-managed user PHPRC so PHP versions stay isolated"
+                            );
+                        }
+                        Ok(false) => {}
+                        Err(e) => {
+                            phprc_override = Some(trimmed.to_string());
+                            warning = Some(format!(
+                                "User environment variable PHPRC points to \"{trimmed}\", and OLS could not clear it ({}). Remove PHPRC from User Environment Variables.",
+                                e.cause
+                            ));
+                        }
+                    }
+                } else if !Path::new(trimmed).is_dir() {
+                    phprc_override = Some(trimmed.to_string());
+                    warning = Some(format!(
+                        "User environment variable PHPRC points to missing folder \"{trimmed}\". Remove or update it so PHP and Composer load the right php.ini."
+                    ));
+                } else if default_php.is_some() {
+                    phprc_override = Some(trimmed.to_string());
+                }
+            }
+        }
+
+        if let Ok(Some((sys_phprc, _))) = self.store.read_var(EnvScope::System, "PHPRC") {
+            let trimmed = sys_phprc.trim();
+            if !trimmed.is_empty() {
+                let is_ols = self.extract_ols_php_ini_version(trimmed);
+                let mismatched = is_ols
+                    .as_deref()
+                    .is_some_and(|v| default_php.is_none_or(|d| !v.eq_ignore_ascii_case(d)));
+                if mismatched || !Path::new(trimmed).is_dir() {
+                    phprc_override = Some(trimmed.to_string());
+                    warning = Some(format!(
+                        "System environment variable PHPRC points to \"{trimmed}\", which overrides PHP and Composer. Remove it from System Environment Variables (requires Administrator)."
+                    ));
+                } else if is_ols.is_none() && default_php.is_some() && phprc_override.is_none() {
+                    phprc_override = Some(trimmed.to_string());
+                }
+            }
+        }
+
+        (warning, phprc_override)
     }
 
     /// Read current PATH manager status, self-healing missing alias shims when target exists.
@@ -302,17 +432,44 @@ impl PathMgr {
             });
         }
 
-        // Fill in the real Composer version if an older state stored only "latest" / "lts".
+        let default_php = defaults
+            .get("php")
+            .and_then(|v| v.as_deref())
+            .map(str::to_string);
+        if let Some(ref php_ver) = default_php {
+            let ini_dir = self.paths.services_dir().join("php").join(php_ver);
+            let rt_dir = self.rt.install_dir("php", php_ver);
+            let need_ini_write = !ini_dir.join("php.ini").is_file()
+                || (rt_dir.join("php.exe").is_file() && !rt_dir.join("php.ini").is_file());
+            let need_junction = junction::read_target(&self.php_ini_junction_path())
+                .ok()
+                .flatten()
+                .and_then(|t| t.file_name().map(|n| n.to_string_lossy().to_string()))
+                .as_deref()
+                != Some(php_ver.as_str());
+            if need_ini_write || need_junction {
+                let _ = self.ensure_php_ini_ready(php_ver);
+            }
+        }
+
+        // Fill in the real Composer version if an older state stored only "latest" / "lts",
+        // and self-heal stale Composer shims so they always isolate PHPRC.
         if let Some(ref mut comp) = st.composer {
+            let channel = if comp.channel == "lts" {
+                composer::ComposerChannel::Lts22
+            } else {
+                composer::ComposerChannel::Latest
+            };
+            let comp_dir = composer_dir(&self.paths);
+            if composer::shims_need_refresh(&comp_dir, channel) {
+                if let Ok(_guard) = lock::acquire() {
+                    let _ = composer::write_shims(&comp_dir, channel);
+                }
+            }
             if comp.version.is_empty() || comp.version == "latest" || comp.version == "lts" {
-                let channel = if comp.channel == "lts" {
-                    composer::ComposerChannel::Lts22
-                } else {
-                    composer::ComposerChannel::Latest
-                };
-                if let Some(php_ver) = defaults.get("php").and_then(|v| v.as_deref()) {
+                if let Some(ref php_ver) = default_php {
                     if let Some(php_exe) = self.rt.binary_path("php", php_ver) {
-                        let phar = composer_dir(&self.paths).join(channel.phar_filename());
+                        let phar = comp_dir.join(channel.phar_filename());
                         if let Some(real_ver) = composer::detect_version(&php_exe, &phar) {
                             comp.version = real_ver;
                             let _ = state::save(&self.state_path(), &st);
@@ -321,6 +478,23 @@ impl PathMgr {
                 }
             }
         }
+
+        let (phprc_warning, phprc_override) = self.heal_global_phprc(default_php.as_deref());
+        let composer_php = if st.composer.is_some() {
+            default_php.as_deref().map(|php_ver| {
+                let ini_path = self.paths.services_dir().join("php").join(php_ver);
+                let ini_exists = ini_path.join("php.ini").is_file();
+                let exe_exists = self.rt.binary_path("php", php_ver).is_some();
+                ComposerPhpInfo {
+                    version: php_ver.to_string(),
+                    ini_dir: ini_exists.then(|| ini_path.to_string_lossy().to_string()),
+                    healthy: exe_exists && ini_exists && phprc_override.is_none(),
+                    phprc_override: phprc_override.clone(),
+                }
+            })
+        } else {
+            None
+        };
 
         // Sync system_priority flag if state disagrees with actual HKLM state.
         if st.system_priority && !pathstr::contains_all_first(&sys_path, &our_dirs) {
@@ -331,6 +505,8 @@ impl PathMgr {
             defaults,
             aliases: alias_statuses,
             composer: st.composer,
+            composer_php,
+            phprc_warning,
             path_ok,
             system_priority: st.system_priority,
             shadowed,
@@ -412,6 +588,8 @@ impl PathMgr {
         st.backup_taken = true;
 
         if tool == Tool::Php {
+            let _ = self.ensure_php_ini_ready(&version);
+            let _ = self.heal_global_phprc(Some(&version));
             if let Some(php_bin_dir) = self.rt.bin_dir("php", &version) {
                 composer::check_php_openssl(&php_bin_dir, &version)?;
                 let channel = composer::choose_channel(&version);
@@ -440,6 +618,7 @@ impl PathMgr {
         let mut st = state::load(&self.state_path())?;
         st.defaults.remove(tool.id());
         if tool == Tool::Php {
+            let _ = junction::remove_junction(&self.php_ini_junction_path());
             composer::remove_shims(&composer_dir(&self.paths))?;
             st.composer = None;
         }
@@ -602,6 +781,10 @@ impl PathMgr {
                 cause: e,
                 fix: Some("Close any process using this runtime and try again.".into()),
             })?;
+
+        if tool == Tool::Php {
+            crate::php::cleanup_removed_ini_dir(&self.paths, &version);
+        }
 
         self.status()
     }

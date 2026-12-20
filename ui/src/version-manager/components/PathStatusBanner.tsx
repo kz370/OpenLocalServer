@@ -38,6 +38,20 @@ export function PathStatusBanner({
     )
   }
 
+  if (tool === 'php' && status.phprc_warning) {
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+        <div className="flex items-start gap-2.5">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+          <div>
+            <p className="font-medium text-foreground">Global PHPRC is overriding PHP</p>
+            <p className="text-xs text-muted-foreground">{status.phprc_warning}</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   if (realShadows.length > 0 && !status.system_priority) {
     return (
       <div className="flex items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm">

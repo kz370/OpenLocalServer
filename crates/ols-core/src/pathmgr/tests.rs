@@ -569,3 +569,138 @@ contributes:
     let after = plugins::remove_custom(&paths, "demo-cli", &rt).unwrap();
     assert!(!after.iter().any(|e| e.id == "demo-cli"));
 }
+
+#[test]
+fn composer_shims_isolate_phprc_and_detect_refresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let bat = composer::render_bat_shim(ComposerChannel::Latest);
+    assert!(bat.contains("set \"PHPRC=\"\r\n"));
+    assert!(bat.contains("current\\php-ini\\php.ini"));
+    assert!(bat.contains("current\\php-ini"));
+    assert!(bat.contains("composer-latest.phar"));
+
+    let sh = composer::render_sh_shim(ComposerChannel::Lts22);
+    assert!(sh.contains("unset PHPRC\n"));
+    assert!(sh.contains("current/php-ini/php.ini"));
+    assert!(sh.contains("composer-lts.phar"));
+
+    // Legacy shim without PHPRC must trigger refresh.
+    let comp_dir = dir.path().join("composer");
+    std::fs::create_dir_all(&comp_dir).unwrap();
+    std::fs::write(
+        comp_dir.join("composer.bat"),
+        "@echo off\r\n\"%~dp0..\\current\\php\\php.exe\" \"%~dp0composer-latest.phar\" %*\r\n",
+    )
+    .unwrap();
+    assert!(composer::shims_need_refresh(
+        &comp_dir,
+        ComposerChannel::Latest
+    ));
+    composer::write_shims(&comp_dir, ComposerChannel::Latest).unwrap();
+    assert!(!composer::shims_need_refresh(
+        &comp_dir,
+        ComposerChannel::Latest
+    ));
+}
+
+#[test]
+fn status_heals_stale_user_phprc_and_reports_composer_php() {
+    let (dir, mgr, store) = make_mgr(r"C:\Windows\System32", r"C:\Windows\System32");
+    let php_dir = fake_install(dir.path(), "php", "8.4.29", "php.exe");
+    std::fs::create_dir_all(php_dir.join("ext")).unwrap();
+    std::fs::write(php_dir.join("ext").join("php_curl.dll"), b"dll").unwrap();
+
+    // Seed state with default PHP + Composer and a legacy composer.bat shim.
+    let mut st = PathState::default();
+    st.defaults.insert("php".into(), "8.4.29".into());
+    st.composer = Some(ComposerState {
+        channel: "latest".into(),
+        version: "2.11.4".into(),
+        sha256: "abc".into(),
+    });
+    state::save(&mgr.state_path(), &st).unwrap();
+    let comp_dir = composer_dir(mgr.paths());
+    std::fs::create_dir_all(&comp_dir).unwrap();
+    std::fs::write(
+        comp_dir.join("composer.bat"),
+        "@echo off\r\n\"%~dp0..\\current\\php\\php.exe\" \"%~dp0composer-latest.phar\" %*\r\n",
+    )
+    .unwrap();
+
+    // Simulate stale User PHPRC pointing to deleted 8.4.27-1.
+    let stale = mgr.paths().services_dir().join("php").join("8.4.27-1");
+    store.set_var(
+        EnvScope::User,
+        "PHPRC",
+        &stale.to_string_lossy(),
+        RegKind::Sz,
+    );
+
+    let status = mgr.status().unwrap();
+    // Stale OLS User PHPRC cleared and broadcast sent.
+    assert!(store.read_var(EnvScope::User, "PHPRC").unwrap().is_none());
+    assert!(store.broadcast_count() >= 1);
+    assert!(status.phprc_warning.is_none());
+    // php.ini generated in both services/php and runtimes/php.
+    assert!(mgr
+        .paths()
+        .services_dir()
+        .join("php")
+        .join("8.4.29")
+        .join("php.ini")
+        .is_file());
+    assert!(php_dir.join("php.ini").is_file());
+    // Composer shims refreshed to isolate PHPRC.
+    assert!(!composer::shims_need_refresh(
+        &comp_dir,
+        ComposerChannel::Latest
+    ));
+    // composer_php reports exact active version and healthy state.
+    let cp = status.composer_php.expect("composer_php expected");
+    assert_eq!(cp.version, "8.4.29");
+    assert!(cp.healthy);
+    assert!(cp.ini_dir.is_some());
+    assert!(cp.phprc_override.is_none());
+}
+
+#[test]
+fn status_warns_on_stale_system_phprc_and_preserves_custom_user_phprc() {
+    let (dir, mgr, store) = make_mgr(r"C:\Windows\System32", r"C:\Windows\System32");
+    let php_dir = fake_install(dir.path(), "php", "8.4.29", "php.exe");
+    std::fs::create_dir_all(php_dir.join("ext")).unwrap();
+
+    let mut st = PathState::default();
+    st.defaults.insert("php".into(), "8.4.29".into());
+    st.composer = Some(ComposerState {
+        channel: "latest".into(),
+        version: "2.11.4".into(),
+        sha256: "abc".into(),
+    });
+    state::save(&mgr.state_path(), &st).unwrap();
+
+    // Unrelated user custom PHPRC must NEVER be deleted.
+    let custom_dir = dir.path().join("my-custom-php-ini");
+    std::fs::create_dir_all(&custom_dir).unwrap();
+    let custom_str = custom_dir.to_string_lossy().to_string();
+    store.set_var(EnvScope::User, "PHPRC", &custom_str, RegKind::Sz);
+
+    // Stale system PHPRC pointing to deleted OLS version must trigger a warning.
+    let stale_sys = mgr
+        .paths()
+        .services_dir()
+        .join("php")
+        .join("8.4.27-1")
+        .to_string_lossy()
+        .to_string();
+    store.set_var(EnvScope::System, "PHPRC", &stale_sys, RegKind::Sz);
+
+    let status = mgr.status().unwrap();
+    assert_eq!(
+        store.read_var(EnvScope::User, "PHPRC").unwrap().unwrap().0,
+        custom_str
+    );
+    assert!(status.phprc_warning.is_some());
+    let cp = status.composer_php.expect("composer_php expected");
+    assert!(!cp.healthy);
+    assert_eq!(cp.phprc_override.as_deref(), Some(stale_sys.as_str()));
+}

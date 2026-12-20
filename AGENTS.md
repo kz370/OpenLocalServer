@@ -68,6 +68,10 @@ Whenever the application version is bumped or changed (e.g. via `scripts/update-
 4. **Website & Landing Page (on version bump):**
    - `index.html` and `website/`: Update version badges, download links (`OLS-<version>-setup.exe`, portable zip, SHA256 checksums), and footer version marks.
    - `README.md`: Update the version badge link (`version-<version>-blue`).
+5. **Release Notes Style (binding):**
+   - Keep `release-notes/v<version>.md`, `CHANGELOG.md`, and manual Section 17 **short, simple, and user-facing**.
+   - Use 1 short sentence per bullet (what changed for the user, not how it was coded).
+   - Never include internal function names, file paths, structs, registry API names, or long technical explanations in release notes.
 
 ## 6. Security & Behavior Preservation Rules
 

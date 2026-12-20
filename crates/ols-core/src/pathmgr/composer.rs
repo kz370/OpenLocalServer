@@ -97,7 +97,10 @@ pub fn detect_version(php_exe: &Path, phar_path: &Path) -> Option<String> {
         return None;
     }
     let mut cmd = std::process::Command::new(php_exe);
-    cmd.arg(phar_path).arg("--version").arg("--no-ansi");
+    cmd.env_remove("PHPRC")
+        .arg(phar_path)
+        .arg("--version")
+        .arg("--no-ansi");
     crate::exec::hide_window(&mut cmd);
     let out = cmd.output().ok()?;
     if !out.status.success() {
@@ -237,20 +240,32 @@ pub fn shim_paths(composer_dir: &Path) -> (PathBuf, PathBuf) {
     )
 }
 
-/// Render `composer.bat` (CRLF), calling our PHP junction explicitly.
+/// Render `composer.bat` (CRLF), calling our PHP junction with isolated `PHPRC`.
 pub fn render_bat_shim(channel: ComposerChannel) -> String {
     format!(
-        "@echo off\r\n\"%~dp0..\\current\\php\\php.exe\" \"%~dp0{}\" %*\r\n",
+        "@echo off\r\nsetlocal\r\nset \"PHPRC=\"\r\nif exist \"%~dp0..\\current\\php-ini\\php.ini\" set \"PHPRC=%~dp0..\\current\\php-ini\"\r\n\"%~dp0..\\current\\php\\php.exe\" \"%~dp0{}\" %*\r\nexit /b %ERRORLEVEL%\r\n",
         channel.phar_filename()
     )
 }
 
-/// Render `composer` POSIX shell shim (LF) for Git Bash.
+/// Render `composer` POSIX shell shim (LF) for Git Bash with isolated `PHPRC`.
 pub fn render_sh_shim(channel: ComposerChannel) -> String {
     format!(
-        "#!/bin/sh\ndir=$(cd \"$(dirname \"$0\")\" && pwd)\nexec \"$dir/../current/php/php.exe\" \"$dir/{}\" \"$@\"\n",
+        "#!/bin/sh\ndir=$(cd \"$(dirname \"$0\")\" && pwd)\nunset PHPRC\nif [ -f \"$dir/../current/php-ini/php.ini\" ]; then\n  PHPRC=\"$dir/../current/php-ini\"\n  export PHPRC\nfi\nexec \"$dir/../current/php/php.exe\" \"$dir/{}\" \"$@\"\n",
         channel.phar_filename()
     )
+}
+
+/// Returns `true` when either Composer shim is missing or does not match the current template.
+pub fn shims_need_refresh(composer_dir: &Path, channel: ComposerChannel) -> bool {
+    let (bat, sh) = shim_paths(composer_dir);
+    let bat_ok = std::fs::read_to_string(&bat)
+        .map(|c| c == render_bat_shim(channel))
+        .unwrap_or(false);
+    let sh_ok = std::fs::read_to_string(&sh)
+        .map(|c| c == render_sh_shim(channel))
+        .unwrap_or(false);
+    !(bat_ok && sh_ok)
 }
 
 /// Write `composer.bat` and `composer` shims atomically.

@@ -10,7 +10,7 @@ use crate::error::Diagnostic;
 
 pub const MAX_PATH_CHARS: usize = 32_000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EnvScope {
     User,
     System,
@@ -107,6 +107,16 @@ pub trait EnvStore: Send + Sync {
     fn read(&self, scope: EnvScope) -> Result<(String, RegKind), Diagnostic>;
     fn write(&self, scope: EnvScope, value: &str, original_kind: RegKind)
         -> Result<(), Diagnostic>;
+    fn read_var(
+        &self,
+        _scope: EnvScope,
+        _name: &str,
+    ) -> Result<Option<(String, RegKind)>, Diagnostic> {
+        Ok(None)
+    }
+    fn delete_var(&self, _scope: EnvScope, _name: &str) -> Result<bool, Diagnostic> {
+        Ok(false)
+    }
     fn broadcast(&self);
 }
 
@@ -120,6 +130,7 @@ pub struct MemEnvStore {
 struct MemInner {
     user: (String, RegKind),
     system: (String, RegKind),
+    vars: std::collections::BTreeMap<(EnvScope, String), (String, RegKind)>,
     system_writable: bool,
     broadcasts: usize,
 }
@@ -135,6 +146,7 @@ impl MemEnvStore {
             inner: Arc::new(Mutex::new(MemInner {
                 user: (user_path.to_string(), user_kind),
                 system: (system_path.to_string(), system_kind),
+                vars: std::collections::BTreeMap::new(),
                 system_writable: true,
                 broadcasts: 0,
             })),
@@ -144,6 +156,13 @@ impl MemEnvStore {
     pub fn with_system_writable(self, writable: bool) -> Self {
         self.inner.lock().unwrap().system_writable = writable;
         self
+    }
+
+    pub fn set_var(&self, scope: EnvScope, name: &str, value: &str, kind: RegKind) {
+        self.inner.lock().unwrap().vars.insert(
+            (scope, name.to_ascii_uppercase()),
+            (value.to_string(), kind),
+        );
     }
 
     pub fn broadcast_count(&self) -> usize {
@@ -179,6 +198,23 @@ impl EnvStore for MemEnvStore {
             }
         }
         Ok(())
+    }
+
+    fn read_var(
+        &self,
+        scope: EnvScope,
+        name: &str,
+    ) -> Result<Option<(String, RegKind)>, Diagnostic> {
+        let g = self.inner.lock().unwrap();
+        Ok(g.vars.get(&(scope, name.to_ascii_uppercase())).cloned())
+    }
+
+    fn delete_var(&self, scope: EnvScope, name: &str) -> Result<bool, Diagnostic> {
+        let mut g = self.inner.lock().unwrap();
+        if scope == EnvScope::System && !g.system_writable {
+            return Err(needs_elevation_error());
+        }
+        Ok(g.vars.remove(&(scope, name.to_ascii_uppercase())).is_some())
     }
 
     fn broadcast(&self) {
@@ -219,8 +255,8 @@ mod win {
         GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
     };
     use windows_sys::Win32::System::Registry::{
-        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
-        HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_EXPAND_SZ, REG_SZ,
+        RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY,
+        HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_EXPAND_SZ, REG_SZ,
     };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -389,6 +425,137 @@ mod win {
                     });
                 }
                 Ok(())
+            }
+        }
+
+        fn read_var(
+            &self,
+            scope: EnvScope,
+            name: &str,
+        ) -> Result<Option<(String, RegKind)>, Diagnostic> {
+            if name.trim().is_empty() || name.contains('\0') {
+                return Err(Diagnostic {
+                    problem: "Invalid environment variable name.".into(),
+                    cause: "Variable name cannot be empty or contain NUL characters.".into(),
+                    fix: None,
+                });
+            }
+            let (root, subkey) = key_info(scope);
+            let subkey_w = to_wide(subkey);
+            let val_w = to_wide(name);
+            unsafe {
+                let mut hkey: HKEY = std::ptr::null_mut();
+                let rc = RegOpenKeyExW(root, subkey_w.as_ptr(), 0, KEY_READ, &mut hkey);
+                if rc != ERROR_SUCCESS {
+                    return Err(Diagnostic {
+                        problem: "Could not open Windows environment registry key.".into(),
+                        cause: format!("{subkey}: Win32 error {rc}"),
+                        fix: Some("Check registry permissions and try again.".into()),
+                    });
+                }
+                let mut reg_type = 0u32;
+                let mut len = 0u32;
+                let rc = RegQueryValueExW(
+                    hkey,
+                    val_w.as_ptr(),
+                    std::ptr::null(),
+                    &mut reg_type,
+                    std::ptr::null_mut(),
+                    &mut len,
+                );
+                if rc == ERROR_FILE_NOT_FOUND {
+                    let _ = RegCloseKey(hkey);
+                    return Ok(None);
+                }
+                if rc != ERROR_SUCCESS {
+                    let _ = RegCloseKey(hkey);
+                    return Err(Diagnostic {
+                        problem: format!(
+                            "Could not read Windows variable {name} from the registry."
+                        ),
+                        cause: format!("{subkey}\\{name}: Win32 error {rc}"),
+                        fix: Some("Check registry permissions and try again.".into()),
+                    });
+                }
+                let mut buf = vec![0u16; (len as usize / 2) + 1];
+                let mut read_len = len;
+                let rc = RegQueryValueExW(
+                    hkey,
+                    val_w.as_ptr(),
+                    std::ptr::null(),
+                    &mut reg_type,
+                    buf.as_mut_ptr().cast(),
+                    &mut read_len,
+                );
+                let _ = RegCloseKey(hkey);
+                if rc != ERROR_SUCCESS {
+                    return Err(Diagnostic {
+                        problem: format!(
+                            "Could not read Windows variable {name} bytes from the registry."
+                        ),
+                        cause: format!("{subkey}\\{name}: Win32 error {rc}"),
+                        fix: Some("Check registry permissions and try again.".into()),
+                    });
+                }
+                let u16_len = (read_len as usize) / 2;
+                let slice = &buf[..u16_len.min(buf.len())];
+                let trimmed = match slice.iter().position(|&c| c == 0) {
+                    Some(pos) => &slice[..pos],
+                    None => slice,
+                };
+                let value = String::from_utf16_lossy(trimmed);
+                let kind = if reg_type == REG_EXPAND_SZ {
+                    RegKind::ExpandSz
+                } else {
+                    RegKind::Sz
+                };
+                Ok(Some((value, kind)))
+            }
+        }
+
+        fn delete_var(&self, scope: EnvScope, name: &str) -> Result<bool, Diagnostic> {
+            if name.trim().is_empty() || name.contains('\0') {
+                return Err(Diagnostic {
+                    problem: "Invalid environment variable name.".into(),
+                    cause: "Variable name cannot be empty or contain NUL characters.".into(),
+                    fix: None,
+                });
+            }
+            let (root, subkey) = key_info(scope);
+            let subkey_w = to_wide(subkey);
+            let val_w = to_wide(name);
+            unsafe {
+                let mut hkey: HKEY = std::ptr::null_mut();
+                let rc = RegOpenKeyExW(root, subkey_w.as_ptr(), 0, KEY_SET_VALUE, &mut hkey);
+                if rc == 5 {
+                    return Err(needs_elevation_error());
+                }
+                if rc != ERROR_SUCCESS {
+                    return Err(Diagnostic {
+                        problem: "Could not open Windows environment registry key for writing."
+                            .into(),
+                        cause: format!("{subkey}: Win32 error {rc}"),
+                        fix: Some("Check permissions or run as administrator.".into()),
+                    });
+                }
+                let rc = RegDeleteValueW(hkey, val_w.as_ptr());
+                let _ = RegCloseKey(hkey);
+                if rc == ERROR_FILE_NOT_FOUND {
+                    return Ok(false);
+                }
+                if rc == 5 {
+                    return Err(needs_elevation_error());
+                }
+                if rc != ERROR_SUCCESS {
+                    return Err(Diagnostic {
+                        problem: format!(
+                            "Could not remove Windows variable {name} from the registry."
+                        ),
+                        cause: format!("{subkey}\\{name}: Win32 error {rc}"),
+                        fix: Some("Check permissions and try again.".into()),
+                    });
+                }
+                Ok(true)
             }
         }
 

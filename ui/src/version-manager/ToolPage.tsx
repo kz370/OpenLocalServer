@@ -143,37 +143,76 @@ export function ToolPage({
       />
 
       {tool === 'php' && data?.composer && (
-        <div className="flex items-center gap-2.5 rounded-lg border border-border bg-card px-4 py-2.5 text-sm">
-          <Terminal className="size-4 shrink-0 text-primary" />
-          <span>
-            <strong>Composer:</strong>{' '}
-            {(() => {
-              const ver =
-                data.composer.version &&
-                data.composer.version !== 'latest' &&
-                data.composer.version !== 'lts'
-                  ? data.composer.version
-                  : null
-              if (data.composer.channel === 'lts') {
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2.5 rounded-lg border px-4 py-2.5 text-sm ${
+            data.composer_php && !data.composer_php.healthy
+              ? 'border-warning/40 bg-warning/10'
+              : 'border-border bg-card'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            <Terminal className="size-4 shrink-0 text-primary" />
+            <span>
+              <strong>Composer:</strong>{' '}
+              {(() => {
+                const ver =
+                  data.composer.version &&
+                  data.composer.version !== 'latest' &&
+                  data.composer.version !== 'lts'
+                    ? data.composer.version
+                    : null
+                if (data.composer.channel === 'lts') {
+                  return ver ? (
+                    <>
+                      <span className="font-mono">{ver}</span>{' '}
+                      <span className="text-muted-foreground">(2.2 LTS — PHP &lt; 7.2.5)</span>
+                    </>
+                  ) : (
+                    '2.2 LTS (PHP < 7.2.5)'
+                  )
+                }
                 return ver ? (
                   <>
                     <span className="font-mono">{ver}</span>{' '}
-                    <span className="text-muted-foreground">(2.2 LTS — PHP &lt; 7.2.5)</span>
+                    <span className="text-muted-foreground">(latest)</span>
                   </>
                 ) : (
-                  '2.2 LTS (PHP < 7.2.5)'
+                  'latest'
                 )
+              })()}
+            </span>
+          </div>
+          {data.composer_php && (
+            <div
+              className="flex items-center gap-2 text-xs text-muted-foreground"
+              title={
+                data.composer_php.phprc_override
+                  ? `External PHPRC override: ${data.composer_php.phprc_override}`
+                  : data.composer_php.ini_dir
+                    ? `Using php.ini from ${data.composer_php.ini_dir}`
+                    : 'No php.ini generated yet for this PHP version'
               }
-              return ver ? (
-                <>
-                  <span className="font-mono">{ver}</span>{' '}
-                  <span className="text-muted-foreground">(latest)</span>
-                </>
-              ) : (
-                'latest'
-              )
-            })()}
-          </span>
+            >
+              <span>Using PHP</span>
+              <span
+                className={`rounded border px-1.5 py-0.5 font-mono font-medium ${
+                  data.composer_php.healthy
+                    ? 'border-border bg-muted/50 text-foreground'
+                    : 'border-warning/50 bg-warning/15 text-warning'
+                }`}
+              >
+                {data.composer_php.version}
+              </span>
+              {data.composer_php.phprc_override && (
+                <span className="text-warning">
+                  (PHPRC override)
+                </span>
+              )}
+              {!data.composer_php.phprc_override && !data.composer_php.ini_dir && (
+                <span className="text-warning">(missing php.ini)</span>
+              )}
+            </div>
+          )}
         </div>
       )}
 

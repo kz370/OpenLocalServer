@@ -322,7 +322,23 @@ impl PhpPools {
             }
         }
 
-        std::fs::write(dir.join("php.ini"), ini).map_err(|e| e.to_string())?;
+        std::fs::write(dir.join("php.ini"), &ini).map_err(|e| e.to_string())?;
+        // Mirror into OLS-managed runtime installs so CLI `php` (with no global PHPRC),
+        // alias shims, and `olsc php@<ver>` load the exact version's php.ini and extensions.
+        // External user-provided PHP installs are never modified.
+        if install == self.runtimes.install_dir("php", version) && install.join("php.exe").is_file()
+        {
+            let tmp = install.join(format!(".php.ini.tmp.{}", std::process::id()));
+            let dest = install.join("php.ini");
+            if std::fs::write(&tmp, &ini).is_ok() {
+                if std::fs::rename(&tmp, &dest).is_err() {
+                    let _ = std::fs::remove_file(&dest);
+                    if std::fs::rename(&tmp, &dest).is_err() {
+                        let _ = std::fs::remove_file(&tmp);
+                    }
+                }
+            }
+        }
         Ok(dir)
     }
 
@@ -579,6 +595,7 @@ impl PhpPools {
         let mut map = self.overrides(version);
         map.insert(name.to_string(), enabled);
         self.save_overrides(version, &map)?;
+        let _ = self.write_ini(version);
         self.restart(version)
     }
 
@@ -619,6 +636,7 @@ impl PhpPools {
         std::fs::create_dir_all(self.ini_dir(version)).map_err(|e| e.to_string())?;
         let raw = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
         std::fs::write(self.xdebug_file(version), raw).map_err(|e| e.to_string())?;
+        let _ = self.write_ini(version);
         self.restart(version)
     }
 
@@ -1092,6 +1110,64 @@ mod pecl {
     }
 }
 
+/// Remove stale generated files (`php.ini`, `opcache/`) from `services/php/<version>` after
+/// that PHP runtime has been uninstalled. If the directory has no user configuration or data
+/// remaining (only empty/template `overrides.ini`), the directory itself is removed.
+/// Shared root files such as `ols-dumps.php` and `ols-prepend.php` are never touched.
+pub fn cleanup_removed_ini_dir(paths: &AppPaths, version: &str) -> bool {
+    let trimmed = version.trim();
+    let valid = !trimmed.is_empty()
+        && trimmed.len() <= 40
+        && !trimmed.contains("..")
+        && trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-'));
+    if !valid {
+        return false;
+    }
+    let root = paths.services_dir().join("php");
+    let dir = root.join(trimmed);
+    if !dir.is_dir() || dir.parent() != Some(root.as_path()) {
+        return false;
+    }
+    let mut removed_any = false;
+    let ini_file = dir.join("php.ini");
+    if ini_file.is_file() && std::fs::remove_file(&ini_file).is_ok() {
+        removed_any = true;
+    }
+    let opcache_dir = dir.join("opcache");
+    if opcache_dir.is_dir() && std::fs::remove_dir_all(&opcache_dir).is_ok() {
+        removed_any = true;
+    }
+
+    let has_user_data = std::fs::read_dir(&dir).ok().is_some_and(|rd| {
+        rd.flatten().any(|entry| {
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            let path = entry.path();
+            match name.as_str() {
+                "overrides.ini" => std::fs::read_to_string(&path).ok().is_some_and(|raw| {
+                    raw.lines().any(|line| {
+                        let t = line.trim();
+                        !t.is_empty() && !t.starts_with(';') && !t.starts_with('#')
+                    })
+                }),
+                "conf.d" | "ext" | "xdebug" => {
+                    path.is_dir()
+                        && std::fs::read_dir(&path)
+                            .ok()
+                            .is_some_and(|mut inner| inner.next().is_some())
+                }
+                _ => true,
+            }
+        })
+    });
+
+    if !has_user_data && std::fs::remove_dir_all(&dir).is_ok() {
+        removed_any = true;
+    }
+    removed_any
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1319,5 +1395,67 @@ mod tests {
         assert!(ini.contains("upload_max_filesize = 512M"));
         assert!(ini.contains("--- User Overrides (conf.d/99-custom.ini) ---"));
         assert!(ini.contains("max_input_vars = 5000"));
+    }
+
+    #[test]
+    fn write_ini_mirrors_managed_install_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = AppPaths::resolve_at(tmp.path());
+        let runtimes = Arc::new(RuntimeManager::new(paths.clone()));
+        let supervisor = Arc::new(ProcessSupervisor::new());
+        let pools = PhpPools::new(paths.clone(), runtimes.clone(), supervisor);
+
+        let managed = runtimes.install_dir("php", "8.4.29");
+        std::fs::create_dir_all(managed.join("ext")).unwrap();
+        std::fs::write(managed.join("php.exe"), b"fake").unwrap();
+        std::fs::write(managed.join("ext").join("php_curl.dll"), b"dll").unwrap();
+
+        let service_dir = pools.write_ini("8.4.29").unwrap();
+        let svc_ini = std::fs::read_to_string(service_dir.join("php.ini")).unwrap();
+        let rt_ini = std::fs::read_to_string(managed.join("php.ini")).unwrap();
+        assert_eq!(svc_ini, rt_ini);
+        assert!(rt_ini.contains("8.4.29/ext/php_curl.dll"));
+
+        let ext_dir = tmp.path().join("external-php");
+        std::fs::create_dir_all(ext_dir.join("ext")).unwrap();
+        std::fs::write(ext_dir.join("php.exe"), b"fake").unwrap();
+        pools.set_external(vec![("8.3.10".to_string(), ext_dir.join("php.exe"))]);
+        let _ = pools.write_ini("8.3.10").unwrap();
+        assert!(!ext_dir.join("php.ini").exists());
+    }
+
+    #[test]
+    fn cleanup_removed_ini_dir_drops_stale_files_and_keeps_custom_data() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = AppPaths::resolve_at(tmp.path());
+        let root = paths.services_dir().join("php");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("ols-dumps.php"), "<?php return [];").unwrap();
+
+        // Template-only dir is completely removed.
+        let plain = root.join("8.4.27-1");
+        std::fs::create_dir_all(plain.join("opcache")).unwrap();
+        std::fs::write(plain.join("php.ini"), "extension_dir = \"old\"").unwrap();
+        std::fs::write(plain.join("overrides.ini"), "; comment only\n").unwrap();
+        assert!(cleanup_removed_ini_dir(&paths, "8.4.27-1"));
+        assert!(!plain.exists());
+
+        // Dir with custom overrides keeps user data while dropping php.ini and opcache/.
+        let custom = root.join("8.4.28");
+        std::fs::create_dir_all(custom.join("opcache")).unwrap();
+        std::fs::create_dir_all(custom.join("conf.d")).unwrap();
+        std::fs::write(custom.join("php.ini"), "extension_dir = \"old\"").unwrap();
+        std::fs::write(custom.join("overrides.ini"), "memory_limit = 2G\n").unwrap();
+        std::fs::write(custom.join("conf.d").join("x.ini"), "max_input_vars = 9\n").unwrap();
+        assert!(cleanup_removed_ini_dir(&paths, "8.4.28"));
+        assert!(custom.exists());
+        assert!(!custom.join("php.ini").exists());
+        assert!(!custom.join("opcache").exists());
+        assert!(custom.join("overrides.ini").exists());
+        assert!(custom.join("conf.d").join("x.ini").exists());
+
+        // Traversal rejected and shared root files untouched.
+        assert!(!cleanup_removed_ini_dir(&paths, "../evil"));
+        assert!(root.join("ols-dumps.php").exists());
     }
 }
