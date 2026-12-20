@@ -39,7 +39,7 @@ use crate::runtime::RuntimeManager;
 
 pub use envstore::{is_elevated, EnvScope, EnvStore, MemEnvStore, WinRegistryEnvStore};
 pub use pathstr::{RegKind, Shadow};
-pub use state::{Alias, ComposerState, PathState};
+pub use state::{Alias, ComposerState, PathState, PendingRemoval};
 
 pub const SETTING_MCP_WRITE: &str = "pathmgr.mcp_write.enabled";
 
@@ -181,6 +181,8 @@ pub struct PathStatus {
     pub composer_php: Option<ComposerPhpInfo>,
     #[serde(default)]
     pub phprc_warning: Option<String>,
+    #[serde(default)]
+    pub pending_removals: Vec<PendingRemoval>,
     pub path_ok: bool,
     pub system_priority: bool,
     pub shadowed: Vec<Shadow>,
@@ -388,8 +390,13 @@ impl PathMgr {
         (warning, phprc_override)
     }
 
-    /// Read current PATH manager status, self-healing missing alias shims when target exists.
+    /// Read current PATH manager status, self-healing missing alias shims when target exists,
+    /// and flushing any pending patch removals whose processes have exited.
     pub fn status(&self) -> Result<PathStatus, Diagnostic> {
+        let initial_state = state::load(&self.state_path())?;
+        if !initial_state.pending_removals.is_empty() {
+            let _ = migrate::flush_pending_removals(&self.paths, &self.rt);
+        }
         let mut st = state::load(&self.state_path())?;
         let mut defaults = BTreeMap::new();
         for tool in Tool::ALL {
@@ -556,6 +563,7 @@ impl PathMgr {
             composer: st.composer,
             composer_php,
             phprc_warning,
+            pending_removals: st.pending_removals,
             path_ok,
             system_priority: st.system_priority,
             shadowed,
@@ -596,6 +604,28 @@ impl PathMgr {
         new_version: &str,
     ) -> Result<migrate::MigrationReport, Diagnostic> {
         migrate::migrate_patch_state(&self.paths, self.rt.clone(), tool, old_version, new_version)
+    }
+
+    pub fn replace_patch(
+        &self,
+        tool: Tool,
+        old_version: &str,
+        new_version: &str,
+        sites: Vec<String>,
+    ) -> Result<migrate::PatchReplaceOutcome, Diagnostic> {
+        migrate::replace_patch(
+            &self.paths,
+            self.rt.clone(),
+            self,
+            tool,
+            old_version,
+            new_version,
+            sites,
+        )
+    }
+
+    pub fn flush_pending_removals(&self) -> Vec<String> {
+        migrate::flush_pending_removals(&self.paths, &self.rt)
     }
 
     /// Enable `site-packages` and install `pip` into an OLS-managed Python version.
@@ -823,14 +853,16 @@ impl PathMgr {
             state::save(&self.state_path(), &next)?;
         }
 
-        self.rt
-            .remove(tool.id(), &version)
-            .map_err(|e| Diagnostic {
-                problem: format!("Could not remove {} {version}.", tool.display_name()),
-                cause: e,
-                fix: Some("Close any process using this runtime and try again.".into()),
-            })?;
+        if let Err(e) = self.rt.remove(tool.id(), &version) {
+            let friendly = migrate::friendly_remove_error(tool, &version, &e);
+            return Err(Diagnostic {
+                problem: friendly,
+                cause: format!("{} {version} could not be deleted.", tool.display_name()),
+                fix: Some("Stop any site or process using this runtime and try again.".into()),
+            });
+        }
 
+        migrate::clear_pending_removal(&self.paths, tool, &version);
         if tool == Tool::Php {
             crate::php::cleanup_removed_ini_dir(&self.paths, &version);
         }

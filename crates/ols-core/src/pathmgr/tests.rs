@@ -789,38 +789,137 @@ fn clear_system_phprc_only_deletes_ols_managed_entry() {
 }
 
 #[test]
-fn clear_system_phprc_only_deletes_ols_managed_entry() {
-    let (dir, mgr, store) = make_mgr(r"C:\Windows\System32", r"C:\Windows\System32");
-    let php_dir = fake_install(dir.path(), "php", "8.6.1", "php.exe");
-    std::fs::create_dir_all(php_dir.join("ext")).unwrap();
+fn exe_path_in_dir_matches_full_path_not_name() {
+    let old_dir = Path::new(r"I:\OLS\data\runtimes\php\8.5.13");
+    assert!(migrate::exe_path_in_dir(
+        Path::new(r"I:\OLS\data\runtimes\php\8.5.13\php.exe"),
+        old_dir
+    ));
+    assert!(migrate::exe_path_in_dir(
+        Path::new("i:/ols/data/runtimes/php/8.5.13/ext/php-cgi.exe"),
+        old_dir
+    ));
+    // Different PHP minor/patch with the same executable name must NOT match.
+    assert!(!migrate::exe_path_in_dir(
+        Path::new(r"I:\OLS\data\runtimes\php\8.4.29\php.exe"),
+        old_dir
+    ));
+    assert!(!migrate::exe_path_in_dir(
+        Path::new(r"I:\OLS\data\runtimes\php\8.5.130\php.exe"),
+        old_dir
+    ));
+}
 
-    // Unrelated custom system PHPRC must be preserved.
-    let custom = dir.path().join("custom-sys-php");
-    std::fs::create_dir_all(&custom).unwrap();
-    let custom_str = custom.to_string_lossy().to_string();
-    store.set_var(EnvScope::System, "PHPRC", &custom_str, RegKind::Sz);
-    let _ = mgr.clear_system_phprc().unwrap();
+#[test]
+fn friendly_remove_error_hides_raw_windows_errors() {
+    let msg = migrate::friendly_remove_error(
+        Tool::Php,
+        "8.5.13",
+        "could not remove php 8.5.13: Access is denied. (os error 5)",
+    );
+    assert!(msg.contains("still in use"));
+    assert!(!msg.contains("os error"));
+
+    let locked = migrate::friendly_remove_error(
+        Tool::Php,
+        "8.5.13",
+        "The process cannot access the file because it is being used by another process. (os error 32)",
+    );
+    assert!(locked.contains("kept until stopped"));
+    assert!(!locked.contains("os error"));
+}
+
+#[test]
+fn replace_patch_moves_aliases_default_and_removes_old_when_idle() {
+    let (dir, mgr, _store) = make_mgr(r"C:\Windows\System32", r"C:\Windows\System32");
+    let old_php = fake_install(dir.path(), "php", "8.5.13", "php.exe");
+    let new_php = fake_install(dir.path(), "php", "8.5.14", "php.exe");
+    std::fs::create_dir_all(old_php.join("ext")).unwrap();
+    std::fs::create_dir_all(new_php.join("ext")).unwrap();
+    std::fs::write(new_php.join("ext").join("php_openssl.dll"), b"dll").unwrap();
+
+    // Seed a cached Composer phar so set_default(Tool::Php) stays offline in tests.
+    let comp_dir = composer_dir(mgr.paths());
+    std::fs::create_dir_all(&comp_dir).unwrap();
+    let phar_bytes = b"fake-phar";
+    std::fs::write(comp_dir.join("composer-latest.phar"), phar_bytes).unwrap();
+    let sha = composer::sha256_hex(phar_bytes);
+
+    let old_ini = mgr.paths().services_dir().join("php").join("8.5.13");
+    std::fs::create_dir_all(old_ini.join("opcache")).unwrap();
+    std::fs::write(old_ini.join("php.ini"), "; old\n").unwrap();
+    std::fs::write(old_ini.join("overrides.ini"), "memory_limit = 1G\n").unwrap();
+
+    let mut st = PathState::default();
+    st.defaults.insert("php".into(), "8.5.13".into());
+    st.composer = Some(ComposerState {
+        channel: "latest".into(),
+        version: "2.11.4".into(),
+        sha256: sha,
+    });
+    st.aliases.push(Alias {
+        name: "php85".into(),
+        tool: "php".into(),
+        version: "8.5.13".into(),
+    });
+    state::save(&mgr.state_path(), &st).unwrap();
+
+    let outcome = mgr
+        .replace_patch(Tool::Php, "8.5.13", "8.5.14", vec![])
+        .unwrap();
+    assert!(outcome.removed);
+    assert!(!outcome.pending_removal);
+    assert!(!old_php.exists());
+    // Stale php.ini & opcache cleaned up; custom overrides migrated and preserved.
+    assert!(!old_ini.join("php.ini").exists());
+    let new_ini = mgr.paths().services_dir().join("php").join("8.5.14");
     assert_eq!(
-        store
-            .read_var(EnvScope::System, "PHPRC")
-            .unwrap()
-            .unwrap()
-            .0,
-        custom_str
+        std::fs::read_to_string(new_ini.join("overrides.ini")).unwrap(),
+        "memory_limit = 1G\n"
     );
 
-    // OLS-managed system PHPRC (even from another install) must be removed.
-    let other_dir = tempfile::tempdir().unwrap();
-    let other_ini = other_dir.path().join("services").join("php").join("8.4.27-1");
-    std::fs::create_dir_all(&other_ini).unwrap();
-    std::fs::write(other_dir.path().join("app.db"), b"").unwrap();
-    store.set_var(
-        EnvScope::System,
-        "PHPRC",
-        &other_ini.to_string_lossy(),
-        RegKind::Sz,
+    let after = state::load(&mgr.state_path()).unwrap();
+    assert_eq!(
+        after.defaults.get("php").map(String::as_str),
+        Some("8.5.14")
     );
-    let st = mgr.clear_system_phprc().unwrap();
-    assert!(store.read_var(EnvScope::System, "PHPRC").unwrap().is_none());
-    assert!(st.phprc_warning.is_none());
+    assert_eq!(after.aliases[0].version, "8.5.14");
+    assert!(after.pending_removals.is_empty());
+}
+
+#[test]
+fn replace_patch_refuses_when_new_version_missing() {
+    let (dir, mgr, _store) = make_mgr(r"C:\Windows\System32", r"C:\Windows\System32");
+    let _old_php = fake_install(dir.path(), "php", "8.5.13", "php.exe");
+
+    let mut st = PathState::default();
+    st.aliases.push(Alias {
+        name: "php85".into(),
+        tool: "php".into(),
+        version: "8.5.13".into(),
+    });
+    state::save(&mgr.state_path(), &st).unwrap();
+
+    assert!(mgr
+        .replace_patch(Tool::Php, "8.5.13", "8.5.14", vec![])
+        .is_err());
+    // Alias must remain pointing to the existing 8.5.13 folder.
+    let after = state::load(&mgr.state_path()).unwrap();
+    assert_eq!(after.aliases[0].version, "8.5.13");
+}
+
+#[test]
+fn pending_removal_auto_flushes_when_idle() {
+    let (dir, mgr, _store) = make_mgr(r"C:\Windows\System32", r"C:\Windows\System32");
+    let old_php = fake_install(dir.path(), "php", "8.5.13", "php.exe");
+    let _new_php = fake_install(dir.path(), "php", "8.5.14", "php.exe");
+
+    migrate::mark_pending_removal(mgr.paths(), Tool::Php, "8.5.13", Some("8.5.14"));
+    let before = state::load(&mgr.state_path()).unwrap();
+    assert_eq!(before.pending_removals.len(), 1);
+
+    // Calling status() auto-flushes idle pending removals.
+    let status = mgr.status().unwrap();
+    assert!(!old_php.exists());
+    assert!(status.pending_removals.is_empty());
 }

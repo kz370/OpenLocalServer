@@ -1599,6 +1599,21 @@ pub enum CoreCommand {
         old_version: String,
         new_version: String,
     },
+    CheckRuntimeUsage {
+        tool: String,
+        version: String,
+    },
+    ReplaceRuntimePatch {
+        tool: String,
+        old_version: String,
+        new_version: String,
+        #[serde(default)]
+        stop_running: bool,
+    },
+    RestartRuntimeUsers {
+        tool: String,
+        version: String,
+    },
     ScanAppCache,
     CleanAppCache {
         item_ids: Vec<String>,

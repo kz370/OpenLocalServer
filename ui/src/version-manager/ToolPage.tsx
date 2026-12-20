@@ -1,4 +1,4 @@
-import { ArrowUpCircle, ChevronDown, ChevronRight, Download, Info, RefreshCw, RotateCcw, Sparkles, Terminal, XCircle } from 'lucide-react'
+import { ArrowUpCircle, ChevronDown, ChevronRight, Download, Info, RefreshCw, RotateCcw, Sparkles, Terminal, Trash2, XCircle } from 'lucide-react'
 import { useState } from 'react'
 
 import { TechTile } from '@/components/TechIcon'
@@ -9,6 +9,7 @@ import {
   compareVersions,
   filterLatestPatchPerBranch,
   findPatchUpdates,
+  findSupersededInstalled,
   pickAutoAliasName,
   TOOL_META,
   type AliasStatus,
@@ -36,6 +37,7 @@ export function ToolPage({
   onSetDefault,
   onUpdateVersion,
   onUpdateAll,
+  onCleanupOlderPatches,
   onClearDefault,
   onInstall,
   onPauseToggle,
@@ -46,6 +48,9 @@ export function ToolPage({
   onResetAliases,
   onRemoveAlias,
   onInstallPip,
+  restartOffer,
+  onRestartServices,
+  onDismissRestartOffer,
 }: {
   tool: VmTool
   status: PathStatus
@@ -63,6 +68,14 @@ export function ToolPage({
   onUpdateAll: (
     updates: { oldVersion: string; newVersion: string; aliasNames: string[]; wasDefault: boolean }[],
   ) => void
+  onCleanupOlderPatches: (
+    items: {
+      oldVersion: string
+      targetVersion: string
+      aliasNames: string[]
+      wasDefault: boolean
+    }[],
+  ) => void
   onClearDefault: () => void
   onInstall: (version: string) => void
   onPauseToggle: (version: string, paused: boolean) => void
@@ -73,6 +86,9 @@ export function ToolPage({
   onResetAliases: (names: string[]) => void
   onRemoveAlias: (name: string) => void
   onInstallPip: (version: string) => void
+  restartOffer?: { version: string; sites: string[] } | null
+  onRestartServices?: (version: string) => void
+  onDismissRestartOffer?: () => void
 }) {
   const meta = TOOL_META[tool]
   const [search, setSearch] = useState('')
@@ -89,6 +105,22 @@ export function ToolPage({
   const defaultVersion = data?.default ?? null
   const aliases = data?.aliases ?? []
   const patchUpdates = findPatchUpdates(tool, installed, allAvailable)
+  const latestByBranch = new Map<string, string>()
+  for (const v of installed) {
+    const k = branchKey(tool, v)
+    const cur = latestByBranch.get(k)
+    if (!cur || compareVersions(v, cur) > 0) latestByBranch.set(k, v)
+  }
+  const pendingRemovalMap = new Map(
+    (status.pending_removals ?? [])
+      .filter((p) => p.tool === tool)
+      .map((p) => [p.version, p.replaced_by ?? null]),
+  )
+  const supersededList = findSupersededInstalled(tool, installed).map((item) => ({
+    ...item,
+    aliasNames: aliases.filter((a) => a.version === item.oldVersion).map((a) => a.name),
+    wasDefault: defaultVersion === item.oldVersion,
+  }))
   const pendingUpdateList = installed
     .filter((v) => Boolean(patchUpdates[v]) && !activeInstalls[`${tool}@${patchUpdates[v]}`])
     .map((v) => ({
@@ -219,6 +251,36 @@ export function ToolPage({
         </div>
       )}
 
+      {tool === 'php' && restartOffer && onRestartServices && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-primary/40 bg-primary/10 px-4 py-2.5 text-sm">
+          <div className="flex items-center gap-2 text-xs text-foreground">
+            <RefreshCw className="size-4 shrink-0 text-primary" />
+            <span>
+              {restartOffer.sites.length > 0
+                ? `PHP updated. Restart services for ${restartOffer.sites.join(', ')} so they use the new binary.`
+                : `PHP ${restartOffer.version} is ready. Restart running PHP services so they use the new binary.`}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {onDismissRestartOffer && (
+              <Button size="sm" variant="ghost" disabled={busy} onClick={onDismissRestartOffer}>
+                Later
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onRestartServices(restartOffer.version)}
+              className="gap-1.5"
+            >
+              <RefreshCw className="size-3.5" />
+              Restart services using it
+            </Button>
+          </div>
+        </div>
+      )}
+
       {tool === 'python' && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-xs text-muted-foreground">
           <div className="flex items-start gap-2.5">
@@ -274,6 +336,19 @@ export function ToolPage({
                 Auto-alias all ({autoAliasQueue.length})
               </Button>
             )}
+            {supersededList.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                className="h-7 gap-1.5 rounded-lg border-warning/40 bg-warning/10 text-xs font-medium text-warning hover:bg-warning/20"
+                onClick={() => onCleanupOlderPatches(supersededList)}
+                title={`Remove older patches superseded by newer installed builds: ${supersededList.map((i) => `${i.oldVersion} → ${i.targetVersion}`).join(', ')}`}
+              >
+                <Trash2 className="size-3.5" />
+                Clean old patches ({supersededList.length})
+              </Button>
+            )}
             {pendingUpdateList.length > 0 && (
               <Button
                 size="sm"
@@ -295,7 +370,7 @@ export function ToolPage({
         ) : (
           <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/80 bg-card/60">
             <div className="hidden items-center gap-3 bg-muted/40 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground sm:flex">
-              <span className="w-36 shrink-0">Version</span>
+              <span className="w-44 shrink-0">Version</span>
               <span className="min-w-0 flex-1">Command / Alias</span>
               <span className="shrink-0 text-right">Actions</span>
             </div>
@@ -303,6 +378,10 @@ export function ToolPage({
               const rowAliases: AliasStatus[] = aliases.filter((a) => a.version === ver)
               const updateVer = patchUpdates[ver] ?? null
               const isDefaultRow = defaultVersion === ver
+              const branchLatest = latestByBranch.get(branchKey(tool, ver)) ?? ver
+              const isLatestInBranch = branchLatest === ver
+              const pendingRemoval = pendingRemovalMap.has(ver)
+              const supersededBy = pendingRemovalMap.get(ver) ?? (isLatestInBranch ? null : branchLatest)
               const updateActive = updateVer ? activeInstalls[`${tool}@${updateVer}`] : undefined
               if (updateActive && updateVer) {
                 return (
@@ -324,6 +403,9 @@ export function ToolPage({
                   tool={tool}
                   version={ver}
                   isDefault={isDefaultRow}
+                  isLatestInBranch={isLatestInBranch}
+                  pendingRemoval={pendingRemoval}
+                  supersededBy={supersededBy}
                   aliases={rowAliases}
                   updateVersion={updateVer}
                   autoAliasName={(() => {

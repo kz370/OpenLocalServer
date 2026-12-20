@@ -15,6 +15,9 @@ export function VersionRow({
   tool,
   version,
   isDefault,
+  isLatestInBranch = true,
+  pendingRemoval = false,
+  supersededBy,
   aliases,
   updateVersion,
   autoAliasName,
@@ -31,6 +34,9 @@ export function VersionRow({
   tool: VmTool
   version: string
   isDefault: boolean
+  isLatestInBranch?: boolean
+  pendingRemoval?: boolean
+  supersededBy?: string | null
   aliases: AliasStatus[]
   updateVersion?: string | null
   autoAliasName?: string
@@ -48,7 +54,13 @@ export function VersionRow({
   const isDisabled = busy || rowBusy
   const primaryAlias = aliases[0] ?? null
   const extraAliases = aliases.slice(1)
-  const fallbackCmd = isDefault ? tool : `olsc ${tool}@${shortVersion(tool, version)}`
+  // Only the newest installed patch in a minor line claims `olsc php@8.5`; older patches
+  // show their exact version so two rows never look like the same command.
+  const fallbackCmd = isDefault
+    ? tool
+    : isLatestInBranch
+      ? `olsc ${tool}@${shortVersion(tool, version)}`
+      : `olsc ${tool}@${version}`
 
   const copyName = (name: string) => {
     void navigator.clipboard.writeText(name).then(() => {
@@ -70,13 +82,40 @@ export function VersionRow({
     <div
       className={cn(
         'flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 text-xs transition-colors sm:flex-nowrap',
-        isDefault ? 'bg-primary/8 hover:bg-primary/12' : 'hover:bg-muted/40',
+        isDefault
+          ? 'bg-primary/8 hover:bg-primary/12'
+          : pendingRemoval
+            ? 'bg-warning/5 opacity-85 hover:bg-warning/10'
+            : 'hover:bg-muted/40',
       )}
     >
-      <div className="flex w-36 shrink-0 items-center">
+      <div className="flex w-44 shrink-0 flex-wrap items-center gap-1.5">
         <span className="font-mono text-[13px] font-semibold tracking-tight text-foreground">
           {version}
         </span>
+        {pendingRemoval ? (
+          <span
+            className="rounded border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning"
+            title={
+              supersededBy
+                ? `Replaced by ${supersededBy}. Will be removed automatically once nothing is using it.`
+                : 'Will be removed automatically once nothing is using it.'
+            }
+          >
+            Pending removal
+          </span>
+        ) : !isLatestInBranch && !isDefault ? (
+          <span
+            className="rounded border border-border/70 bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+            title={
+              supersededBy
+                ? `Older patch — newer ${supersededBy} is installed in this release line.`
+                : 'Older patch in this release line.'
+            }
+          >
+            Older patch
+          </span>
+        ) : null}
       </div>
 
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
@@ -220,7 +259,7 @@ export function VersionRow({
             title={`Download ${updateVersion}, move default/aliases over, and remove ${version}`}
           >
             <ArrowUpCircle className="size-3" />
-            Update {updateVersion}
+            Update → {updateVersion}
           </Button>
         )}
 

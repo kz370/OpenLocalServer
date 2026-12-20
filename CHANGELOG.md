@@ -5,17 +5,21 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [2.14.1] — 2026-12-20
+## [2.15.0] — 2026-12-20
 
-Patch release. Full notes: [`release-notes/v2.14.1.md`](./release-notes/v2.14.1.md).
+Minor release. Full notes: [`release-notes/v2.15.0.md`](./release-notes/v2.15.0.md).
 
 ### Added
 - **Version Manager** now shows which PHP version Composer is using.
+- Safe patch updates ask whether to keep the old patch, stop listed services and replace it, or cancel.
+- Kept old patches show **Pending removal** and are removed automatically once stopped.
+- Older patches in the same minor line are clearly labeled and removable via **Clean old patches**.
 
 ### Fixed
 - Fixed PHP extensions breaking after updating PHP to a new patch version.
 - Old PHP config files are now cleaned up automatically when a version is removed (custom overrides are kept).
 - Composer now always uses the active default PHP config, even if an old `PHPRC` variable exists.
+- Version Manager checks for updates when opening a runtime and fixes overflow in the system priority dialog.
 
 ## [2.14.0] — 2026-12-14
 

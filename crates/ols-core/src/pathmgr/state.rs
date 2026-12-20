@@ -25,6 +25,14 @@ pub struct ComposerState {
     pub sha256: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingRemoval {
+    pub tool: String,
+    pub version: String,
+    #[serde(default)]
+    pub replaced_by: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PathState {
     #[serde(default = "default_schema")]
@@ -41,6 +49,9 @@ pub struct PathState {
     pub system_priority: bool,
     #[serde(default)]
     pub backup_taken: bool,
+    /// Old patch versions kept after an update because a process was still using them.
+    #[serde(default)]
+    pub pending_removals: Vec<PendingRemoval>,
 }
 
 fn default_schema() -> u32 {
@@ -56,6 +67,7 @@ impl Default for PathState {
             composer: None,
             system_priority: false,
             backup_taken: false,
+            pending_removals: Vec::new(),
         }
     }
 }

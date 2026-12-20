@@ -235,4 +235,30 @@ export type CoreResponse =
         warnings: string[]
       }
     }
+  | {
+      type: 'runtime_usage'
+      usage: {
+        running: { pid: number; name: string; exe: string }[]
+        sites: string[]
+      }
+    }
+  | {
+      type: 'runtime_patch_replaced'
+      outcome: {
+        tool: string
+        old_version: string
+        new_version: string
+        removed: boolean
+        pending_removal: boolean
+        running: { pid: number; name: string; exe: string }[]
+        sites: string[]
+        note?: string | null
+        copied_items: string[]
+        warnings: string[]
+      }
+    }
+  | {
+      type: 'runtime_users_restarted'
+      restarted: string[]
+    }
 // @@ts-responses-end

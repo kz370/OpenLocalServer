@@ -7,6 +7,7 @@ import vmIcon from '@/version-manager/vm-icon.png'
 import { findPatchUpdates } from '@/version-manager/api'
 
 import { PageLayout } from '@/components/PageLayout'
+import { PatchReplaceDialog, type PatchReplacePrompt } from '@/components/PatchReplaceDialog'
 import { ScrollableList } from '@/components/ScrollableList'
 import { Spinner } from '@/components/Spinner'
 import { ErrorCard } from '@/components/ErrorCard'
@@ -139,8 +140,26 @@ export function RuntimesPage() {
   const vmPlacement = useVmShortcutPlacement()
   const showVmOnRuntimes = vmPlacement === 'runtimes' || vmPlacement === 'both'
   const pendingPatchUpdates = useRef<
-    Record<string, { id: string; name: string; oldVersion: string; newVersion: string; wasDefault: boolean }>
+    Record<
+      string,
+      {
+        id: string
+        name: string
+        oldVersion: string
+        newVersion: string
+        wasDefault: boolean
+        stopRunning?: boolean
+      }
+    >
   >({})
+  const [patchPrompt, setPatchPrompt] = useState<{
+    prompt: PatchReplacePrompt
+    group: Group
+    oldVersion: string
+    newVersion: string
+    wasDefault: boolean
+  } | null>(null)
+  const [patchPromptBusy, setPatchPromptBusy] = useState(false)
 
   async function refresh() {
     const res = await runCommand({ type: 'list_runtime_catalog' })
@@ -332,40 +351,55 @@ export function RuntimesPage() {
           void (async () => {
             try {
               if (['php', 'node', 'python'].includes(patchPlan.id)) {
-                await runCommand({
-                  type: 'migrate_runtime_patch',
+                const res = await runCommand({
+                  type: 'replace_runtime_patch',
                   tool: patchPlan.id,
                   old_version: patchPlan.oldVersion,
                   new_version: patchPlan.newVersion,
+                  stop_running: Boolean(patchPlan.stopRunning),
                 })
-              }
-              if (patchPlan.wasDefault) {
-                await runCommand({
-                  type: 'set_setting',
-                  key: `runtime.${patchPlan.id}.global`,
-                  value: patchPlan.newVersion,
-                })
-              }
-              const using = await runCommand({
-                type: 'list_runtime_processes',
-                id: patchPlan.id,
-                version: patchPlan.oldVersion,
-              })
-              const running = using.type === 'processes' ? using.processes : []
-              if (running.length === 0) {
-                await runCommand({
-                  type: 'remove_runtime',
+                if (res.type === 'runtime_patch_replaced') {
+                  const outcome = res.outcome
+                  if (outcome.removed) {
+                    notify.success(
+                      `Updated ${patchPlan.name} ${patchPlan.oldVersion} → ${patchPlan.newVersion}.`,
+                    )
+                  } else {
+                    notify.warning(
+                      outcome.note ||
+                        `Installed ${patchPlan.name} ${patchPlan.newVersion}. ${patchPlan.oldVersion} is still running and was kept until stopped.`,
+                    )
+                  }
+                }
+              } else {
+                if (patchPlan.wasDefault) {
+                  await runCommand({
+                    type: 'set_setting',
+                    key: `runtime.${patchPlan.id}.global`,
+                    value: patchPlan.newVersion,
+                  })
+                }
+                const using = await runCommand({
+                  type: 'list_runtime_processes',
                   id: patchPlan.id,
                   version: patchPlan.oldVersion,
-                  stop_running: false,
                 })
-                notify.success(
-                  `Updated ${patchPlan.name} ${patchPlan.oldVersion} → ${patchPlan.newVersion}.`,
-                )
-              } else {
-                notify.warning(
-                  `Installed ${patchPlan.name} ${patchPlan.newVersion}. ${patchPlan.oldVersion} is still running and was kept until stopped.`,
-                )
+                const running = using.type === 'processes' ? using.processes : []
+                if (running.length === 0) {
+                  await runCommand({
+                    type: 'remove_runtime',
+                    id: patchPlan.id,
+                    version: patchPlan.oldVersion,
+                    stop_running: false,
+                  })
+                  notify.success(
+                    `Updated ${patchPlan.name} ${patchPlan.oldVersion} → ${patchPlan.newVersion}.`,
+                  )
+                } else {
+                  notify.warning(
+                    `Installed ${patchPlan.name} ${patchPlan.newVersion}. ${patchPlan.oldVersion} is still running and was kept until stopped.`,
+                  )
+                }
               }
             } catch (err) {
               const diag = err as Diagnostic
@@ -412,6 +446,7 @@ export function RuntimesPage() {
     oldVersion: string,
     newVersion: string,
     wasDefault: boolean,
+    stopRunning = false,
   ) => {
     pendingPatchUpdates.current[`${group.id}@${newVersion}`] = {
       id: group.id,
@@ -419,6 +454,7 @@ export function RuntimesPage() {
       oldVersion,
       newVersion,
       wasDefault,
+      stopRunning,
     }
     const row = group.rows.find((r) => r.version === newVersion && r.kind === 'managed')
     const entry: CatalogEntry = row?.entry ?? {
@@ -449,6 +485,33 @@ export function RuntimesPage() {
       )
       const oldMatch = managedInstalled.find((r) => updates[r.version] === version)
       if (oldMatch) {
+        if (['php', 'node', 'python'].includes(group.id)) {
+          try {
+            const res = await runCommand({
+              type: 'check_runtime_usage',
+              tool: group.id,
+              version: oldMatch.version,
+            })
+            if (res.type === 'runtime_usage' && res.usage.running.length > 0) {
+              setPatchPrompt({
+                group,
+                oldVersion: oldMatch.version,
+                newVersion: version,
+                wasDefault: !!oldMatch.entry?.is_default,
+                prompt: {
+                  toolLabel: group.name,
+                  oldVersion: oldMatch.version,
+                  newVersion: version,
+                  running: res.usage.running,
+                  sites: res.usage.sites,
+                },
+              })
+              return
+            }
+          } catch {
+            // Fall through safely — backend re-checks before deleting.
+          }
+        }
         startPatchReplace(group, oldMatch.version, version, !!oldMatch.entry?.is_default)
         return
       }
@@ -1410,6 +1473,25 @@ export function RuntimesPage() {
 
       <PhpExtensionsDialog key={extVersion ?? ''} version={extVersion} onClose={() => setExtVersion(null)} />
       <XdebugDialog key={'x' + (xdebugVersion ?? '')} version={xdebugVersion} onClose={() => setXdebugVersion(null)} />
+      <PatchReplaceDialog
+        prompt={patchPrompt?.prompt ?? null}
+        busy={patchPromptBusy}
+        onCancel={() => setPatchPrompt(null)}
+        onKeepOld={() => {
+          if (!patchPrompt) return
+          const cur = patchPrompt
+          setPatchPrompt(null)
+          startPatchReplace(cur.group, cur.oldVersion, cur.newVersion, cur.wasDefault, false)
+        }}
+        onStopAndReplace={() => {
+          if (!patchPrompt) return
+          const cur = patchPrompt
+          setPatchPromptBusy(true)
+          setPatchPrompt(null)
+          startPatchReplace(cur.group, cur.oldVersion, cur.newVersion, cur.wasDefault, true)
+          setPatchPromptBusy(false)
+        }}
+      />
 
       {error && !managedGroup && (
         <Card className="border-destructive/40 bg-destructive/5">

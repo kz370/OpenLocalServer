@@ -47,6 +47,18 @@ impl Core {
                 old_version,
                 new_version,
             } => self.cmd_migrate_runtime_patch(&tool, &old_version, &new_version),
+            CoreCommand::CheckRuntimeUsage { tool, version } => {
+                self.cmd_check_runtime_usage(&tool, &version)
+            }
+            CoreCommand::ReplaceRuntimePatch {
+                tool,
+                old_version,
+                new_version,
+                stop_running,
+            } => self.cmd_replace_runtime_patch(&tool, &old_version, &new_version, stop_running),
+            CoreCommand::RestartRuntimeUsers { tool, version } => {
+                self.cmd_restart_runtime_users(&tool, &version)
+            }
             CoreCommand::ScanAppCache => Ok(CoreResponse::AppCacheScan {
                 report: crate::pathmgr::cache::scan_app_cache(&self.inner.paths),
             }),
@@ -228,5 +240,90 @@ impl Core {
             "migrated runtime patch state"
         );
         Ok(CoreResponse::RuntimePatchMigrated { report })
+    }
+
+    fn cmd_check_runtime_usage(
+        &self,
+        tool: &str,
+        version: &str,
+    ) -> Result<CoreResponse, CoreError> {
+        let t = Tool::parse(tool).map_err(diag_err)?;
+        let v = crate::pathmgr::validate_version(version).map_err(diag_err)?;
+        let dir = self.inner.runtimes.version_dir(t.id(), &v);
+        let running = crate::pathmgr::migrate::find_running_in_dir(&dir);
+        let sites = if t == Tool::Php {
+            self.inner.sites_using_php(&v)
+        } else {
+            Vec::new()
+        };
+        Ok(CoreResponse::RuntimeUsage {
+            usage: crate::pathmgr::migrate::RuntimeUsage { running, sites },
+        })
+    }
+
+    fn cmd_replace_runtime_patch(
+        &self,
+        tool: &str,
+        old_version: &str,
+        new_version: &str,
+        stop_running: bool,
+    ) -> Result<CoreResponse, CoreError> {
+        let t = Tool::parse(tool).map_err(diag_err)?;
+        let old_v = crate::pathmgr::validate_version(old_version).map_err(diag_err)?;
+        let new_v = crate::pathmgr::validate_version(new_version).map_err(diag_err)?;
+
+        let sites = if t == Tool::Php {
+            self.inner.sites_using_php(&old_v)
+        } else {
+            Vec::new()
+        };
+
+        if stop_running {
+            self.inner
+                .stop_runtime_users(t.id(), &old_v)
+                .map_err(CoreError::ServiceError)?;
+        }
+
+        let outcome = self
+            .pathmgr()
+            .replace_patch(t, &old_v, &new_v, sites)
+            .map_err(diag_err)?;
+
+        // Keep main app global default setting in sync when replacing the global default.
+        let pref_key = format!("runtime.{}.global", t.id());
+        {
+            let mut settings = self.inner.settings.lock().unwrap();
+            let cur = settings
+                .get(&pref_key)
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+            if cur.as_deref() == Some(old_v.as_str()) {
+                let _ = settings.set(pref_key, serde_json::Value::String(new_v.clone()));
+            }
+        }
+
+        tracing::info!(
+            tool = t.id(),
+            from = %old_v,
+            to = %new_v,
+            removed = outcome.removed,
+            pending = outcome.pending_removal,
+            "replaced runtime patch"
+        );
+        Ok(CoreResponse::RuntimePatchReplaced { outcome })
+    }
+
+    fn cmd_restart_runtime_users(
+        &self,
+        tool: &str,
+        version: &str,
+    ) -> Result<CoreResponse, CoreError> {
+        let t = Tool::parse(tool).map_err(diag_err)?;
+        let v = crate::pathmgr::validate_version(version).map_err(diag_err)?;
+        let restarted = self
+            .inner
+            .restart_runtime_users(t.id(), &v)
+            .map_err(CoreError::ServiceError)?;
+        Ok(CoreResponse::RuntimeUsersRestarted { restarted })
     }
 }

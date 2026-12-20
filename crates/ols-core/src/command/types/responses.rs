@@ -703,6 +703,15 @@ pub enum CoreResponse {
     RuntimePatchMigrated {
         report: crate::pathmgr::migrate::MigrationReport,
     },
+    RuntimeUsage {
+        usage: crate::pathmgr::migrate::RuntimeUsage,
+    },
+    RuntimePatchReplaced {
+        outcome: crate::pathmgr::migrate::PatchReplaceOutcome,
+    },
+    RuntimeUsersRestarted {
+        restarted: Vec<String>,
+    },
     AppCacheScan {
         report: crate::pathmgr::cache::CacheScanReport,
     },

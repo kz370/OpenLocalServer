@@ -338,6 +338,9 @@ fn run_version_manager() {
             vm_repair_path,
             vm_install_pip,
             vm_migrate_patch,
+            vm_check_runtime_usage,
+            vm_replace_patch,
+            vm_restart_runtime_users,
             vm_scan_cache,
             vm_clean_cache,
             vm_plugins_list,
@@ -741,6 +744,144 @@ fn vm_migrate_patch(
     state
         .mgr()
         .migrate_patch_state(t, &old_version, &new_version)
+}
+
+#[tauri::command]
+async fn vm_check_runtime_usage(
+    tool: String,
+    version: String,
+    state: State<'_, VmState>,
+) -> Result<pathmgr::migrate::RuntimeUsage, Diagnostic> {
+    let paths = state.paths.clone();
+    let rt = state.rt.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let t = Tool::parse(&tool)?;
+        let v = pathmgr::validate_version(&version)?;
+        // Prefer the running OLS app so exact site names are included.
+        if let Ok(reply) = ols_core::control::send(
+            &paths,
+            ols_core::command::CoreCommand::CheckRuntimeUsage {
+                tool: t.id().to_string(),
+                version: v.clone(),
+            },
+        ) {
+            return match reply {
+                Ok(ols_core::command::CoreResponse::RuntimeUsage { usage }) => Ok(usage),
+                Err(d) => Err(d),
+                _ => Ok(pathmgr::migrate::RuntimeUsage::default()),
+            };
+        }
+        let dir = rt.version_dir(t.id(), &v);
+        Ok(pathmgr::migrate::RuntimeUsage {
+            running: pathmgr::migrate::find_running_in_dir(&dir),
+            sites: Vec::new(),
+        })
+    })
+    .await
+    .map_err(|e| Diagnostic {
+        problem: "Could not check running processes.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?
+}
+
+#[tauri::command]
+async fn vm_replace_patch(
+    tool: String,
+    old_version: String,
+    new_version: String,
+    stop_running: bool,
+    state: State<'_, VmState>,
+) -> Result<pathmgr::migrate::PatchReplaceOutcome, Diagnostic> {
+    let paths = state.paths.clone();
+    let rt = state.rt.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let t = Tool::parse(&tool)?;
+        let old_v = pathmgr::validate_version(&old_version)?;
+        let new_v = pathmgr::validate_version(&new_version)?;
+        // Delegate to the running OLS app when available so both share the exact same
+        // update/stop/cleanup flow.
+        match ols_core::control::send(
+            &paths,
+            ols_core::command::CoreCommand::ReplaceRuntimePatch {
+                tool: t.id().to_string(),
+                old_version: old_v.clone(),
+                new_version: new_v.clone(),
+                stop_running,
+            },
+        ) {
+            Ok(Ok(ols_core::command::CoreResponse::RuntimePatchReplaced { outcome })) => {
+                Ok(outcome)
+            }
+            Ok(Err(d)) => Err(d),
+            Ok(_) => Err(Diagnostic {
+                problem: "Unexpected response from OLS.".into(),
+                cause: "Could not read patch replacement result.".into(),
+                fix: None,
+            }),
+            Err(_) => {
+                let dir = rt.version_dir(t.id(), &old_v);
+                if stop_running && !pathmgr::migrate::find_running_in_dir(&dir).is_empty() {
+                    return Err(Diagnostic {
+                        problem: format!(
+                            "Open OLS to stop services using {} {old_v}.",
+                            t.display_name()
+                        ),
+                        cause: "External processes are still using this version while OLS is closed."
+                            .into(),
+                        fix: Some(
+                            "Choose \"Update, keep old for now\" or stop the running processes manually."
+                                .into(),
+                        ),
+                    });
+                }
+                PathMgr::system(paths, rt).replace_patch(t, &old_v, &new_v, Vec::new())
+            }
+        }
+    })
+    .await
+    .map_err(|e| Diagnostic {
+        problem: "Could not replace runtime patch.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?
+}
+
+#[tauri::command]
+async fn vm_restart_runtime_users(
+    tool: String,
+    version: String,
+    state: State<'_, VmState>,
+) -> Result<Vec<String>, Diagnostic> {
+    let paths = state.paths.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let t = Tool::parse(&tool)?;
+        let v = pathmgr::validate_version(&version)?;
+        match ols_core::control::send(
+            &paths,
+            ols_core::command::CoreCommand::RestartRuntimeUsers {
+                tool: t.id().to_string(),
+                version: v,
+            },
+        ) {
+            Ok(Ok(ols_core::command::CoreResponse::RuntimeUsersRestarted { restarted })) => {
+                Ok(restarted)
+            }
+            Ok(Err(d)) => Err(d),
+            Ok(_) => Ok(Vec::new()),
+            Err(_) => Err(Diagnostic {
+                problem: "OLS is not running.".into(),
+                cause: "Services can only be restarted while OpenLocalServer is open.".into(),
+                fix: Some("Open OLS to restart services using the updated runtime.".into()),
+            }),
+        }
+    })
+    .await
+    .map_err(|e| Diagnostic {
+        problem: "Could not restart services.".into(),
+        cause: e.to_string(),
+        fix: None,
+    })?
 }
 
 #[tauri::command]

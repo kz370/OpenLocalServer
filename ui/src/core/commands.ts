@@ -493,4 +493,7 @@ export type CoreCommand =
   | { type: 'scan_app_cache' }
   | { type: 'clean_app_cache'; item_ids: string[] }
   | { type: 'migrate_runtime_patch'; tool: string; old_version: string; new_version: string }
+  | { type: 'check_runtime_usage'; tool: string; version: string }
+  | { type: 'replace_runtime_patch'; tool: string; old_version: string; new_version: string; stop_running?: boolean }
+  | { type: 'restart_runtime_users'; tool: string; version: string }
 // @@ts-commands-end

@@ -35,12 +35,43 @@ export interface ComposerPhpInfo {
   phprc_override?: string | null
 }
 
+export interface PendingRemoval {
+  tool: string
+  version: string
+  replaced_by?: string | null
+}
+
+export interface RunningProcess {
+  pid: number
+  name: string
+  exe: string
+}
+
+export interface RuntimeUsage {
+  running: RunningProcess[]
+  sites: string[]
+}
+
+export interface PatchReplaceOutcome {
+  tool: string
+  old_version: string
+  new_version: string
+  removed: boolean
+  pending_removal: boolean
+  running: RunningProcess[]
+  sites: string[]
+  note?: string | null
+  copied_items: string[]
+  warnings: string[]
+}
+
 export interface PathStatus {
   defaults: Record<string, string | null>
   aliases: AliasStatus[]
   composer?: ComposerState | null
   composer_php?: ComposerPhpInfo | null
   phprc_warning?: string | null
+  pending_removals?: PendingRemoval[]
   path_ok: boolean
   system_priority: boolean
   shadowed: Shadow[]
@@ -260,6 +291,33 @@ export function findPatchUpdates(
   return updates
 }
 
+/**
+ * Find older installed patches in the same release line when a newer patch of that
+ * same line is already installed (e.g. `8.5.13` and `8.5.12-1` superseded by `8.5.14`).
+ */
+export function findSupersededInstalled(
+  tool: VmTool,
+  installed: string[],
+): { oldVersion: string; targetVersion: string }[] {
+  const newestByBranch = new Map<string, string>()
+  for (const v of installed) {
+    const key = branchKey(tool, v)
+    const cur = newestByBranch.get(key)
+    if (!cur || compareVersions(v, cur) > 0) {
+      newestByBranch.set(key, v)
+    }
+  }
+  return installed
+    .map((v) => {
+      const target = newestByBranch.get(branchKey(tool, v))
+      return target && compareVersions(target, v) > 0
+        ? { oldVersion: v, targetVersion: target }
+        : null
+    })
+    .filter((item): item is { oldVersion: string; targetVersion: string } => item !== null)
+    .sort((a, b) => compareVersions(b.oldVersion, a.oldVersion))
+}
+
 /** Convert an unknown Tauri rejection into a structured `Diagnostic`. */
 export function parseDiagnostic(err: unknown): Diagnostic {
   if (err && typeof err === 'object' && 'problem' in err && 'cause' in err) {
@@ -340,6 +398,17 @@ export const vmApi = {
       oldVersion,
       newVersion,
     }),
+  checkRuntimeUsage: (tool: VmTool, version: string) =>
+    invoke<RuntimeUsage>('vm_check_runtime_usage', { tool, version }),
+  replacePatch: (tool: VmTool, oldVersion: string, newVersion: string, stopRunning = false) =>
+    invoke<PatchReplaceOutcome>('vm_replace_patch', {
+      tool,
+      oldVersion,
+      newVersion,
+      stopRunning,
+    }),
+  restartRuntimeUsers: (tool: VmTool, version: string) =>
+    invoke<string[]>('vm_restart_runtime_users', { tool, version }),
   scanCache: () => invoke<CacheScanReport>('vm_scan_cache'),
   cleanCache: (itemIds: string[]) => invoke<CacheCleanReport>('vm_clean_cache', { itemIds }),
   pluginsList: () => invoke<VmRuntimeEntry[]>('vm_plugins_list'),

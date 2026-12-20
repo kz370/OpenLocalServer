@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 
 import { GlobalAuroraBackground } from '@/components/layout/GlobalAuroraBackground'
+import { PatchReplaceDialog, type PatchReplacePrompt } from '@/components/PatchReplaceDialog'
 import { TechIcon } from '@/components/TechIcon'
 import { Button } from '@/components/ui/button'
 import { backgroundSuitsMode } from '@/lib/theme/background'
@@ -123,8 +124,38 @@ export function VersionManagerWindow() {
   const [refreshing, setRefreshing] = useState(false)
   const autoRefreshed = useRef<Partial<Record<VmTool, boolean>>>({})
   const pendingUpdates = useRef<
-    Record<string, { tool: VmTool; oldVersion: string; aliases: string[]; wasDefault: boolean }>
+    Record<
+      string,
+      {
+        tool: VmTool
+        oldVersion: string
+        aliases: string[]
+        wasDefault: boolean
+        stopRunning?: boolean
+      }[]
+    >
   >({})
+  const [patchPrompt, setPatchPrompt] = useState<{
+    prompt: PatchReplacePrompt
+    tool: VmTool
+    remainingUpdates: {
+      oldVersion: string
+      newVersion: string
+      aliasNames: string[]
+      wasDefault: boolean
+    }[]
+    cleanupItems?: {
+      oldVersion: string
+      targetVersion: string
+      aliasNames: string[]
+      wasDefault: boolean
+    }[]
+  } | null>(null)
+  const [restartOffer, setRestartOffer] = useState<{
+    tool: VmTool
+    version: string
+    sites: string[]
+  } | null>(null)
   const [error, setError] = useState<Diagnostic | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [showSysDialog, setShowSysDialog] = useState(false)
@@ -203,31 +234,172 @@ export function VersionManagerWindow() {
     void loadAll(activeTool)
   }, [activeTool, loadAll])
 
-  const runUpdates = useCallback(
+  const startUpdatesWithPlan = useCallback(
     (
       tool: VmTool,
       updates: { oldVersion: string; newVersion: string; aliasNames: string[]; wasDefault: boolean }[],
+      stopVersion?: string,
     ) => {
       if (updates.length === 0) return
+      const uniqueTargets: string[] = []
       for (const u of updates) {
-        pendingUpdates.current[`${tool}@${u.newVersion}`] = {
-          tool,
-          oldVersion: u.oldVersion,
-          aliases: u.aliasNames,
-          wasDefault: u.wasDefault,
+        const key = `${tool}@${u.newVersion}`
+        const list = pendingUpdates.current[key] ?? []
+        const existing = list.find((item) => item.oldVersion === u.oldVersion)
+        if (existing) {
+          if (stopVersion === u.oldVersion) existing.stopRunning = true
+        } else {
+          list.push({
+            tool,
+            oldVersion: u.oldVersion,
+            aliases: u.aliasNames,
+            wasDefault: u.wasDefault,
+            stopRunning: stopVersion === u.oldVersion,
+          })
+          // Keep newest old patch first so migrate_patch preserves the latest user config.
+          list.sort((a, b) =>
+            b.oldVersion.localeCompare(a.oldVersion, undefined, { numeric: true }),
+          )
+        }
+        pendingUpdates.current[key] = list
+        if (!uniqueTargets.includes(u.newVersion)) {
+          uniqueTargets.push(u.newVersion)
         }
       }
       const label =
         updates.length === 1
           ? `Starting update ${TOOL_META[tool].label} ${updates[0].oldVersion} → ${updates[0].newVersion}…`
-          : `Starting ${updates.length} ${TOOL_META[tool].label} patch updates…`
+          : `Starting ${uniqueTargets.length} ${TOOL_META[tool].label} patch update(s)…`
       void runAction(label, async () => {
-        for (const u of updates) {
-          await vmApi.install(tool, u.newVersion)
+        for (const targetVersion of uniqueTargets) {
+          await vmApi.install(tool, targetVersion)
         }
       })
     },
     [],
+  )
+
+  const runUpdates = useCallback(
+    (
+      tool: VmTool,
+      updates: { oldVersion: string; newVersion: string; aliasNames: string[]; wasDefault: boolean }[],
+      skipRunningCheck = false,
+    ) => {
+      if (updates.length === 0) return
+      if (skipRunningCheck) {
+        startUpdatesWithPlan(tool, updates)
+        return
+      }
+      void (async () => {
+        for (const u of updates) {
+          try {
+            const usage = await vmApi.checkRuntimeUsage(tool, u.oldVersion)
+            if (usage.running.length > 0) {
+              setPatchPrompt({
+                tool,
+                prompt: {
+                  toolLabel: TOOL_META[tool].label,
+                  oldVersion: u.oldVersion,
+                  newVersion: u.newVersion,
+                  running: usage.running,
+                  sites: usage.sites,
+                },
+                remainingUpdates: updates,
+              })
+              return
+            }
+          } catch {
+            // If usage check fails, proceed safely — replacePatch still checks before deleting.
+          }
+        }
+        startUpdatesWithPlan(tool, updates)
+      })()
+    },
+    [startUpdatesWithPlan],
+  )
+
+  const runCleanupOlderPatches = useCallback(
+    async (
+      tool: VmTool,
+      items: {
+        oldVersion: string
+        targetVersion: string
+        aliasNames: string[]
+        wasDefault: boolean
+      }[],
+      stopVersion?: string,
+    ) => {
+      if (items.length === 0) return
+      if (!stopVersion) {
+        for (const item of items) {
+          try {
+            const usage = await vmApi.checkRuntimeUsage(tool, item.oldVersion)
+            if (usage.running.length > 0) {
+              setPatchPrompt({
+                tool,
+                prompt: {
+                  toolLabel: TOOL_META[tool].label,
+                  oldVersion: item.oldVersion,
+                  newVersion: item.targetVersion,
+                  running: usage.running,
+                  sites: usage.sites,
+                  cleanupOnly: true,
+                },
+                remainingUpdates: [],
+                cleanupItems: items,
+              })
+              return
+            }
+          } catch {
+            // Fall through to replacePatch which also checks live processes.
+          }
+        }
+      }
+      await runAction(
+        `Cleaning up ${items.length} older ${TOOL_META[tool].label} patch(es)…`,
+        async () => {
+          const removed: string[] = []
+          const kept: string[] = []
+          const failed: string[] = []
+          for (const item of items) {
+            try {
+              const outcome = await vmApi.replacePatch(
+                tool,
+                item.oldVersion,
+                item.targetVersion,
+                stopVersion === item.oldVersion,
+              )
+              if (outcome.removed) {
+                removed.push(item.oldVersion)
+              } else if (outcome.pending_removal) {
+                kept.push(item.oldVersion)
+              }
+            } catch (err) {
+              const d = parseDiagnostic(err)
+              failed.push(`${item.oldVersion}: ${d.problem}`)
+            }
+          }
+          await loadAll(tool)
+          if (removed.length > 0) {
+            showToast(
+              `Removed older ${TOOL_META[tool].label} patch(es): ${removed.join(', ')}.`,
+            )
+          } else if (kept.length > 0) {
+            showToast(
+              `Kept ${TOOL_META[tool].label} ${kept.join(', ')} (marked Pending removal until stopped).`,
+            )
+          }
+          if (failed.length > 0) {
+            setError({
+              problem: `Some older ${TOOL_META[tool].label} patches could not be removed.`,
+              cause: failed.join(' · '),
+              fix: 'Stop any site or process using those versions, then try again.',
+            })
+          }
+        },
+      )
+    },
+    [loadAll, showToast],
   )
 
   // Auto-update patches when enabled (off by default).
@@ -244,7 +416,8 @@ export function VersionManagerWindow() {
     }))
     if (entries.length > 0) {
       autoUpdatedTools.current[activeTool] = true
-      runUpdates(activeTool, entries)
+      // Auto-update never prompts or stops running services; kept old patches become "Pending removal".
+      runUpdates(activeTool, entries, true)
     }
   }, [autoUpdate, activeTool, activeView, lists, runUpdates])
 
@@ -259,25 +432,21 @@ export function VersionManagerWindow() {
       .finally(() => setCacheScanning(false))
   }, [activeView])
 
-  // Auto-load the online catalog once per tool so "Available" is populated on first visit.
+  // Auto-refresh the online catalog once per core tool when opened (quietly if offline),
+  // even when cached/built-in available versions are already shown.
   useEffect(() => {
-    if (activeView === 'settings') return
-    const current = lists[activeTool]
-    if (!current || autoRefreshed.current[activeTool]) return
-    if (current.available.length === 0) {
-      autoRefreshed.current[activeTool] = true
-      setRefreshing(true)
-      void vmApi
-        .refresh(activeTool)
-        .then(() => loadAll(activeTool))
-        .catch(() => {
-          // Stay quiet if offline; user can retry with Refresh button.
-        })
-        .finally(() => setRefreshing(false))
-    } else {
-      autoRefreshed.current[activeTool] = true
-    }
-  }, [activeTool, activeView, lists, loadAll])
+    if (activeView !== 'python' && activeView !== 'node' && activeView !== 'php') return
+    if (autoRefreshed.current[activeTool]) return
+    autoRefreshed.current[activeTool] = true
+    setRefreshing(true)
+    void vmApi
+      .refresh(activeTool)
+      .then(() => loadAll(activeTool))
+      .catch(() => {
+        // Stay quiet if offline; user can retry with Refresh button.
+      })
+      .finally(() => setRefreshing(false))
+  }, [activeTool, activeView, loadAll])
 
   // Live sync on window focus and external state.json changes (MCP / CLI).
   useEffect(() => {
@@ -322,39 +491,60 @@ export function VersionManagerWindow() {
           delete next[key]
           return next
         })
-        const replacement = pendingUpdates.current[key]
-        if (replacement) {
+        const replacements = pendingUpdates.current[key]
+        if (replacements && replacements.length > 0) {
           delete pendingUpdates.current[key]
           void (async () => {
+            const targetTool = replacements[0].tool
+            const removed: string[] = []
+            const kept: string[] = []
+            const notes: string[] = []
+            const warnings: string[] = []
+            let restartSites: string[] = []
             try {
-              const report = await vmApi.migratePatch(
-                replacement.tool,
-                replacement.oldVersion,
-                evt.version,
-              )
-              for (const name of replacement.aliases) {
-                await vmApi.aliasSet(name, replacement.tool, evt.version)
+              for (const replacement of replacements) {
+                const outcome = await vmApi.replacePatch(
+                  replacement.tool,
+                  replacement.oldVersion,
+                  evt.version,
+                  Boolean(replacement.stopRunning),
+                )
+                if (outcome.removed) {
+                  removed.push(replacement.oldVersion)
+                } else if (outcome.pending_removal) {
+                  kept.push(replacement.oldVersion)
+                  if (outcome.note) warnings.push(outcome.note)
+                }
+                if (outcome.sites.length > 0 && outcome.pending_removal) {
+                  restartSites = Array.from(new Set([...restartSites, ...outcome.sites]))
+                }
+                for (const item of outcome.copied_items) {
+                  if (!notes.includes(item)) notes.push(item)
+                }
+                warnings.push(...outcome.warnings)
               }
-              if (replacement.wasDefault) {
-                await vmApi.setDefault(replacement.tool, evt.version)
+              const note = notes.length > 0 ? ` (kept ${notes.join(', ')})` : ''
+              if (removed.length > 0 && kept.length === 0) {
+                showToast(`Updated ${evt.id} ${removed.join(', ')} → ${evt.version}${note}.`)
+              } else if (kept.length > 0) {
+                showToast(
+                  `Installed ${evt.id} ${evt.version}${note}. ${kept.join(', ')} kept as Pending removal until stopped.`,
+                )
+                if (targetTool === 'php') {
+                  setRestartOffer({ tool: 'php', version: evt.version, sites: restartSites })
+                }
               }
-              await vmApi.remove(replacement.tool, replacement.oldVersion, false)
-              const note =
-                report.copied_items.length > 0
-                  ? ` (kept ${report.copied_items.join(', ')})`
-                  : ''
-              showToast(`Updated ${evt.id} ${replacement.oldVersion} → ${evt.version}${note}.`)
-              if (report.warnings.length > 0) {
+              if (warnings.length > 0) {
                 setError({
-                  problem: `Update completed with warnings for ${evt.id} ${evt.version}.`,
-                  cause: report.warnings.join('; '),
-                  fix: 'Check your php.ini / extensions settings.',
+                  problem: `Update completed with notices for ${evt.id} ${evt.version}.`,
+                  cause: warnings.join('; '),
+                  fix: 'Check running processes or PHP settings if needed.',
                 })
               }
             } catch (err) {
               setError(parseDiagnostic(err))
             } finally {
-              await loadAll(replacement.tool)
+              await loadAll(targetTool)
             }
           })()
         } else {
@@ -683,6 +873,23 @@ export function VersionManagerWindow() {
                   runUpdates(activeTool, [{ oldVersion, newVersion, aliasNames, wasDefault }])
                 }
                 onUpdateAll={(updates) => runUpdates(activeTool, updates)}
+                onCleanupOlderPatches={(items) => void runCleanupOlderPatches(activeTool, items)}
+                restartOffer={
+                  restartOffer && restartOffer.tool === activeTool ? restartOffer : null
+                }
+                onDismissRestartOffer={() => setRestartOffer(null)}
+                onRestartServices={(version) =>
+                  void runAction(`Restarting services using PHP ${version}…`, async () => {
+                    const restarted = await vmApi.restartRuntimeUsers('php', version)
+                    setRestartOffer(null)
+                    await loadAll('php')
+                    showToast(
+                      restarted.length > 0
+                        ? `Restarted PHP services for: ${restarted.join(', ')}.`
+                        : `Restarted PHP ${version} services.`,
+                    )
+                  })
+                }
                 onClearDefault={() => setConfirmClearDefault(activeTool)}
                 onInstall={(version) =>
                   void runAction(
@@ -1216,6 +1423,53 @@ export function VersionManagerWindow() {
           </div>
         </div>
       )}
+      <PatchReplaceDialog
+        prompt={patchPrompt?.prompt ?? null}
+        busy={busy}
+        onCancel={() => setPatchPrompt(null)}
+        onKeepOld={() => {
+          if (!patchPrompt) return
+          const current = patchPrompt
+          setPatchPrompt(null)
+          if (current.cleanupItems) {
+            void runAction(
+              `Keeping ${current.prompt.toolLabel} ${current.prompt.oldVersion} as Pending removal…`,
+              async () => {
+                await vmApi.replacePatch(
+                  current.tool,
+                  current.prompt.oldVersion,
+                  current.prompt.newVersion,
+                  false,
+                )
+                await loadAll(current.tool)
+                showToast(
+                  `${current.prompt.toolLabel} ${current.prompt.oldVersion} marked Pending removal.`,
+                )
+              },
+            )
+          } else {
+            startUpdatesWithPlan(current.tool, current.remainingUpdates)
+          }
+        }}
+        onStopAndReplace={() => {
+          if (!patchPrompt) return
+          const current = patchPrompt
+          setPatchPrompt(null)
+          if (current.cleanupItems) {
+            void runCleanupOlderPatches(
+              current.tool,
+              current.cleanupItems,
+              current.prompt.oldVersion,
+            )
+          } else {
+            startUpdatesWithPlan(
+              current.tool,
+              current.remainingUpdates,
+              current.prompt.oldVersion,
+            )
+          }
+        }}
+      />
     </div>
   )
 }

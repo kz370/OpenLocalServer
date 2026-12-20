@@ -40,4 +40,40 @@ impl Inner {
         }
         Ok(())
     }
+
+    /// Site hostnames configured to run on PHP `version` (exact pin or resolved default/minor).
+    pub(crate) fn sites_using_php(&self, version: &str) -> Vec<String> {
+        let domains = self.domains.lock().unwrap();
+        let mut names: Vec<String> = domains
+            .list()
+            .into_iter()
+            .filter(|d| {
+                d.enabled
+                    && match &d.kind {
+                        crate::domain::SiteKind::Php { version: req } => {
+                            req.as_deref() == Some(version)
+                                || self.php.pick_version(req.as_deref()).as_deref() == Some(version)
+                        }
+                        _ => false,
+                    }
+            })
+            .map(|d| d.hostname)
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// Restart services / PHP pools running on `version` so they load the updated binary.
+    pub(crate) fn restart_runtime_users(
+        &self,
+        id: &str,
+        version: &str,
+    ) -> Result<Vec<String>, String> {
+        let mut restarted = Vec::new();
+        if id == "php" {
+            self.php.restart(version)?;
+            restarted.extend(self.sites_using_php(version));
+        }
+        Ok(restarted)
+    }
 }

@@ -1,6 +1,6 @@
 # OpenLocalServer (OLS) — Comprehensive User Manual & Operations Guide
 
-> **Version:** 2.14.1
+> **Version:** 2.15.0
 > **Platform:** Windows 10 / Windows 11 (64-bit)  
 > **License:** GPL-3.0-only  
 > **CLI Binary:** `olsc`  
@@ -26,7 +26,7 @@
 14. [AI Assistant & Model Context Protocol (MCP)](#14-ai-assistant--model-context-protocol-mcp)
 15. [Command Line Interface (CLI — `olsc`)](#15-command-line-interface-cli--olsc)
 16. [Keyboard Shortcuts, Settings, Themes & Documentation](#16-keyboard-shortcuts-settings-themes--documentation)
-17. [Version 2.14.1 Specific Notes & What's New](#17-version-2141-specific-notes--whats-new)
+17. [Version 2.15.0 Specific Notes & What's New](#17-version-2150-specific-notes--whats-new)
 
 ---
 
@@ -427,13 +427,16 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 
 ---
 
-## 17. Version 2.14.1 Specific Notes & What's New
+## 17. Version 2.15.0 Specific Notes & What's New
 
-### What's New in v2.14.1
+### What's New in v2.15.0
 - **Added:** **Version Manager** now shows which PHP version Composer is using.
+- **Added:** Safe patch updates let you keep the old patch, stop listed services and replace it, or cancel — never stopping sites silently.
+- **Added:** Kept old patches show **Pending removal** and are deleted automatically once stopped.
 - **Fixed:** Fixed PHP extensions breaking after updating PHP to a new patch version.
 - **Fixed:** Old PHP config files are now cleaned up automatically when a version is removed (custom overrides are kept).
 - **Fixed:** Composer now always uses the active default PHP config, even if an old `PHPRC` variable exists.
+- **Fixed:** Version Manager checks for updates when opening a runtime, labels older patches clearly, and fixes overflow in the system priority dialog.
 
 ### What's New in v2.14.0
 - **Fixed:** Installer no longer deletes `ols-vm.exe` after setup, and stops `ols-mcp.exe` and `ols-vm.exe` cleanly before upgrades.
