@@ -970,4 +970,10 @@ fn ensure_path_entries_skips_missing_dirs_when_active_dirs_exist() {
     assert!(user_path.contains(&php_dir.to_string_lossy().to_string()));
     assert!(!user_path.contains(&py_dir.to_string_lossy().to_string()));
     assert!(!user_path.contains(&py_scripts.to_string_lossy().to_string()));
+
+    // Applying system priority with only active dirs must report system_priority=true
+    // and clear shadowed warnings even when python dirs do not exist.
+    let st = mgr.apply_system_priority().unwrap();
+    assert!(st.system_priority);
+    assert!(st.shadowed.is_empty());
 }

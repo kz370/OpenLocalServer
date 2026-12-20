@@ -121,94 +121,121 @@ export function VersionRow({
       </div>
 
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-        <div
-          className={cn(
-            'inline-flex h-7 w-56 max-w-full items-center justify-between gap-2 rounded-md border px-2.5 text-[11px]',
-            primaryAlias
-              ? primaryAlias.broken
-                ? 'border-destructive/50 bg-destructive/10 text-destructive'
-                : 'border-border/80 bg-muted/45 text-foreground'
-              : isDefault
-                ? 'border-primary/40 bg-primary/10 text-foreground'
-                : 'border-dashed border-border/70 bg-muted/25 text-muted-foreground',
-          )}
-          title={
-            primaryAlias
-              ? primaryAlias.warning ??
-                (primaryAlias.broken
-                  ? 'Target folder is missing — click to edit'
-                  : `Command alias: ${primaryAlias.name} (click to edit)`)
-              : isDefault
-                ? `Default command on PATH: ${fallbackCmd} (click to add alias)`
-                : `No alias set — run with ${fallbackCmd} (click to add alias)`
-          }
-        >
-          <button
-            type="button"
-            onClick={openEditor}
-            disabled={isDisabled}
-            className="min-w-0 flex-1 cursor-pointer truncate text-left font-mono font-medium transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label={
-              primaryAlias
-                ? `Edit command name ${primaryAlias.name}`
-                : `Add command name for ${version}`
-            }
+        {isDefault && (
+          <div
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 px-2.5 text-[11px] text-foreground"
+            title={`Built-in default command on PATH: ${tool}`}
           >
-            {primaryAlias ? primaryAlias.name : fallbackCmd}
-          </button>
-          <span className="flex shrink-0 items-center gap-0.5">
-            {primaryAlias?.broken && (
-              <button
-                type="button"
-                onClick={openEditor}
-                aria-label={`Repair ${primaryAlias.name}`}
-                title="Repair alias"
-                className="cursor-pointer rounded p-1 text-warning transition-colors hover:bg-warning/15"
-              >
-                <Wrench className="size-3" />
-              </button>
-            )}
+            <span className="font-mono font-semibold">{tool}</span>
             <button
               type="button"
-              onClick={openEditor}
-              disabled={isDisabled}
-              aria-label={
-                primaryAlias
-                  ? `Edit command name ${primaryAlias.name}`
-                  : `Add command name for ${version}`
-              }
-              title={primaryAlias ? 'Edit alias' : 'Add alias'}
-              className="cursor-pointer rounded p-1 text-sky-400 transition-colors hover:bg-sky-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+              onClick={() => copyName(tool)}
+              aria-label={`Copy ${tool}`}
+              title={`Copy ${tool}`}
+              className="cursor-pointer rounded p-0.5 text-muted-foreground transition-colors hover:bg-primary/15 hover:text-primary"
             >
-              <Pencil className="size-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => copyName(primaryAlias ? primaryAlias.name : fallbackCmd)}
-              aria-label={`Copy ${primaryAlias ? primaryAlias.name : fallbackCmd}`}
-              title={`Copy ${primaryAlias ? primaryAlias.name : fallbackCmd}`}
-              className="cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:bg-primary/15 hover:text-primary"
-            >
-              {(primaryAlias ? copied === primaryAlias.name : copied === fallbackCmd) ? (
+              {copied === tool ? (
                 <Check className="size-3 text-success" />
               ) : (
                 <Copy className="size-3" />
               )}
             </button>
+          </div>
+        )}
+
+        {(!isDefault || extraAliases.length === 0) && (
+          <div
+            className={cn(
+              'inline-flex h-7 max-w-full items-center justify-between gap-2 rounded-md border px-2.5 text-[11px]',
+              isDefault ? 'w-auto' : 'w-56',
+              primaryAlias
+                ? primaryAlias.broken
+                  ? 'border-destructive/50 bg-destructive/10 text-destructive'
+                  : 'border-border/80 bg-muted/45 text-foreground'
+                : 'border-dashed border-border/70 bg-muted/25 text-muted-foreground',
+            )}
+            title={
+              primaryAlias
+                ? primaryAlias.warning ??
+                  (primaryAlias.broken
+                    ? 'Target folder is missing — click to edit'
+                    : `Command alias: ${primaryAlias.name} (click to edit)`)
+                : isDefault
+                  ? `Add a custom alias for ${version}`
+                  : `No alias set — run with ${fallbackCmd} (click to add alias)`
+            }
+          >
             <button
               type="button"
-              onClick={() => primaryAlias && onRemoveAlias(primaryAlias.name)}
-              disabled={isDisabled || !primaryAlias}
+              onClick={openEditor}
+              disabled={isDisabled}
+              className="min-w-0 flex-1 cursor-pointer truncate text-left font-mono font-medium transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
               aria-label={
-                primaryAlias ? `Remove alias ${primaryAlias.name}` : 'No alias to remove'
+                primaryAlias
+                  ? `Edit command name ${primaryAlias.name}`
+                  : `Add command name for ${version}`
               }
-              title={primaryAlias ? `Remove alias "${primaryAlias.name}"` : 'No alias set'}
-              className="cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
             >
-              <X className="size-3" />
+              {primaryAlias ? primaryAlias.name : isDefault ? 'Add alias' : fallbackCmd}
             </button>
-          </span>
-        </div>
+            <span className="flex shrink-0 items-center gap-0.5">
+              {primaryAlias?.broken && (
+                <button
+                  type="button"
+                  onClick={openEditor}
+                  aria-label={`Repair ${primaryAlias.name}`}
+                  title="Repair alias"
+                  className="cursor-pointer rounded p-1 text-warning transition-colors hover:bg-warning/15"
+                >
+                  <Wrench className="size-3" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={openEditor}
+                disabled={isDisabled}
+                aria-label={
+                  primaryAlias
+                    ? `Edit command name ${primaryAlias.name}`
+                    : `Add command name for ${version}`
+                }
+                title={primaryAlias ? 'Edit alias' : 'Add alias'}
+                className="cursor-pointer rounded p-1 text-sky-400 transition-colors hover:bg-sky-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Pencil className="size-3" />
+              </button>
+              {!isDefault && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => copyName(primaryAlias ? primaryAlias.name : fallbackCmd)}
+                    aria-label={`Copy ${primaryAlias ? primaryAlias.name : fallbackCmd}`}
+                    title={`Copy ${primaryAlias ? primaryAlias.name : fallbackCmd}`}
+                    className="cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:bg-primary/15 hover:text-primary"
+                  >
+                    {(primaryAlias ? copied === primaryAlias.name : copied === fallbackCmd) ? (
+                      <Check className="size-3 text-success" />
+                    ) : (
+                      <Copy className="size-3" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => primaryAlias && onRemoveAlias(primaryAlias.name)}
+                    disabled={isDisabled || !primaryAlias}
+                    aria-label={
+                      primaryAlias ? `Remove alias ${primaryAlias.name}` : 'No alias to remove'
+                    }
+                    title={primaryAlias ? `Remove alias "${primaryAlias.name}"` : 'No alias set'}
+                    className="cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </>
+              )}
+            </span>
+          </div>
+        )}
 
         {extraAliases.map((a) => (
           <div
@@ -219,19 +246,43 @@ export function VersionRow({
                 ? 'border-destructive/50 bg-destructive/10 text-destructive'
                 : 'border-border/80 bg-muted/45 text-foreground',
             )}
-            title={a.warning ?? `Command alias: ${a.name}`}
+            title={a.warning ?? `Command alias: ${a.name} (click to edit)`}
           >
+            {a.broken && (
+              <button
+                type="button"
+                onClick={() => onEditAlias(a)}
+                disabled={isDisabled}
+                aria-label={`Repair ${a.name}`}
+                title="Repair alias"
+                className="cursor-pointer rounded p-0.5 text-warning transition-colors hover:bg-warning/15 disabled:opacity-40"
+              >
+                <Wrench className="size-3" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onEditAlias(a)}
-              className="cursor-pointer font-mono font-medium hover:underline"
+              disabled={isDisabled}
+              className="cursor-pointer font-mono font-medium hover:underline disabled:opacity-40"
             >
               {a.name}
             </button>
             <button
               type="button"
+              onClick={() => onEditAlias(a)}
+              disabled={isDisabled}
+              aria-label={`Edit alias ${a.name}`}
+              title={`Edit alias "${a.name}"`}
+              className="cursor-pointer rounded p-0.5 text-sky-400 transition-colors hover:bg-sky-500/15 disabled:opacity-40"
+            >
+              <Pencil className="size-3" />
+            </button>
+            <button
+              type="button"
               onClick={() => copyName(a.name)}
               aria-label={`Copy ${a.name}`}
+              title={`Copy ${a.name}`}
               className="cursor-pointer rounded p-0.5 text-muted-foreground hover:text-primary"
             >
               {copied === a.name ? (

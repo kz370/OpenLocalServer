@@ -444,7 +444,7 @@ impl PathMgr {
             ("node", "node.exe"),
             ("php", "php.exe"),
         ];
-        let shadowed = if pathstr::contains_all_first(&sys_path, &our_dirs) {
+        let shadowed = if pathstr::contains_all_first(&sys_path, check_dirs) {
             Vec::new()
         } else {
             pathstr::find_shadowing(&sys_entries, &tools_spec, &our_dirs)
@@ -568,7 +568,7 @@ impl PathMgr {
         };
 
         // Sync system_priority flag if state disagrees with actual HKLM state.
-        if st.system_priority && !pathstr::contains_all_first(&sys_path, &our_dirs) {
+        if st.system_priority && !pathstr::contains_all_first(&sys_path, check_dirs) {
             st.system_priority = false;
         }
 
