@@ -8,12 +8,14 @@ export function PathStatusBanner({
   status,
   onTakePriority,
   onRepair,
+  onClearSystemPhprc,
   busy,
 }: {
   tool: VmTool
   status: PathStatus
   onTakePriority: () => void
   onRepair: () => void
+  onClearSystemPhprc?: () => void
   busy: boolean
 }) {
   const realShadows = status.shadowed.filter((s) => s.tool === tool && !s.alias_stub)
@@ -48,6 +50,11 @@ export function PathStatusBanner({
             <p className="text-xs text-muted-foreground">{status.phprc_warning}</p>
           </div>
         </div>
+        {onClearSystemPhprc && (
+          <Button size="sm" variant="outline" onClick={onClearSystemPhprc} disabled={busy}>
+            Fix (Admin)…
+          </Button>
+        )}
       </div>
     )
   }

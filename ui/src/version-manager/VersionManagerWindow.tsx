@@ -665,6 +665,18 @@ export function VersionManagerWindow() {
                     showToast('PATH entries repaired. Open a new terminal to pick up the change.')
                   })
                 }
+                onClearSystemPhprc={() =>
+                  void runAction('Removing stale system PHPRC…', async () => {
+                    const st = await vmApi.clearSystemPhprc()
+                    setStatus(st)
+                    await loadAll(activeTool)
+                    showToast(
+                      st.phprc_warning
+                        ? 'System PHPRC could not be removed automatically (it may be a custom path).'
+                        : 'Removed stale system PHPRC. Open a new terminal to pick up the change.',
+                    )
+                  })
+                }
                 onOpenSystemPriority={() => setShowSysDialog(true)}
                 onSetDefault={(version) => setConfirmDefault({ tool: activeTool, version })}
                 onUpdateVersion={(oldVersion, newVersion, aliasNames, wasDefault) =>

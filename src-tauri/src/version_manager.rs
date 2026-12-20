@@ -62,8 +62,8 @@ pub fn maybe_handle_args() -> Option<i32> {
 
     if let Some(idx) = args.iter().position(|a| a == "--pathmgr-system") {
         let action = args.get(idx + 1).map(String::as_str);
-        if !matches!(action, Some("apply") | Some("revert")) {
-            eprintln!("Usage: --pathmgr-system apply|revert");
+        if !matches!(action, Some("apply") | Some("revert") | Some("clear-phprc")) {
+            eprintln!("Usage: --pathmgr-system apply|revert|clear-phprc");
             return Some(2);
         }
         if !pathmgr::is_elevated() {
@@ -76,6 +76,7 @@ pub fn maybe_handle_args() -> Option<i32> {
         let res = match action {
             Some("apply") => mgr.apply_system_priority(),
             Some("revert") => mgr.revert_system_priority(),
+            Some("clear-phprc") => mgr.clear_system_phprc(),
             _ => unreachable!(),
         };
         return match res {
@@ -189,7 +190,7 @@ fn acquire_vm_single_instance() -> Option<windows::Win32::Foundation::HANDLE> {
 }
 
 #[cfg(windows)]
-fn run_elevated_system_flag(apply: bool) -> Result<(), Diagnostic> {
+fn run_elevated_system_action(action: &str) -> Result<(), Diagnostic> {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
@@ -203,10 +204,17 @@ fn run_elevated_system_flag(apply: bool) -> Result<(), Diagnostic> {
         cause: e.to_string(),
         fix: None,
     })?;
-    let flag = if apply {
-        "--pathmgr-system apply"
-    } else {
-        "--pathmgr-system revert"
+    let flag = match action {
+        "apply" => "--pathmgr-system apply",
+        "revert" => "--pathmgr-system revert",
+        "clear-phprc" => "--pathmgr-system clear-phprc",
+        other => {
+            return Err(Diagnostic {
+                problem: format!("Unsupported elevated action \"{other}\"."),
+                cause: "Unknown --pathmgr-system action.".into(),
+                fix: None,
+            });
+        }
     };
     let verb_w: Vec<u16> = OsStr::new("runas").encode_wide().chain(Some(0)).collect();
     let exe_w: Vec<u16> = exe.as_os_str().encode_wide().chain(Some(0)).collect();
@@ -255,7 +263,7 @@ fn run_elevated_system_flag(apply: bool) -> Result<(), Diagnostic> {
 }
 
 #[cfg(not(windows))]
-fn run_elevated_system_flag(_apply: bool) -> Result<(), Diagnostic> {
+fn run_elevated_system_action(_action: &str) -> Result<(), Diagnostic> {
     Err(Diagnostic {
         problem: "System PATH priority is only supported on Windows.".into(),
         cause: "Cannot elevate on this OS.".into(),
@@ -326,6 +334,7 @@ fn run_version_manager() {
             vm_alias_remove,
             vm_alias_list,
             vm_system_priority,
+            vm_clear_system_phprc,
             vm_repair_path,
             vm_install_pip,
             vm_migrate_patch,
@@ -688,7 +697,16 @@ fn vm_system_priority(apply: bool, state: State<'_, VmState>) -> Result<PathStat
             state.mgr().revert_system_priority()
         };
     }
-    run_elevated_system_flag(apply)?;
+    run_elevated_system_action(if apply { "apply" } else { "revert" })?;
+    state.mgr().status()
+}
+
+#[tauri::command]
+fn vm_clear_system_phprc(state: State<'_, VmState>) -> Result<PathStatus, Diagnostic> {
+    if pathmgr::is_elevated() {
+        return state.mgr().clear_system_phprc();
+    }
+    run_elevated_system_action("clear-phprc")?;
     state.mgr().status()
 }
 

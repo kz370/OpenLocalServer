@@ -31,6 +31,7 @@ export function ToolPage({
   refreshing,
   onRefresh,
   onRepairPath,
+  onClearSystemPhprc,
   onOpenSystemPriority,
   onSetDefault,
   onUpdateVersion,
@@ -55,6 +56,7 @@ export function ToolPage({
   refreshing: boolean
   onRefresh: () => void
   onRepairPath: () => void
+  onClearSystemPhprc?: () => void
   onOpenSystemPriority: () => void
   onSetDefault: (version: string) => void
   onUpdateVersion: (oldVersion: string, newVersion: string, aliasNames: string[], wasDefault: boolean) => void
@@ -139,6 +141,7 @@ export function ToolPage({
         status={status}
         onTakePriority={onOpenSystemPriority}
         onRepair={onRepairPath}
+        onClearSystemPhprc={onClearSystemPhprc}
         busy={busy}
       />
 
