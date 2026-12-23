@@ -8,6 +8,7 @@
 [![Shell](https://img.shields.io/badge/shell-Tauri_2-orange)](./src-tauri/tauri.conf.json)
 [![Backend](https://img.shields.io/badge/backend-Rust-red)](./crates/ols-core)
 [![Protocol](https://img.shields.io/badge/protocol-MCP_stdio-purple)](./docs/MCP.md)
+[![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/ols/)
 
 **OLS** (Open Local Server) is an all-in-one local development environment for Windows engineered for native performance, broad runtime coverage, complete version flexibility, and full extensibility. Every project gets isolated runtimes, its own local domain, and trusted local HTTPS without manual system configuration or virtual machine overhead.
 
@@ -168,8 +169,6 @@ Grab the latest installer (`OLS-2.15.0-setup.exe`) from the [Releases page](http
 - **Aliases & CLI shorthand:** Pin any installed version to a custom command (e.g. `php85`, `node22`, `py312`) with isolated `PHPRC` for PHP and companion `npm`/`npx` shims for Node — or run any version on the fly with `olsc php@8.5 -v`.
 - **Automatic Composer & `pip`:** Keeps Composer matched to your active PHP (latest or **2.2 LTS** for PHP `< 7.2.5`) and adds one-click **Install pip** for embeddable Python.
 - **Plugins, updates & cache cleaner:** Built-in runtimes, 12 OLS tools, official/custom `.yaml` plugins (`go`, `bun`, `java`, `dotnet`, or local folders), in-place patch updates with config/package migration, and an app cache cleaner.
-
-[![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/ols/)
 
 ### 📦 Runtimes & Toolchain
 
