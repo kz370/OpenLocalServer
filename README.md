@@ -169,6 +169,8 @@ Grab the latest installer (`OLS-2.15.0-setup.exe`) from the [Releases page](http
 - **Automatic Composer & `pip`:** Keeps Composer matched to your active PHP (latest or **2.2 LTS** for PHP `< 7.2.5`) and adds one-click **Install pip** for embeddable Python.
 - **Plugins, updates & cache cleaner:** Built-in runtimes, 12 OLS tools, official/custom `.yaml` plugins (`go`, `bun`, `java`, `dotnet`, or local folders), in-place patch updates with config/package migration, and an app cache cleaner.
 
+[![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/ols/)
+
 ### 📦 Runtimes & Toolchain
 
 - **Side-by-side versions** per runtime with a dedicated **Version Manager** dialog: search, install, default badge, and per-version file path display.
