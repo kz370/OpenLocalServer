@@ -203,6 +203,16 @@ fn sha_hex(text: &str) -> String {
     format!("{:x}", h.finalize())
 }
 
+/// Normalizes port numbers on `listen` directives and loopback proxy targets so switching
+/// between normal (`80`/`443`) and temporary (`81`/`444`) ports is never misclassified as
+/// user-edited drift.
+fn normalize_port_numbers(s: &str) -> String {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let re =
+        RE.get_or_init(|| regex::Regex::new(r"((?:listen\s+(?:\S+:)?|127\.0\.0\.1:))\d+").unwrap());
+    re.replace_all(s, "${1}<PORT>").into_owned()
+}
+
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -815,7 +825,9 @@ impl WebManager {
         server
             .prepare(&layout)
             .map_err(|e| werr(format!("could not prepare {}: {e}", server.name())))?;
+        let configured = cfg.effective_ports(server.id());
         let ports = self.effective_ports_for(cfg, server.id());
+        let using_temp_ports = ports.http != configured.http || ports.https != configured.https;
         let mut report = ApplyReport {
             server: server.id().to_string(),
             ..Default::default()
@@ -966,13 +978,17 @@ impl WebManager {
                 // The user owns this file: never rewrite it once it exists.
                 (Ownership::Manual, Some(existing)) => {
                     report.unchanged.push(d.hostname.clone());
-                    new_hashes.push((d.hostname.clone(), sha_hex(existing)));
+                    if !using_temp_ports {
+                        new_hashes.push((d.hostname.clone(), sha_hex(existing)));
+                    }
                     continue;
                 }
                 _ => text.clone(),
             };
             if let (Some(existing), Some(known)) = (&on_disk, known_hash) {
-                let drifted = sha_hex(existing) != *known;
+                let port_only_diff =
+                    normalize_port_numbers(existing) == normalize_port_numbers(&content);
+                let drifted = sha_hex(existing) != *known && !port_only_diff;
                 if drifted && !ctx.overwrite.contains(&d.hostname) {
                     report.drifted.push(d.hostname.clone());
                     continue;
@@ -980,10 +996,14 @@ impl WebManager {
             }
             if on_disk.as_deref() == Some(content.as_str()) {
                 report.unchanged.push(d.hostname.clone());
-                new_hashes.push((d.hostname.clone(), sha_hex(&content)));
+                if !using_temp_ports {
+                    new_hashes.push((d.hostname.clone(), sha_hex(&content)));
+                }
                 continue;
             }
-            new_hashes.push((d.hostname.clone(), sha_hex(&content)));
+            if !using_temp_ports {
+                new_hashes.push((d.hostname.clone(), sha_hex(&content)));
+            }
             plan.push((path, content, Some(d.hostname.clone())));
 
             if d.ownership == Ownership::Advanced {
