@@ -459,9 +459,11 @@ export function DashboardPage({
           className="h-7 text-xs font-medium gap-1.5 shrink-0 ml-auto"
           disabled={!web?.running}
           title={web?.running ? 'Open the built-in welcome site' : 'Start the web server first'}
-          onClick={() =>
-            runCommand({ type: 'open_url', url: 'https://openlocalserver.test' }).catch(() => undefined)
-          }
+          onClick={() => {
+            const httpsPort = web?.https_port ?? 443
+            const url = httpsPort === 443 ? 'https://openlocalserver.test' : `https://openlocalserver.test:${httpsPort}`
+            runCommand({ type: 'open_url', url }).catch(() => undefined)
+          }}
         >
           <Home className="size-3.5" /> Open home page
         </Button>

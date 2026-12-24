@@ -159,8 +159,21 @@ impl Inner {
         Ok(path.display().to_string())
     }
 
+    fn active_server_ports(&self, server_id: &str, cfg: &WebConfig) -> crate::web::Ports {
+        if self.web.is_running_id(server_id) {
+            self.web.effective_ports_for(cfg, server_id)
+        } else {
+            let p = cfg.effective_ports(server_id);
+            crate::web::Ports {
+                http: p.http,
+                https: p.https,
+            }
+        }
+    }
+
     pub fn site_url(&self, d: &Domain, cfg: &WebConfig) -> String {
-        let ports = cfg.effective_ports(&crate::domain::resolved_server(d, cfg));
+        let server_id = crate::domain::resolved_server(d, cfg);
+        let ports = self.active_server_ports(&server_id, cfg);
         let (scheme, port, default) = if d.https {
             ("https", ports.https, 443)
         } else {
@@ -238,8 +251,8 @@ impl Inner {
                     public_domain: d.public_domain.clone(),
                     server: crate::domain::resolved_server(&d, &cfg),
                     path_prefix: d.path_prefix.clone(),
-                    http_port: cfg
-                        .effective_ports(&crate::domain::resolved_server(&d, &cfg))
+                    http_port: self
+                        .active_server_ports(&crate::domain::resolved_server(&d, &cfg), &cfg)
                         .http,
                     icon: d
                         .icon

@@ -147,16 +147,23 @@ impl Core {
                                 crate::port::inspect_port_conflict(configured.http, &i.paths);
                             let https_info =
                                 crate::port::inspect_port_conflict(configured.https, &i.paths);
-                            if http_info.held_by_other_ols_user || https_info.held_by_other_ols_user
-                            {
-                                let http = if http_info.held_by_other_ols_user {
+                            let http_auto =
+                                !matches!(http_info.status, crate::port::PortStatus::Free)
+                                    && (http_info.held_by_other_ols_user
+                                        || http_info.held_by_other_user
+                                        || !http_info.can_free_port);
+                            let https_auto =
+                                !matches!(https_info.status, crate::port::PortStatus::Free)
+                                    && (https_info.held_by_other_ols_user
+                                        || https_info.held_by_other_user
+                                        || !https_info.can_free_port);
+                            if http_auto || https_auto {
+                                let http = if http_auto {
                                     http_info.next_available_port.unwrap_or(configured.http)
                                 } else {
                                     configured.http
                                 };
-                                let https = if https_info.held_by_other_ols_user
-                                    || configured.https == http
-                                {
+                                let https = if https_auto || configured.https == http {
                                     crate::port::next_available_port_excluding(
                                         configured.https,
                                         &[http],
@@ -196,7 +203,10 @@ impl Core {
                                 if !crate::port::port_is_free(base_port) {
                                     let info =
                                         crate::port::inspect_port_conflict(base_port, &i.paths);
-                                    if info.held_by_other_ols_user {
+                                    if info.held_by_other_ols_user
+                                        || info.held_by_other_user
+                                        || !info.can_free_port
+                                    {
                                         if let Some(next_port) = info.next_available_port {
                                             i.services.set_temp_port(&id, Some(next_port));
                                             used_auto_temp = true;
