@@ -776,7 +776,7 @@ function ServicesWidget({
                     return (
                       <div
                         key={s.id}
-                        className="grid grid-cols-[1fr_minmax(64px,auto)_138px] items-center gap-2 px-3 h-10 border-t border-border/60 transition-colors hover:bg-muted/25 min-w-0 select-none"
+                        className="grid grid-cols-[1fr_auto_minmax(64px,auto)_138px] items-center gap-2 px-3 h-10 border-t border-border/60 transition-colors hover:bg-muted/25 min-w-0 select-none"
                       >
                         {/* Col 1: Icon + Name */}
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -793,6 +793,10 @@ function ServicesWidget({
                             {s.name}
                           </span>
                           {s.sleeping && <Moon className="size-3 shrink-0 text-muted-foreground" aria-label="Sleeping" />}
+                        </div>
+
+                        {/* Col 2: Port conflict badge */}
+                        <div className="flex items-center justify-end shrink-0">
                           {!isRunning && !isPending && s.installed && s.port !== null && s.port_status === 'in_use' && (
                             <button
                               type="button"
@@ -810,7 +814,7 @@ function ServicesWidget({
                           )}
                         </div>
 
-                        {/* Col 2: Port */}
+                        {/* Col 3: Port */}
                         <span
                           className="font-mono text-xs tabular-nums text-muted-foreground/80 text-right whitespace-nowrap"
                           title={servicePortTitle(s, webSites.get(s.id))}
