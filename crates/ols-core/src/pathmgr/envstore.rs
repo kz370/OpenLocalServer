@@ -117,6 +117,9 @@ pub trait EnvStore: Send + Sync {
     fn delete_var(&self, _scope: EnvScope, _name: &str) -> Result<bool, Diagnostic> {
         Ok(false)
     }
+    fn can_edit_system(&self) -> bool {
+        is_elevated()
+    }
     fn broadcast(&self);
 }
 
@@ -215,6 +218,10 @@ impl EnvStore for MemEnvStore {
             return Err(needs_elevation_error());
         }
         Ok(g.vars.remove(&(scope, name.to_ascii_uppercase())).is_some())
+    }
+
+    fn can_edit_system(&self) -> bool {
+        self.inner.lock().unwrap().system_writable
     }
 
     fn broadcast(&self) {

@@ -665,7 +665,17 @@ fn status_heals_stale_user_phprc_and_reports_composer_php() {
 
 #[test]
 fn status_warns_on_stale_system_phprc_and_preserves_custom_user_phprc() {
-    let (dir, mgr, store) = make_mgr(r"C:\Windows\System32", r"C:\Windows\System32");
+    let dir = tempfile::tempdir().unwrap();
+    let paths = AppPaths::resolve_at(dir.path());
+    let rt = Arc::new(RuntimeManager::new(paths.clone()));
+    let store = MemEnvStore::new(
+        r"C:\Windows\System32",
+        RegKind::ExpandSz,
+        r"C:\Windows\System32",
+        RegKind::ExpandSz,
+    )
+    .with_system_writable(false);
+    let mgr = PathMgr::new(paths, Box::new(store.clone()), rt);
     let php_dir = fake_install(dir.path(), "php", "8.4.29", "php.exe");
     std::fs::create_dir_all(php_dir.join("ext")).unwrap();
 

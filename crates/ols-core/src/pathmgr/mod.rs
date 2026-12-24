@@ -377,7 +377,7 @@ impl PathMgr {
             let trimmed = sys_phprc.trim();
             if !trimmed.is_empty() {
                 let is_ols = self.extract_ols_php_ini_version(trimmed);
-                if is_ols.is_some() && is_elevated() {
+                if is_ols.is_some() && self.store.can_edit_system() {
                     if let Ok(true) = self.store.delete_var(EnvScope::System, "PHPRC") {
                         self.store.broadcast();
                         tracing::info!(

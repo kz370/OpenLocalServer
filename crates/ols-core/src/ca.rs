@@ -565,6 +565,20 @@ mod tests {
             assert!(!icacls_output(path).contains("(I)"));
         }
 
+        // Explicitly ensure `site_b_key` has inherited ACEs before the startup pass
+        // (elevated CI runners can create temp files without `(I)` until reset once).
+        let reset_b = std::process::Command::new("icacls")
+            .arg(site_b_key.as_os_str())
+            .arg("/reset")
+            .status()
+            .expect("icacls reset should run");
+        assert!(reset_b.success(), "failed to reset site_b_key");
+        let b_before = icacls_output(&site_b_key);
+        assert!(
+            b_before.contains("(I)"),
+            "expected inherited ACL on site_b_key before pass, got:\n{b_before}"
+        );
+
         let report = unlock_legacy_cert_acls(&home.paths);
         assert!(
             report.blocked.is_empty(),
@@ -586,7 +600,8 @@ mod tests {
         }
         assert!(
             !report.unlocked.contains(&site_b_key),
-            "already-inherited key must not be rewritten"
+            "already-inherited key must not be rewritten (before:\n{b_before}\nafter:\n{})",
+            icacls_output(&site_b_key)
         );
 
         let second = unlock_legacy_cert_acls(&home.paths);
