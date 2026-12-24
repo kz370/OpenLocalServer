@@ -574,6 +574,7 @@ export function DashboardPage({
     </div>
     <PortConflictDialog
       info={portConflict?.info ?? null}
+      serviceId={portConflict?.service.id}
       serviceName={portConflict?.service.name ?? ''}
       onClose={() => setPortConflict(null)}
       onFreed={async () => {

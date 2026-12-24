@@ -455,6 +455,7 @@ export function DiagnosticsCard({
     )}
     <PortConflictDialog
       info={portConflict?.info ?? null}
+      serviceId={portConflict?.serviceId}
       serviceName={portConflict?.serviceName ?? 'Web server'}
       onClose={() => setPortConflict(null)}
       onFreed={async () => {

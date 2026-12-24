@@ -8,15 +8,26 @@ import { type Diagnostic, type PortConflictInfo, runCommand } from '@/core'
 import { notify } from '@/lib/notify'
 
 const TEMP_PORT_START_TIMEOUT_MS = 20_000
+const WEB_SERVER_IDS = new Set(['nginx', 'apache', 'caddy'])
+
+interface CompanionPortMove {
+  primaryLabel: string
+  secondaryLabel: string
+  port: number
+  nextPort: number
+  alsoInUse: boolean
+}
 
 export function PortConflictDialog({
   info,
+  serviceId,
   serviceName,
   onClose,
   onFreed,
   onUseTempPort,
 }: {
   info: PortConflictInfo | null
+  serviceId?: string
   serviceName: string
   serviceKind?: string
   onClose: () => void
@@ -26,11 +37,55 @@ export function PortConflictDialog({
   const [busy, setBusy] = useState<'free' | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [companion, setCompanion] = useState<CompanionPortMove | null>(null)
 
   useEffect(() => {
     setError(null)
     setElapsed(0)
-  }, [info?.port])
+    setCompanion(null)
+    if (!info || !serviceId) return
+    let alive = true
+    const primaryNext = info.next_available_port
+    const loadCompanion = async () => {
+      if (WEB_SERVER_IDS.has(serviceId)) {
+        const dash = await runCommand({ type: 'get_dashboard' }).catch(() => null)
+        if (!alive || dash?.type !== 'dashboard') return
+        const srv = dash.data.web.servers.find((s) => s.id === serviceId)
+        const httpsPort = srv?.https_port ?? dash.data.web.https_port
+        if (!httpsPort || httpsPort === info.port) return
+        const res = await runCommand({ type: 'inspect_port_conflict', port: httpsPort }).catch(() => null)
+        if (!alive || res?.type !== 'port_conflict') return
+        const alsoInUse = res.info.status.status === 'in_use'
+        if (alsoInUse || httpsPort === primaryNext) {
+          const nextPort = res.info.next_available_port ?? httpsPort + 1
+          setCompanion({
+            primaryLabel: 'HTTP',
+            secondaryLabel: 'HTTPS',
+            port: httpsPort,
+            nextPort,
+            alsoInUse,
+          })
+        }
+      } else if (serviceId === 'mailpit') {
+        const smtpPort = 1025
+        const res = await runCommand({ type: 'inspect_port_conflict', port: smtpPort }).catch(() => null)
+        if (!alive || res?.type !== 'port_conflict') return
+        const alsoInUse = res.info.status.status === 'in_use'
+        const nextPort = res.info.next_available_port ?? smtpPort + 1
+        setCompanion({
+          primaryLabel: 'UI',
+          secondaryLabel: 'SMTP',
+          port: smtpPort,
+          nextPort,
+          alsoInUse,
+        })
+      }
+    }
+    void loadCompanion()
+    return () => {
+      alive = false
+    }
+  }, [info, serviceId])
 
   useEffect(() => {
     if (!busy) {
@@ -48,6 +103,12 @@ export function PortConflictDialog({
   const canFree = !isOtherUser && info.can_free_port
   const canUseTemp = info.next_available_port !== null
   const tempPort = info.next_available_port
+  const portSummary =
+    companion && tempPort !== null
+      ? `${info.port} → ${tempPort} / ${companion.port} → ${companion.nextPort} (temp)`
+      : tempPort !== null
+        ? `${info.port} → ${tempPort} (temp)`
+        : `${info.port}`
 
   function handleClose() {
     setError(null)
@@ -83,20 +144,21 @@ export function PortConflictDialog({
     const originalPort = info.port
     const nextPort = tempPort
     const name = serviceName
+    const summary = portSummary
     const timeoutSec = Math.round(TEMP_PORT_START_TIMEOUT_MS / 1000)
 
     // Close immediately so the dialog never blocks the app; track progress in notifications.
     handleClose()
 
     const handle = notify.progress(
-      `Starting ${name} on temporary port ${nextPort}`,
+      `Starting ${name} on ${companion ? `ports ${nextPort} / ${companion.nextPort}` : `temporary port ${nextPort}`}`,
       `Original port ${originalPort} is in use. Starting in the background (timeout ${timeoutSec}s)…`,
     )
     let seconds = 0
     const tick = window.setInterval(() => {
       seconds += 1
       handle.update({
-        statusText: `Waiting for ${name} on port ${nextPort}… (${seconds}s / ${timeoutSec}s)`,
+        statusText: `Waiting for ${name} on ${companion ? `${nextPort} / ${companion.nextPort}` : `port ${nextPort}`}… (${seconds}s / ${timeoutSec}s)`,
       })
     }, 1000)
 
@@ -113,7 +175,7 @@ export function PortConflictDialog({
 
     void Promise.race([Promise.resolve(onUseTempPort(nextPort)), timeoutPromise])
       .then(() => {
-        handle.success(`${name} started on ${originalPort} → ${nextPort} (temp).`)
+        handle.success(`${name} started on ${summary}.`)
       })
       .catch((err) => {
         const diag = err as Partial<Diagnostic>
@@ -132,7 +194,7 @@ export function PortConflictDialog({
     <Dialog
       open
       onClose={handleClose}
-      title={`Port ${info.port} is in use`}
+      title={companion?.alsoInUse ? `Ports ${info.port} / ${companion.port} are in use` : `Port ${info.port} is in use`}
     >
       <div className="space-y-4">
         <div className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
@@ -141,6 +203,11 @@ export function PortConflictDialog({
             <p className="font-medium text-foreground">{info.message}</p>
             {info.owner_user && (
               <p className="text-xs text-muted-foreground">Account: {info.owner_user}</p>
+            )}
+            {companion && tempPort !== null && (
+              <p className="font-mono text-xs text-amber-700 dark:text-amber-300">
+                {`Temporary ports: ${companion.primaryLabel} ${info.port} → ${tempPort} · ${companion.secondaryLabel} ${companion.port} → ${companion.nextPort}`}
+              </p>
             )}
             <p className="text-xs text-muted-foreground">
               {isOtherUser
@@ -178,7 +245,9 @@ export function PortConflictDialog({
               disabled={busy !== null}
               onClick={handleTempPort}
             >
-              {`Use next available port (${tempPort})`}
+              {companion
+                ? `Use next available ports (${tempPort} / ${companion.nextPort})`
+                : `Use next available port (${tempPort})`}
             </Button>
           )}
           {canFree && (

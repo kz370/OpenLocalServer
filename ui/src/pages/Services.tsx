@@ -187,6 +187,7 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
       <IdleDialog service={idleFor} onClose={() => setIdleFor(null)} onError={setError} />
       <PortConflictDialog
         info={conflict?.info ?? null}
+        serviceId={conflict?.service.id}
         serviceName={conflict?.service.name ?? ''}
         serviceKind={conflict?.service.kind ?? ''}
         onClose={() => setConflict(null)}
