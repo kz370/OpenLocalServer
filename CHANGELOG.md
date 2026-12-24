@@ -15,7 +15,7 @@ Patch release. Full notes: [`release-notes/v2.15.1.md`](./release-notes/v2.15.1.
 - Older certificates and site keys locked by a previous version are automatically unlocked on startup for the user who owns them (or an administrator).
 
 ### Security Note
-- If several Windows accounts share one portable install, limit the shared `data` folder permissions to trusted accounts only.
+- If several Windows accounts share one portable install, limit the shared `data` folder permissions to trusted accounts only (see the User Manual, Section 16, for step-by-step instructions).
 
 ## [2.15.0] — 2026-12-20
 

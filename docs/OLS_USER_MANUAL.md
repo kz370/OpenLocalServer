@@ -425,6 +425,30 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 
 **Another antivirus?** When Windows reports another antivirus and Defender's real-time scan is off, the card lists the same folders with **Copy** buttons. Open your antivirus app and add them to its exclusions (sometimes called Exceptions or Allow list); OLS cannot change another antivirus. The same warning applies.
 
+### Sharing One Install Across Multiple Windows Accounts
+On a normal single-user install (`%APPDATA%`), Windows already limits the data folder to your account. If several developers share one portable install (for example, `E:\Programs\OpenLocalServer\data`), **limit the `data` folder to trusted Windows accounts** because it holds databases, configs, and HTTPS keys.
+
+**Option 1 — File Explorer:**
+1. Stop OLS and close Apache, Nginx, and Caddy.
+2. Right-click the `data` folder → **Properties** → **Security** → **Advanced**.
+3. Click **Disable inheritance** → **Convert inherited permissions into explicit permissions on this object**.
+4. Remove broad groups you do not want (such as **Users** or **Everyone**).
+5. Keep **SYSTEM** and **Administrators** with **Full control**.
+6. Click **Add** → **Select a principal** → add each trusted developer account (or a local group such as `OLS-Developers` on Windows Pro/Enterprise) with **Modify** permission.
+7. Check **Replace all child object permission entries with inheritable permission entries from this object**.
+8. Click **Apply** → **Yes** → **OK**.
+
+**Option 2 — Command Prompt (Administrator):**
+Stop OLS first, adjust the path, and replace `Alice` and `Bob` with the real Windows usernames:
+```text
+icacls "E:\Programs\OpenLocalServer\data" /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "Alice:(OI)(CI)M" "Bob:(OI)(CI)M"
+```
+To reset older certificate or key permissions left by earlier versions:
+```text
+icacls "E:\Programs\OpenLocalServer\data\certificates\*" /reset /T
+```
+> **Warning:** Never remove **SYSTEM** or **Administrators**, or you may lock yourself out of the folder and break admin tools or backups. If a single older file still fails with access denied, run `takeown /a /f "<file>"` and `icacls "<file>" /reset` once as Administrator.
+
 ---
 
 ## 17. Version 2.15.1 Specific Notes & What's New
@@ -433,7 +457,7 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 - **Fixed:** Fixed Apache failing to start with an access denied error when another Windows account created an HTTPS site on a shared install.
 - **Fixed:** New local CA files and site private keys now inherit the certificates folder's permissions instead of being locked to one user.
 - **Fixed:** Older certificates and site keys locked by a previous version are automatically unlocked on startup for the user who owns them (or an administrator).
-- **Security Note:** If several Windows accounts share one portable install, limit the shared `data` folder permissions to trusted accounts only.
+- **Security Note:** If several Windows accounts share one portable install, limit the shared `data` folder permissions to trusted accounts only (see Section 16, **Sharing One Install Across Multiple Windows Accounts**, for step-by-step instructions).
 
 ### What's New in v2.15.0
 - **Added:** **Version Manager** now shows which PHP version Composer is using.
