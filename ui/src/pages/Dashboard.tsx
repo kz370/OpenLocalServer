@@ -569,6 +569,12 @@ export function DashboardPage({
             webServers={data?.web?.servers ?? null}
             serviceStatuses={serviceStatuses}
             onAction={onServiceAction}
+            onResolvePort={async (s) => {
+              if (s.port === null) return
+              const state = await inspectPortConflictWithCompanion(s.port, s.id)
+              if (state) setPortConflict({ service: s, ...state })
+              else await refresh()
+            }}
             onNavigate={onNavigate}
             onOpenLogs={onOpenLogs}
           />
@@ -631,6 +637,7 @@ function ServicesWidget({
   webServers,
   serviceStatuses,
   onAction,
+  onResolvePort,
   onNavigate,
   onOpenLogs,
 }: {
@@ -638,10 +645,12 @@ function ServicesWidget({
   webServers: ServerAvailability[] | null
   serviceStatuses: ReadonlyMap<string, ServiceLifecycleState>
   onAction: (s: ServiceStatus, action: WidgetAction) => Promise<void>
+  onResolvePort: (s: ServiceStatus) => Promise<void>
   onNavigate: (p: Page) => void
   onOpenLogs: (source: string) => void
 }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(getInitialCollapsed)
+  const [resolvingId, setResolvingId] = useState<string | null>(null)
 
   useEffect(() => {
     void runCommand({ type: 'get_setting', key: SETTING_KEY })
@@ -784,6 +793,21 @@ function ServicesWidget({
                             {s.name}
                           </span>
                           {s.sleeping && <Moon className="size-3 shrink-0 text-muted-foreground" aria-label="Sleeping" />}
+                          {!isRunning && !isPending && s.installed && s.port !== null && s.port_status === 'in_use' && (
+                            <button
+                              type="button"
+                              disabled={resolvingId === s.id}
+                              onClick={() => {
+                                setResolvingId(s.id)
+                                void onResolvePort(s).finally(() => setResolvingId(null))
+                              }}
+                              title={`Port ${s.port} is in use — click to resolve`}
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-400 transition-colors hover:bg-amber-500/25 disabled:cursor-wait disabled:opacity-70"
+                            >
+                              {resolvingId === s.id && <Spinner className="size-2.5" />}
+                              {resolvingId === s.id ? 'checking…' : 'port in use'}
+                            </button>
+                          )}
                         </div>
 
                         {/* Col 2: Port */}
