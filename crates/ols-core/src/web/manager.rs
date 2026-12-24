@@ -1128,28 +1128,37 @@ impl WebManager {
             st.servers
                 .get(server.id())
                 .filter(|r| self.supervisor.is_alive(r.process))
-                .map(|r| r.process)
+                .map(|r| (r.process, r.http_port, r.https_port))
         };
 
-        if let Some(process) = alive {
-            if let Some(inv) = server.reload(layout) {
-                let out = self.run_invocation(layout, &inv);
-                if out.success() {
-                    report.reloaded = true;
-                    return Ok(());
+        if let Some((process, running_http, running_https)) = alive {
+            let ports_changed = running_http != ports.http || running_https != ports.https;
+            if !ports_changed {
+                if let Some(inv) = server.reload(layout) {
+                    let out = self.run_invocation(layout, &inv);
+                    if out.success() {
+                        report.reloaded = true;
+                        return Ok(());
+                    }
+                    report.warnings.push(format!(
+                        "Reload failed, restarting instead: {}",
+                        out.combined()
+                    ));
                 }
-                report.warnings.push(format!(
-                    "Reload failed, restarting instead: {}",
-                    out.combined()
-                ));
             }
-            // No graceful reload (Apache in foreground mode) or it failed: restart.
+            // Ports changed (e.g. switching to/from temporary ports), no graceful reload
+            // (Apache in foreground mode), or reload failed: perform a full restart.
             self.supervisor.stop(process);
             self.state.lock().unwrap().servers.remove(server.id());
             let _ = self
                 .supervisor
                 .wait_for_exit(process, Duration::from_secs(5));
-            wait_ports_free(&[ports.http, ports.https], Duration::from_secs(5));
+            crate::port::clear_active_port(&self.paths, running_http);
+            crate::port::clear_active_port(&self.paths, running_https);
+            wait_ports_free(
+                &[running_http, running_https, ports.http, ports.https],
+                Duration::from_secs(5),
+            );
         }
 
         // Ports must be ours to take. If a previous instance is just releasing the port,
