@@ -806,7 +806,7 @@ function ServicesWidget({
                                 void onResolvePort(s).finally(() => setResolvingId(null))
                               }}
                               title={`Port ${s.port} is in use — click to resolve`}
-                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-400 transition-colors hover:bg-amber-500/25 disabled:cursor-wait disabled:opacity-70"
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-medium leading-none text-amber-400 transition-colors hover:bg-amber-500/25 disabled:cursor-wait disabled:opacity-70"
                             >
                               {resolvingId === s.id && <Spinner className="size-2.5" />}
                               {resolvingId === s.id ? 'checking…' : 'port in use'}
