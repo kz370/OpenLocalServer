@@ -693,8 +693,14 @@ impl WebManager {
         {
             let (slot, cvar) = &*in_flight;
             let mut guard = slot.lock().unwrap();
+            let deadline = Instant::now() + Duration::from_secs(30);
             while guard.is_none() {
-                guard = cvar.wait(guard).unwrap();
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
+                let (next, _) = cvar.wait_timeout(guard, remaining).unwrap();
+                guard = next;
             }
             if let Some(res) = guard.as_ref() {
                 return match res {
@@ -738,6 +744,29 @@ impl WebManager {
             .unwrap()
             .insert(server_id.to_string(), Arc::clone(&in_flight));
 
+        struct InFlightCleanup<'a> {
+            map: &'a Mutex<HashMap<String, InFlightWebStart>>,
+            server_id: &'a str,
+            in_flight: &'a InFlightWebStart,
+            finished: bool,
+        }
+        impl Drop for InFlightCleanup<'_> {
+            fn drop(&mut self) {
+                if !self.finished {
+                    self.map.lock().unwrap().remove(self.server_id);
+                    let (slot, cvar) = &**self.in_flight;
+                    *slot.lock().unwrap() = Some(Err(werr("start did not complete")));
+                    cvar.notify_all();
+                }
+            }
+        }
+        let mut cleanup = InFlightCleanup {
+            map: &self.in_flight_starts,
+            server_id,
+            in_flight: &in_flight,
+            finished: false,
+        };
+
         let server_lock = self.server_lock(server_id);
         let _server_guard = server_lock.lock().unwrap();
 
@@ -767,6 +796,7 @@ impl WebManager {
         };
         *slot.lock().unwrap() = Some(stored);
         cvar.notify_all();
+        cleanup.finished = true;
 
         final_result
     }

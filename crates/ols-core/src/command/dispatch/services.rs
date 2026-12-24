@@ -268,7 +268,10 @@ impl Core {
                             .set_temp_ports(&id, Some(crate::web::Ports { http, https }));
                         i.services
                             .set_desired_state(&id, crate::service::DesiredState::Running);
-                        if let Err(e) = i.ensure_web_server_started(&id) {
+                        // Use `apply_web_server` (serialized by `server_lock`) rather than
+                        // `ensure_web_server_started` so we never coalesce onto an in-flight
+                        // start targeting the old conflicted ports.
+                        if let Err(e) = i.apply_web_server(&id, &[]) {
                             i.web.set_temp_ports(&id, None);
                             i.services.record_start_failure(&id, e.to_string());
                             return Err(e);
