@@ -26,11 +26,13 @@ export function PortConflictDialog({
   if (!info) return null
 
   const isOtherOls = info.held_by_other_ols_user
+  const isOtherUser = Boolean(info.held_by_other_user) || isOtherOls
+  const canFree = !isOtherUser && info.can_free_port
   const canUseTemp = serviceKind !== 'web' && info.next_available_port !== null
   const tempPort = info.next_available_port
 
   async function handleFreePort() {
-    if (!info || isOtherOls) return
+    if (!info || !canFree) return
     setBusy('free')
     setError(null)
     try {
@@ -80,9 +82,11 @@ export function PortConflictDialog({
               <p className="text-xs text-muted-foreground">Account: {info.owner_user}</p>
             )}
             <p className="text-xs text-muted-foreground">
-              {isOtherOls
-                ? `${serviceName} cannot close another user's OpenLocalServer process.`
-                : `Freeing the port requests Windows administrator approval (UAC). If cancelled, the process stays running.`}
+              {isOtherUser
+                ? `${serviceName} cannot close a process belonging to another Windows account.`
+                : canFree
+                  ? `Freeing the port requests Windows administrator approval (UAC). If cancelled, the process stays running.`
+                  : `This process owner could not be confirmed as your account, so OLS will not close it.`}
             </p>
           </div>
         </div>
@@ -99,7 +103,7 @@ export function PortConflictDialog({
           </Button>
           {canUseTemp && tempPort !== null && (
             <Button
-              variant={isOtherOls ? 'default' : 'outline'}
+              variant={!canFree ? 'default' : 'outline'}
               size="sm"
               disabled={busy !== null}
               onClick={handleTempPort}
@@ -107,7 +111,7 @@ export function PortConflictDialog({
               {busy === 'temp' ? 'Starting…' : `Use next available port (${tempPort})`}
             </Button>
           )}
-          {!isOtherOls && info.can_free_port && (
+          {canFree && (
             <Button size="sm" variant="destructive" disabled={busy !== null} onClick={handleFreePort}>
               <ShieldAlert className="size-3.5" />
               {busy === 'free' ? 'Waiting for UAC…' : 'Free port'}
