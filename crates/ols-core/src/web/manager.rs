@@ -441,7 +441,7 @@ impl WebManager {
 
     pub fn status(&self, cfg: &WebConfig, domains: &[Domain]) -> WebStatus {
         let st = self.state.lock().unwrap();
-        let servers = SERVER_IDS
+        let servers: Vec<ServerAvailability> = SERVER_IDS
             .iter()
             .filter_map(|id| server_by_id(id))
             .map(|s| {
