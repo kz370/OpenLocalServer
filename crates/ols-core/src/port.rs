@@ -1,9 +1,15 @@
 //! Port Manager (§109 — Stage 2). Reports what owns a port instead of guessing; never
 //! kills anything (§75 — conflict detection must propose, not act).
 
+use std::collections::HashMap;
 use std::net::{SocketAddr, TcpListener};
+use std::path::Path;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+
+use crate::paths::AppPaths;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
@@ -13,6 +19,453 @@ pub enum PortStatus {
         pid: Option<u32>,
         process_name: Option<String>,
     },
+}
+
+/// Detailed conflict inspection used by the port-conflict dialog.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PortConflictInfo {
+    pub port: u16,
+    pub status: PortStatus,
+    pub pid: Option<u32>,
+    pub process_name: Option<String>,
+    pub owner_user: Option<String>,
+    pub held_by_other_ols_user: bool,
+    #[serde(default)]
+    pub held_by_own_ols_orphan: bool,
+    pub can_free_port: bool,
+    pub message: String,
+    pub next_available_port: Option<u16>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct ActivePortEntry {
+    pid: u32,
+    user: String,
+    service: String,
+}
+
+type PortCache = Mutex<HashMap<u16, (Instant, Option<u32>, Option<String>)>>;
+
+fn port_cache() -> &'static PortCache {
+    static CACHE: OnceLock<PortCache> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+pub fn invalidate_port_cache(port: u16) {
+    port_cache().lock().unwrap().remove(&port);
+}
+
+pub fn other_ols_user_message(port: u16) -> String {
+    format!("Port {port} is in use by OpenLocalServer in another user's account on this device.")
+}
+
+fn active_ports_file(paths: &AppPaths) -> std::path::PathBuf {
+    paths.data_dir().join("active-ports.json")
+}
+
+fn load_active_ports(paths: &AppPaths) -> HashMap<u16, ActivePortEntry> {
+    let Ok(raw) = std::fs::read_to_string(active_ports_file(paths)) else {
+        return HashMap::new();
+    };
+    serde_json::from_str(&raw).unwrap_or_default()
+}
+
+fn save_active_ports(paths: &AppPaths, map: &HashMap<u16, ActivePortEntry>) {
+    let file = active_ports_file(paths);
+    if let Some(parent) = file.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(map) {
+        let _ = std::fs::write(file, json);
+    }
+}
+
+/// Best-effort record that this OLS instance (and OS user) bound `port`.
+/// Lets a second Windows account identify an OLS-owned port even when Windows denies `OpenProcess`.
+pub fn record_active_port(paths: &AppPaths, port: u16, pid: u32, service: &str) {
+    let Some(user) = crate::domain::store::current_os_user() else {
+        return;
+    };
+    let mut map = load_active_ports(paths);
+    map.insert(
+        port,
+        ActivePortEntry {
+            pid,
+            user,
+            service: service.to_string(),
+        },
+    );
+    save_active_ports(paths, &map);
+}
+
+pub fn clear_active_port(paths: &AppPaths, port: u16) {
+    let mut map = load_active_ports(paths);
+    if map.remove(&port).is_some() {
+        save_active_ports(paths, &map);
+    }
+}
+
+fn is_protected_ols_process(name: Option<&str>) -> bool {
+    let Some(n) = name else { return false };
+    let lower = n.trim().to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "ols.exe" | "ols-helper.exe" | "ols-vm.exe" | "ols-mcp.exe" | "olsc.exe" | "system"
+    )
+}
+
+fn is_ols_managed_binary_name(name: Option<&str>) -> bool {
+    let Some(n) = name else { return false };
+    let lower = n.trim().to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "httpd.exe"
+            | "nginx.exe"
+            | "caddy.exe"
+            | "mariadbd.exe"
+            | "mysqld.exe"
+            | "postgres.exe"
+            | "mongod.exe"
+            | "redis-server.exe"
+            | "memcached.exe"
+            | "mailpit.exe"
+            | "php-cgi.exe"
+            | "ols.exe"
+    )
+}
+
+fn path_is_inside_ols(exe: &Path, paths: &AppPaths) -> bool {
+    let exe_norm = exe
+        .to_string_lossy()
+        .replace('/', "\\")
+        .to_ascii_lowercase();
+    let mut roots = vec![paths.runtimes_dir(), paths.services_dir(), paths.data_dir()];
+    if let Ok(me) = std::env::current_exe() {
+        if let Some(dir) = me.parent() {
+            roots.push(dir.to_path_buf());
+        }
+    }
+    roots.into_iter().any(|r| {
+        let prefix = r
+            .to_string_lossy()
+            .replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_ascii_lowercase();
+        !prefix.is_empty() && exe_norm.starts_with(&prefix)
+    })
+}
+
+/// Finds the next available TCP port strictly above `preferred`.
+pub fn next_available_port(preferred: u16) -> Option<u16> {
+    let start = preferred.saturating_add(1).max(1024);
+    (start..=u16::MAX).find(|&p| port_is_free(p))
+}
+
+/// Inspects `port` and classifies whether it is held by another app or by OpenLocalServer
+/// running under another Windows user account on this device.
+pub fn inspect_port_conflict(port: u16, paths: &AppPaths) -> PortConflictInfo {
+    let status = check_port(port);
+    let PortStatus::InUse { pid, process_name } = status.clone() else {
+        return PortConflictInfo {
+            port,
+            status: PortStatus::Free,
+            pid: None,
+            process_name: None,
+            owner_user: None,
+            held_by_other_ols_user: false,
+            held_by_own_ols_orphan: false,
+            can_free_port: false,
+            message: format!("Port {port} is free."),
+            next_available_port: None,
+        };
+    };
+
+    let current_user = crate::domain::store::current_os_user();
+    let exe_path = pid.and_then(process_exe_path);
+    let active_entry = load_active_ports(paths).remove(&port);
+    let owner_user = pid
+        .and_then(process_owner)
+        .or_else(|| active_entry.as_ref().map(|e| e.user.clone()));
+
+    let owned_by_other_user = match (owner_user.as_deref(), current_user.as_deref()) {
+        (Some(owner), Some(me)) => !owner.eq_ignore_ascii_case(me),
+        _ => false,
+    };
+
+    let recorded_by_other_user = active_entry.as_ref().is_some_and(|e| {
+        let user_differs = current_user
+            .as_deref()
+            .is_some_and(|me| !e.user.eq_ignore_ascii_case(me));
+        let pid_matches = pid.is_none_or(|p| p == e.pid);
+        user_differs && pid_matches
+    });
+
+    let exe_is_ols = exe_path
+        .as_deref()
+        .is_some_and(|exe| path_is_inside_ols(exe, paths))
+        && is_ols_managed_binary_name(process_name.as_deref());
+
+    let held_by_other_ols_user = recorded_by_other_user || (exe_is_ols && owned_by_other_user);
+    let owned_by_same_user = match (owner_user.as_deref(), current_user.as_deref()) {
+        (Some(owner), Some(me)) => owner.eq_ignore_ascii_case(me),
+        _ => false,
+    };
+    let held_by_own_ols_orphan = exe_is_ols
+        && !held_by_other_ols_user
+        && owned_by_same_user
+        && !is_protected_ols_process(process_name.as_deref())
+        && pid.is_some_and(|p| p > 4 && p != std::process::id());
+
+    let (can_free_port, message) = if held_by_other_ols_user {
+        (false, other_ols_user_message(port))
+    } else {
+        let can_kill =
+            pid.is_some_and(|p| p > 4) && !is_protected_ols_process(process_name.as_deref());
+        let holder = match (&process_name, pid) {
+            (Some(name), Some(p)) => format!("{name} (PID {p})"),
+            (Some(name), None) => name.clone(),
+            (None, Some(p)) => format!("PID {p}"),
+            (None, None) => "another program".to_string(),
+        };
+        (can_kill, format!("Port {port} is in use by {holder}."))
+    };
+
+    PortConflictInfo {
+        port,
+        status,
+        pid,
+        process_name,
+        owner_user,
+        held_by_other_ols_user,
+        held_by_own_ols_orphan,
+        can_free_port,
+        message,
+        next_available_port: next_available_port(port),
+    }
+}
+
+/// Closes an orphaned OLS-managed runtime process left behind by a bad exit under the
+/// **same** Windows user account — without a UAC prompt or conflict dialog.
+///
+/// Returns `Ok(true)` if an own orphan was stopped and the port is now free; `Ok(false)`
+/// if the port is held by another app or another user's OLS (caller shows the normal dialog).
+pub fn try_reap_own_ols_orphan(port: u16, paths: &AppPaths) -> Result<bool, String> {
+    invalidate_port_cache(port);
+    let info = inspect_port_conflict(port, paths);
+    if !info.held_by_own_ols_orphan {
+        return Ok(false);
+    }
+    let Some(pid) = info.pid else {
+        return Ok(false);
+    };
+    #[cfg(windows)]
+    {
+        let mut cmd =
+            std::process::Command::new(crate::exec::windows_system_dir().join("taskkill.exe"));
+        cmd.args(["/F", "/T", "/PID", &pid.to_string()]);
+        crate::exec::hide_window(&mut cmd);
+        let Ok(output) = cmd.output() else {
+            return Ok(false);
+        };
+        if !output.status.success() {
+            return Ok(false);
+        }
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline && !port_is_free(port) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        invalidate_port_cache(port);
+        if port_is_free(port) {
+            clear_active_port(paths, port);
+            tracing::info!(
+                port,
+                pid,
+                process = ?info.process_name,
+                "automatically closed orphaned OLS process owned by current user"
+            );
+            return Ok(true);
+        }
+        Ok(false)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = pid;
+        Ok(false)
+    }
+}
+
+/// Closes the process holding `port` via an elevated (UAC) `taskkill` call.
+///
+/// Refuses unconditionally — even for administrators — when the port is held by
+/// OpenLocalServer under another user's account on this device.
+pub fn free_port(port: u16, paths: &AppPaths) -> Result<(), String> {
+    invalidate_port_cache(port);
+    let info = inspect_port_conflict(port, paths);
+    if matches!(info.status, PortStatus::Free) {
+        return Ok(());
+    }
+    if info.held_by_other_ols_user {
+        return Err(other_ols_user_message(port));
+    }
+    if !info.can_free_port {
+        return Err(format!(
+            "Port {port} cannot be freed automatically ({}). Use the next available port instead.",
+            info.message
+        ));
+    }
+    let pid = info.pid.ok_or_else(|| {
+        format!("Could not identify the process using port {port}. Use the next available port instead.")
+    })?;
+
+    #[cfg(windows)]
+    {
+        let taskkill = crate::exec::windows_system_dir().join("taskkill.exe");
+        let args = vec![
+            "/F".to_string(),
+            "/T".to_string(),
+            "/PID".to_string(),
+            pid.to_string(),
+        ];
+        // Always elevate via UAC (`runas`) so closing another app requires explicit admin approval.
+        // If elevation is cancelled or fails, the process is left running and the error is returned.
+        crate::elevate::run_elevated_command(&taskkill, &args)?;
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline && !port_is_free(port) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        invalidate_port_cache(port);
+        if port_is_free(port) {
+            Ok(())
+        } else {
+            Err(format!(
+                "Port {port} is still in use after attempting to close PID {pid}."
+            ))
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = pid;
+        Err("Freeing ports via UAC elevation is only implemented on Windows.".into())
+    }
+}
+
+#[cfg(windows)]
+fn process_owner(pid: u32) -> Option<String> {
+    if pid == 0 {
+        return None;
+    }
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Security::{
+        GetTokenInformation, LookupAccountSidW, TokenUser, PSID, TOKEN_QUERY, TOKEN_USER,
+    };
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    unsafe {
+        let proc_h: HANDLE = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if proc_h.is_null() {
+            return None;
+        }
+        let mut token: HANDLE = std::ptr::null_mut();
+        let ok = OpenProcessToken(proc_h, TOKEN_QUERY, &mut token);
+        CloseHandle(proc_h);
+        if ok == 0 {
+            return None;
+        }
+        let mut needed: u32 = 0;
+        GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut needed);
+        if needed == 0 {
+            CloseHandle(token);
+            return None;
+        }
+        let mut buf = vec![0u8; needed as usize];
+        let ok = GetTokenInformation(
+            token,
+            TokenUser,
+            buf.as_mut_ptr().cast(),
+            needed,
+            &mut needed,
+        );
+        CloseHandle(token);
+        if ok == 0 {
+            return None;
+        }
+        let sid: PSID = (*(buf.as_ptr() as *const TOKEN_USER)).User.Sid;
+        let mut name_len: u32 = 0;
+        let mut domain_len: u32 = 0;
+        let mut sid_use: i32 = 0;
+        LookupAccountSidW(
+            std::ptr::null(),
+            sid,
+            std::ptr::null_mut(),
+            &mut name_len,
+            std::ptr::null_mut(),
+            &mut domain_len,
+            &mut sid_use,
+        );
+        if name_len == 0 {
+            return None;
+        }
+        let mut name_buf = vec![0u16; name_len as usize];
+        let mut domain_buf = vec![0u16; domain_len.max(1) as usize];
+        let ok = LookupAccountSidW(
+            std::ptr::null(),
+            sid,
+            name_buf.as_mut_ptr(),
+            &mut name_len,
+            domain_buf.as_mut_ptr(),
+            &mut domain_len,
+            &mut sid_use,
+        );
+        if ok == 0 {
+            return None;
+        }
+        let name = String::from_utf16_lossy(&name_buf[..name_len as usize])
+            .trim()
+            .to_string();
+        if name.is_empty() {
+            None
+        } else {
+            Some(name)
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn process_owner(_pid: u32) -> Option<String> {
+    None
+}
+
+#[cfg(windows)]
+fn process_exe_path(pid: u32) -> Option<std::path::PathBuf> {
+    if pid == 0 {
+        return None;
+    }
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    unsafe {
+        let proc_h: HANDLE = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if proc_h.is_null() {
+            return None;
+        }
+        let mut buf = vec![0u16; 1024];
+        let mut len: u32 = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(proc_h, 0, buf.as_mut_ptr(), &mut len);
+        CloseHandle(proc_h);
+        if ok == 0 || len == 0 {
+            return None;
+        }
+        Some(std::path::PathBuf::from(String::from_utf16_lossy(
+            &buf[..len as usize],
+        )))
+    }
+}
+
+#[cfg(not(windows))]
+fn process_exe_path(_pid: u32) -> Option<std::path::PathBuf> {
+    None
 }
 
 /// Cheap free/in-use test: tests both wildcard (0.0.0.0) and loopback (127.0.0.1).
@@ -36,13 +489,9 @@ pub fn check_port(port: u16) -> PortStatus {
     }
 
     // netstat + tasklist cost ~0.5s and the UI polls this; owners rarely change, so cache.
-    type Cache = std::sync::Mutex<
-        std::collections::HashMap<u16, (std::time::Instant, Option<u32>, Option<String>)>,
-    >;
-    static CACHE: std::sync::OnceLock<Cache> = std::sync::OnceLock::new();
-    let cache = CACHE.get_or_init(Default::default);
+    let cache = port_cache();
     if let Some((at, pid, name)) = cache.lock().unwrap().get(&port) {
-        if at.elapsed() < std::time::Duration::from_secs(5) {
+        if at.elapsed() < Duration::from_secs(5) {
             return PortStatus::InUse {
                 pid: *pid,
                 process_name: name.clone(),
@@ -56,7 +505,7 @@ pub fn check_port(port: u16) -> PortStatus {
     cache
         .lock()
         .unwrap()
-        .insert(port, (std::time::Instant::now(), pid, process_name.clone()));
+        .insert(port, (Instant::now(), pid, process_name.clone()));
     PortStatus::InUse { pid, process_name }
 }
 
@@ -307,5 +756,48 @@ mod tests {
             }
             other => panic!("expected InUse with our own PID, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn other_ols_user_conflict_uses_exact_message_and_refuses_free_port() {
+        let home = crate::test_support::isolated_home();
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mut map = HashMap::new();
+        map.insert(
+            port,
+            ActivePortEntry {
+                pid: std::process::id(),
+                user: "other-different-account-xyz".to_string(),
+                service: "apache".to_string(),
+            },
+        );
+        save_active_ports(&home.paths, &map);
+
+        let info = inspect_port_conflict(port, &home.paths);
+        assert!(info.held_by_other_ols_user);
+        assert!(!info.can_free_port);
+        assert_eq!(
+            info.message,
+            format!("Port {port} is in use by OpenLocalServer in another user's account on this device.")
+        );
+        assert!(info.next_available_port.is_some());
+
+        let err = free_port(port, &home.paths).unwrap_err();
+        assert_eq!(
+            err,
+            format!("Port {port} is in use by OpenLocalServer in another user's account on this device.")
+        );
+        drop(listener);
+    }
+
+    #[test]
+    fn next_available_port_returns_free_port_above_preferred() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let busy = listener.local_addr().unwrap().port();
+        let next = next_available_port(busy).expect("should find a free port");
+        assert!(next > busy);
+        assert!(port_is_free(next));
+        drop(listener);
     }
 }

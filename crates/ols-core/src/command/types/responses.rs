@@ -7,7 +7,7 @@ use crate::custom_install::CustomInstall;
 use crate::dbtools::{DbTool, ExternalTool};
 use crate::domain::Domain;
 use crate::health::HealthReport;
-use crate::port::PortStatus;
+use crate::port::{PortConflictInfo, PortStatus};
 use crate::process::{CommandHistoryEntry, ProcessId, ProcessInfo};
 use crate::project::{Project, ProjectDetail};
 use crate::quickapp::commands::{HistoryEntry, QuickCommand};
@@ -108,6 +108,9 @@ pub enum CoreResponse {
     Port {
         port: u16,
         status: PortStatus,
+    },
+    PortConflict {
+        info: PortConflictInfo,
     },
     RuntimeCatalog {
         entries: Vec<CatalogEntry>,

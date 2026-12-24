@@ -84,6 +84,12 @@ impl LocalCa {
         self.ca_cert_path()
     }
 
+    /// SHA-1 thumbprint (lowercase hex, 40 chars) of this CA's `ca.pem` certificate.
+    pub fn ca_thumbprint(&self) -> Option<String> {
+        let pem = std::fs::read(self.ca_cert_path()).ok()?;
+        cert_pem_sha1(&pem)
+    }
+
     pub fn exists(&self) -> bool {
         self.ca_cert_path().is_file() && self.ca_key_path().is_file()
     }
@@ -240,9 +246,13 @@ impl LocalCa {
             crate::elevate::run_elevated_command(&certutil, &args)?;
         }
         *TRUST_CACHE.lock().unwrap() = None;
-        if !probe_machine_store() {
+        let thumbprint = self.ca_thumbprint().ok_or_else(|| {
+            "Could not compute SHA-1 thumbprint of OpenLocalServer Local CA certificate."
+                .to_string()
+        })?;
+        if !probe_machine_store(&thumbprint) {
             return Err(
-                "The CA could not be verified in the Local Machine root store after elevation."
+                "The exact CA certificate could not be verified in the Local Machine root store after elevation."
                     .into(),
             );
         }
@@ -294,9 +304,12 @@ impl LocalCa {
                 return state;
             }
         }
-        let state = CaTrustState {
-            current_user: probe_user_store(),
-            all_users: probe_machine_store(),
+        let state = match self.ca_thumbprint() {
+            Some(thumbprint) => CaTrustState {
+                current_user: probe_user_store(&thumbprint),
+                all_users: probe_machine_store(&thumbprint),
+            },
+            None => CaTrustState::default(),
         };
         *TRUST_CACHE.lock().unwrap() = Some((std::time::Instant::now(), state));
         state
@@ -357,19 +370,28 @@ fn certutil_path() -> PathBuf {
 }
 
 #[cfg(windows)]
-fn probe_user_store() -> bool {
+fn probe_user_store(thumbprint: &str) -> bool {
     let mut cmd = std::process::Command::new(certutil_path());
-    cmd.args(["-user", "-store", "Root", CA_COMMON_NAME]);
+    cmd.args(["-user", "-store", "Root", thumbprint]);
     crate::exec::hide_window(&mut cmd);
     cmd.output().map(|o| o.status.success()).unwrap_or(false)
 }
 
 #[cfg(windows)]
-fn probe_machine_store() -> bool {
+fn probe_machine_store(thumbprint: &str) -> bool {
     let mut cmd = std::process::Command::new(certutil_path());
-    cmd.args(["-store", "Root", CA_COMMON_NAME]);
+    cmd.args(["-store", "Root", thumbprint]);
     crate::exec::hide_window(&mut cmd);
     cmd.output().map(|o| o.status.success()).unwrap_or(false)
+}
+
+/// Computes the lowercase hex SHA-1 thumbprint of the first certificate in `pem`.
+pub(crate) fn cert_pem_sha1(pem: &[u8]) -> Option<String> {
+    use sha1::{Digest, Sha1};
+    let mut reader = std::io::BufReader::new(pem);
+    let cert_der = rustls_pemfile::certs(&mut reader).next()?.ok()?;
+    let digest = Sha1::digest(cert_der.as_ref());
+    Some(digest.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// True when the current Windows session is elevated OR belongs to an Administrators account
@@ -769,5 +791,27 @@ mod tests {
         let second = unlock_legacy_cert_acls(&home.paths);
         assert!(second.unlocked.is_empty());
         assert!(second.blocked.is_empty());
+    }
+
+    #[test]
+    fn ca_thumbprint_is_40_hex_chars_and_unique_per_generated_ca() {
+        let tp1 = {
+            let (ca1, _home1) = test_ca();
+            ca1.ensure_created().unwrap();
+            ca1.ca_thumbprint().expect("thumbprint for ca1")
+        };
+        assert_eq!(tp1.len(), 40);
+        assert!(tp1.chars().all(|c| c.is_ascii_hexdigit()));
+
+        let tp2 = {
+            let (ca2, _home2) = test_ca();
+            ca2.ensure_created().unwrap();
+            ca2.ca_thumbprint().expect("thumbprint for ca2")
+        };
+        assert_eq!(tp2.len(), 40);
+        assert_ne!(
+            tp1, tp2,
+            "two distinct CAs with the same CN must have distinct thumbprints"
+        );
     }
 }

@@ -146,12 +146,62 @@ impl Core {
                                 }
                             }
                         }
-                    } else if let Err(e) = i.services.start(&id) {
-                        if i.services.is_running_and_ready(&id) {
-                            i.services.clear_start_failure(&id);
-                        } else {
-                            return Err(CoreError::ServiceError(e));
+                    } else {
+                        let auto_temp = i
+                            .settings
+                            .lock()
+                            .unwrap()
+                            .get("ports.auto_temp_on_other_user")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                        let mut used_auto_temp = false;
+                        if auto_temp && !i.services.is_running_and_ready(&id) {
+                            if let Some(base_port) = i.services.effective_port(&id) {
+                                if !crate::port::port_is_free(base_port) {
+                                    let info =
+                                        crate::port::inspect_port_conflict(base_port, &i.paths);
+                                    if info.held_by_other_ols_user {
+                                        if let Some(next_port) = info.next_available_port {
+                                            i.services.set_temp_port(&id, Some(next_port));
+                                            used_auto_temp = true;
+                                        }
+                                    }
+                                }
+                            }
                         }
+                        if let Err(e) = i.services.start(&id) {
+                            if used_auto_temp {
+                                i.services.set_temp_port(&id, None);
+                            }
+                            if i.services.is_running_and_ready(&id) {
+                                i.services.clear_start_failure(&id);
+                            } else {
+                                return Err(CoreError::ServiceError(e));
+                            }
+                        }
+                    }
+                    Ok(R::Ok)
+                }
+                C::StartServiceOnPort { id, port } => {
+                    tracing::info!(command = "start_service_on_port", id = %id, port);
+                    if port < 1024 {
+                        return Err(CoreError::ServiceError(
+                            "Temporary port must be between 1024 and 65535.".into(),
+                        ));
+                    }
+                    if crate::web::SERVER_IDS.contains(&id.as_str()) {
+                        return Err(CoreError::ServiceError(
+                            "Change web server ports in Web server settings.".into(),
+                        ));
+                    }
+                    if !crate::port::port_is_free(port) {
+                        let info = crate::port::inspect_port_conflict(port, &i.paths);
+                        return Err(CoreError::ServiceError(info.message));
+                    }
+                    i.services.set_temp_port(&id, Some(port));
+                    if let Err(e) = i.services.start(&id) {
+                        i.services.set_temp_port(&id, None);
+                        return Err(CoreError::ServiceError(e));
                     }
                     Ok(R::Ok)
                 }

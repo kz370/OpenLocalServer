@@ -23,6 +23,9 @@ struct CertMeta {
     project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     provider: Option<String>,
+    /// SHA-1 thumbprint of the local CA certificate that signed this leaf cert.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ca_sha1: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,8 +161,11 @@ impl CertificateManager {
             crate::domain::SslProvider::LocalCa => {
                 let names = Self::names_for(domain);
                 let paths = self.paths_for(&domain.hostname);
+                let current_ca_sha1 = self.ca.ca_thumbprint();
                 let reusable = self.read_meta(&domain.hostname).is_some_and(|m| {
+                    let ca_matches = m.ca_sha1.is_none() || m.ca_sha1 == current_ca_sha1;
                     m.sans == names
+                        && ca_matches
                         && paths.cert.is_file()
                         && paths.key.is_file()
                         && days_between(unix_now(), m.expires_at) > RENEW_WITHIN_DAYS
@@ -193,6 +199,7 @@ impl CertificateManager {
                     expires_at: now + 365 * 86_400,
                     project_id: domain.project_id.clone(),
                     provider: Some("custom".into()),
+                    ca_sha1: None,
                 };
                 let _ = std::fs::write(
                     dir.join("meta.json"),
@@ -259,6 +266,7 @@ impl CertificateManager {
             expires_at: now + 90 * 86_400,
             project_id: domain.project_id.clone(),
             provider: Some("lets_encrypt".into()),
+            ca_sha1: None,
         };
         std::fs::write(
             dir.join("meta.json"),
@@ -292,6 +300,7 @@ impl CertificateManager {
                     expires_at: now + crate::ca::LEAF_VALIDITY_DAYS * 86_400,
                     project_id: domain.project_id.clone(),
                     provider: Some("local_ca".into()),
+                    ca_sha1: self.ca.ca_thumbprint(),
                 };
                 std::fs::write(
                     dir.join("meta.json"),
@@ -499,5 +508,37 @@ mod tests {
         let before = std::fs::read(&p.cert).unwrap();
         mgr.issue(&d).unwrap();
         assert_ne!(before, std::fs::read(&p.cert).unwrap());
+    }
+
+    #[test]
+    fn ensure_for_reissues_when_ca_thumbprint_changes() {
+        let home = crate::test_support::isolated_home();
+        let mgr = CertificateManager::new(&home.paths);
+        let d = domain("shop.test", false);
+        let first = mgr.ensure_for(&d).unwrap();
+        let before = std::fs::read(&first.cert).unwrap();
+
+        let meta_path = home
+            .paths
+            .certs_dir()
+            .join("sites")
+            .join("shop.test")
+            .join("meta.json");
+        let mut meta: CertMeta =
+            serde_json::from_str(&std::fs::read_to_string(&meta_path).unwrap()).unwrap();
+        assert_eq!(meta.ca_sha1, mgr.ca().ca_thumbprint());
+
+        meta.ca_sha1 = Some("0000000000000000000000000000000000000000".into());
+        std::fs::write(&meta_path, serde_json::to_string_pretty(&meta).unwrap()).unwrap();
+
+        let reissued = mgr.ensure_for(&d).unwrap();
+        assert_ne!(
+            before,
+            std::fs::read(&reissued.cert).unwrap(),
+            "leaf signed by a different CA thumbprint must be reissued"
+        );
+        let updated: CertMeta =
+            serde_json::from_str(&std::fs::read_to_string(&meta_path).unwrap()).unwrap();
+        assert_eq!(updated.ca_sha1, mgr.ca().ca_thumbprint());
     }
 }

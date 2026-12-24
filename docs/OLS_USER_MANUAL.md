@@ -455,10 +455,16 @@ icacls "E:\Programs\OpenLocalServer\data\certificates\*" /reset /T
 
 ### What's New in v2.16.0
 - **Added:** Administrators can now trust or untrust the local CA for **all Windows accounts** on the PC (standard users keep per-account **Trust CA**).
-- **Added:** **Site Settings** now shows **Created by** with the OS user account that created the site.
+- **Added:** **Site Settings** now shows **Created by** with the OS user account that created the site (older sites fall back to their Windows folder or key owner).
+- **Added:** Added a **port-conflict dialog** offering **Free port** (always requires Windows administrator approval) or **Use next available port** (temporary).
+- **Added:** Temporary service ports are shown compactly (for example, `80 → 81 (temp)`), and a **Services** toggle lets OLS automatically use the next free temporary port when another OLS account holds a port.
+- **Added:** Ports held by OLS under another Windows account cannot be closed, even by administrators, and only offer **Use next available port**.
+- **Fixed:** Leftover OLS processes from a crashed exit under your own Windows account are closed automatically without a prompt.
 - **Fixed:** Fixed Apache, Nginx, and Caddy failing to start with an access denied error when another Windows account created an HTTPS site on a shared install.
 - **Fixed:** New local CA files and site private keys now inherit the certificates folder's permissions instead of being locked to one user.
 - **Fixed:** Older certificates and site keys locked by a previous version are automatically unlocked on startup for the user who owns them (or an administrator).
+- **Fixed:** OLS now checks local CA trust by its exact certificate fingerprint instead of name alone, and reissues site certificates automatically when the local CA changes.
+- **Fixed:** Fixed false helper elevation prompts when two Windows accounts talk to the helper service at the same time.
 - **Security Note:** If several Windows accounts share one portable install, limit the shared `data` folder permissions to trusted accounts only (see Section 16, **Sharing One Install Across Multiple Windows Accounts**, for step-by-step instructions).
 
 ### What's New in v2.15.0

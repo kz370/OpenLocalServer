@@ -168,6 +168,9 @@ pub struct ServiceStatus {
     #[serde(default)]
     pub desired_state: DesiredState,
     pub port: Option<u16>,
+    /// Original configured/default port when `port` is a temporary fallback override.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_port: Option<u16>,
     pub port_status: Option<PortStatusLite>,
     /// "mail" | "sql" | "document" — what kind of thing this is.
     #[serde(default)]
@@ -245,6 +248,9 @@ pub struct ServiceManager {
     in_flight_starts: Mutex<HashMap<String, InFlightServiceStart>>,
     /// Desired running/stopped state per service ID, changing only through explicit start/stop commands.
     desired_states: Mutex<HashMap<String, DesiredState>>,
+    /// Per-service temporary port overrides chosen from the port-conflict dialog.
+    /// Cleared on stop so the next start uses the original port again.
+    temp_ports: Mutex<HashMap<String, u16>>,
     /// Services that are autostarting and settling during app launch, suppressing stopped-service findings.
     startup_settling: Mutex<HashMap<String, Instant>>,
 }
@@ -318,6 +324,7 @@ impl ServiceManager {
             op_locks: Mutex::new(HashMap::new()),
             in_flight_starts: Mutex::new(HashMap::new()),
             desired_states: Mutex::new(HashMap::new()),
+            temp_ports: Mutex::new(HashMap::new()),
             startup_settling: Mutex::new(HashMap::new()),
         }
     }
@@ -555,6 +562,7 @@ impl ServiceManager {
                     state: self.lifecycle_state(&id, s.running),
                     desired_state: self.desired_state(&id),
                     port: Some(s.http_port),
+                    original_port: None,
                     port_status: Some(port_status),
                     kind: "web".into(),
                     category: Some("web".into()),
@@ -657,6 +665,7 @@ impl ServiceManager {
             state: self.lifecycle_state(&def.id, running),
             desired_state: self.desired_state(&def.id),
             port: def.port,
+            original_port: None,
             port_status: def.port.map(|p| {
                 if port_is_free(p) {
                     PortStatusLite::Free
@@ -772,7 +781,7 @@ impl ServiceManager {
                 None => true,
             };
         }
-        match primary_port(id) {
+        match self.effective_port(id) {
             Some(port) => TcpStream::connect_timeout(
                 &([127, 0, 0, 1], port).into(),
                 Duration::from_millis(300),
@@ -835,6 +844,7 @@ impl ServiceManager {
                     state: self.lifecycle_state(id, false),
                     desired_state: self.desired_state(id),
                     port: None,
+                    original_port: None,
                     port_status: None,
                     kind: "custom".into(),
                     category: None,
@@ -850,7 +860,8 @@ impl ServiceManager {
         let versions = self.runtimes.installed_versions(id);
         let installed = !versions.is_empty();
         let running = self.is_running(id);
-        let port = primary_port(id);
+        let port = self.effective_port(id);
+        let original_port = self.original_port_if_temp(id);
         ServiceStatus {
             id: id.to_string(),
             name: self
@@ -862,6 +873,7 @@ impl ServiceManager {
             state: self.lifecycle_state(id, running),
             desired_state: self.desired_state(id),
             port,
+            original_port,
             // Only free/in-use matters here, so skip the netstat/tasklist owner lookup.
             port_status: port.map(|p| {
                 if port_is_free(p) {
@@ -1041,18 +1053,28 @@ impl ServiceManager {
             .runtimes
             .display_name(id)
             .unwrap_or_else(|| id.to_string());
-        if let Some(port) = primary_port(id).filter(|p| !port_is_free(*p)) {
+        if let Some(port) = self.effective_port(id).filter(|p| !port_is_free(*p)) {
             if self.is_running_and_ready(id) {
                 self.clear_start_failure(id);
                 return Ok(self.process_id(id).unwrap_or(ProcessId(0)));
             }
-            let reason = Self::describe_port_conflict(port, &display_name);
-            return Err(reason);
+            if !matches!(
+                crate::port::try_reap_own_ols_orphan(port, &self.paths),
+                Ok(true)
+            ) {
+                let reason = self.describe_port_conflict(port, &display_name);
+                return Err(reason);
+            }
         }
         if id == "mailpit" && !port_is_free(mailpit_smtp_port()) {
             let smtp_port = mailpit_smtp_port();
-            let reason = Self::describe_port_conflict(smtp_port, &display_name);
-            return Err(reason);
+            if !matches!(
+                crate::port::try_reap_own_ols_orphan(smtp_port, &self.paths),
+                Ok(true)
+            ) {
+                let reason = self.describe_port_conflict(smtp_port, &display_name);
+                return Err(reason);
+            }
         }
 
         let started = match id {
@@ -1070,8 +1092,40 @@ impl ServiceManager {
         }
     }
 
-    fn describe_port_conflict(port: u16, display_name: &str) -> String {
-        match crate::port::check_port(port) {
+    /// Temporarily overrides the listening port for `id` until it is stopped.
+    pub fn set_temp_port(&self, id: &str, port: Option<u16>) {
+        let mut map = self.temp_ports.lock().unwrap();
+        match port {
+            Some(p) if primary_port(id) != Some(p) => {
+                map.insert(id.to_string(), p);
+            }
+            _ => {
+                map.remove(id);
+            }
+        }
+    }
+
+    pub fn effective_port(&self, id: &str) -> Option<u16> {
+        self.temp_ports
+            .lock()
+            .unwrap()
+            .get(id)
+            .copied()
+            .or_else(|| primary_port(id))
+    }
+
+    fn original_port_if_temp(&self, id: &str) -> Option<u16> {
+        let temp = self.temp_ports.lock().unwrap().get(id).copied()?;
+        let original = primary_port(id)?;
+        (temp != original).then_some(original)
+    }
+
+    fn describe_port_conflict(&self, port: u16, display_name: &str) -> String {
+        let info = crate::port::inspect_port_conflict(port, &self.paths);
+        if info.held_by_other_ols_user {
+            return info.message;
+        }
+        match info.status {
             crate::port::PortStatus::InUse {
                 pid: Some(pid),
                 process_name: Some(name),
@@ -1121,6 +1175,17 @@ impl ServiceManager {
                     }
                     if self.is_service_port_ready(id) {
                         self.start_failures.lock().unwrap().remove(id);
+                        if let Some(port) = self.effective_port(id) {
+                            if let Some(os_pid) = self
+                                .supervisor
+                                .snapshot()
+                                .into_iter()
+                                .find(|p| p.id == process_id)
+                                .and_then(|p| p.pid)
+                            {
+                                crate::port::record_active_port(&self.paths, port, os_pid, id);
+                            }
+                        }
                         return Ok(process_id);
                     }
                     if Instant::now() >= deadline {
@@ -1217,19 +1282,23 @@ impl ServiceManager {
         }
         self.last_process.lock().unwrap().remove(id);
         let Some(process_id) = self.running.lock().unwrap().remove(id) else {
+            self.temp_ports.lock().unwrap().remove(id);
             return Ok(());
         };
+        let active_port = self.effective_port(id);
         self.supervisor.stop(process_id);
         self.start_failures.lock().unwrap().remove(id);
         if self
             .supervisor
             .wait_for_exit(process_id, Duration::from_secs(10))
         {
-            if let Some(port) = primary_port(id).or_else(|| {
+            self.temp_ports.lock().unwrap().remove(id);
+            if let Some(port) = active_port.or_else(|| {
                 custom_service::is_custom_id(id)
                     .then(|| self.custom.lock().unwrap().get(id).and_then(|d| d.port))
                     .flatten()
             }) {
+                crate::port::clear_active_port(&self.paths, port);
                 let deadline = Instant::now() + Duration::from_secs(5);
                 while Instant::now() < deadline && !port_is_free(port) {
                     std::thread::sleep(Duration::from_millis(100));
@@ -1246,8 +1315,13 @@ impl ServiceManager {
     /// `ProcessEvent::StateChanged` to a terminal state) — keeps `running` accurate
     /// without this manager needing its own event subscription.
     pub fn mark_stopped(&self, id: &str) {
+        let port = self.effective_port(id);
         self.running.lock().unwrap().remove(id);
         self.last_process.lock().unwrap().remove(id);
+        self.temp_ports.lock().unwrap().remove(id);
+        if let Some(p) = port {
+            crate::port::clear_active_port(&self.paths, p);
+        }
     }
 
     fn start_mailpit(&self, version: &str) -> Result<ProcessId, String> {
@@ -1258,10 +1332,15 @@ impl ServiceManager {
         let db_file = self.paths.services_dir().join("mailpit").join("mailpit.db");
         std::fs::create_dir_all(db_file.parent().unwrap()).map_err(|e| e.to_string())?;
 
+        let mut args = mailpit_args(&db_file);
+        if let Some(port) = self.temp_ports.lock().unwrap().get("mailpit").copied() {
+            args.push("-l".into());
+            args.push(format!("127.0.0.1:{port}"));
+        }
         self.start_capped(ProcessSpec {
             name: "Mailpit".into(),
             executable: binary.display().to_string(),
-            args: mailpit_args(&db_file),
+            args,
             cwd: None,
             env: vec![],
             restart: None,
@@ -1301,7 +1380,7 @@ impl ServiceManager {
             }
         }
 
-        let port = primary_port("mariadb").unwrap();
+        let port = self.effective_port("mariadb").unwrap();
         let mut base_args = vec![
             format!("--datadir={}", data_dir.display()),
             format!("--port={}", port),
@@ -1400,7 +1479,7 @@ impl ServiceManager {
                 "--bind_ip".into(),
                 "127.0.0.1".into(),
                 "--port".into(),
-                primary_port("mongodb").unwrap().to_string(),
+                self.effective_port("mongodb").unwrap().to_string(),
             ]
             .into_iter()
             .chain(self.limit_args("mongodb"))
@@ -1454,7 +1533,7 @@ impl ServiceManager {
                 "-D".into(),
                 data_dir.display().to_string(),
                 "-p".into(),
-                primary_port("postgres").unwrap().to_string(),
+                self.effective_port("postgres").unwrap().to_string(),
                 "-c".into(),
                 "listen_addresses=127.0.0.1".into(),
             ]
@@ -1482,7 +1561,7 @@ impl ServiceManager {
             executable: server.display().to_string(),
             args: vec![
                 "--port".into(),
-                primary_port("redis").unwrap().to_string(),
+                self.effective_port("redis").unwrap().to_string(),
                 "--bind".into(),
                 "127.0.0.1".into(),
             ]
@@ -1512,7 +1591,7 @@ impl ServiceManager {
                 "-l".into(),
                 "127.0.0.1".into(),
                 "-p".into(),
-                primary_port("memcached").unwrap().to_string(),
+                self.effective_port("memcached").unwrap().to_string(),
             ]
             .into_iter()
             .chain(self.limit_args("memcached"))
@@ -2491,6 +2570,7 @@ mod tests {
                 DesiredState::Stopped
             },
             port: None,
+            original_port: None,
             port_status: None,
             kind: kind.into(),
             category: None,

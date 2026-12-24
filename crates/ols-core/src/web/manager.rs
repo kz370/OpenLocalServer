@@ -25,7 +25,7 @@ use crate::error::CoreError;
 use crate::exec::run_capture;
 use crate::paths::AppPaths;
 use crate::php::{PhpPools, PoolStatus};
-use crate::port::{check_port, PortStatus};
+use crate::port::PortStatus;
 use crate::process::{ProcessId, ProcessSpec, ProcessSupervisor, RestartPolicy};
 use crate::runtime::RuntimeManager;
 
@@ -131,6 +131,8 @@ pub struct WebStatus {
 
 struct Running {
     process: ProcessId,
+    http_port: u16,
+    https_port: u16,
 }
 
 struct State {
@@ -434,11 +436,16 @@ impl WebManager {
             {
                 continue;
             }
-            if let PortStatus::InUse { pid, process_name } = check_port(port) {
-                port_conflicts.push(format!(
-                    "{label} port {port} is in use by {}",
-                    port_owner(process_name, pid)
-                ));
+            let info = crate::port::inspect_port_conflict(port, &self.paths);
+            if !matches!(info.status, PortStatus::Free) {
+                port_conflicts.push(if info.held_by_other_ols_user {
+                    info.message
+                } else {
+                    format!(
+                        "{label} port {port} is in use by {}",
+                        port_owner(info.process_name, info.pid)
+                    )
+                });
             }
         }
         let apps = st
@@ -511,6 +518,8 @@ impl WebManager {
             let _ = self
                 .supervisor
                 .wait_for_exit(r.process, Duration::from_secs(5));
+            crate::port::clear_active_port(&self.paths, r.http_port);
+            crate::port::clear_active_port(&self.paths, r.https_port);
             wait_port_free_all(Duration::from_secs(3));
         }
     }
@@ -1059,13 +1068,26 @@ impl WebManager {
             }
         }
         for (label, port) in [("HTTP", ports.http), ("HTTPS", ports.https)] {
-            if let PortStatus::InUse { pid, process_name } = check_port(port) {
-                return Err(werr(format!(
-                    "{label} port {port} is already in use by {}. \
-                     Stop it, or give {} different ports in the web settings.",
-                    port_owner(process_name, pid),
-                    server.name()
-                )));
+            if !crate::port::port_is_free(port)
+                && matches!(
+                    crate::port::try_reap_own_ols_orphan(port, &self.paths),
+                    Ok(true)
+                )
+            {
+                continue;
+            }
+            let info = crate::port::inspect_port_conflict(port, &self.paths);
+            if !matches!(info.status, PortStatus::Free) {
+                return Err(werr(if info.held_by_other_ols_user {
+                    info.message
+                } else {
+                    format!(
+                        "{label} port {port} is already in use by {}. \
+                         Stop it, or give {} different ports in the web settings.",
+                        port_owner(info.process_name, info.pid),
+                        server.name()
+                    )
+                }));
             }
         }
 
@@ -1090,11 +1112,14 @@ impl WebManager {
         });
         // Register the process immediately so status checks while waiting for port
         // readiness see the server as alive rather than stopped.
-        self.state
-            .lock()
-            .unwrap()
-            .servers
-            .insert(server.id().to_string(), Running { process });
+        self.state.lock().unwrap().servers.insert(
+            server.id().to_string(),
+            Running {
+                process,
+                http_port: ports.http,
+                https_port: ports.https,
+            },
+        );
 
         let ready_timeout = web_ready_timeout(server.id());
         if let Err(msg) = self.await_start(process, ports.http, expect_listener, ready_timeout) {
@@ -1111,6 +1136,16 @@ impl WebManager {
                 "{} did not start: {msg}{log_tail}",
                 server.name()
             )));
+        }
+        if let Some(os_pid) = self
+            .supervisor
+            .snapshot()
+            .into_iter()
+            .find(|p| p.id == process)
+            .and_then(|p| p.pid)
+        {
+            crate::port::record_active_port(&self.paths, ports.http, os_pid, server.id());
+            crate::port::record_active_port(&self.paths, ports.https, os_pid, server.id());
         }
         report.started = true;
         Ok(())
@@ -2393,12 +2428,16 @@ mod tests {
             "nginx".into(),
             Running {
                 process: ProcessId(1),
+                http_port: 80,
+                https_port: 443,
             },
         );
         mgr.state.lock().unwrap().servers.insert(
             "apache".into(),
             Running {
                 process: ProcessId(2),
+                http_port: 8080,
+                https_port: 8443,
             },
         );
         assert_eq!(mgr.state.lock().unwrap().servers.len(), 2);

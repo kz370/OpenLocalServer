@@ -20,6 +20,9 @@ export type CoreCommand =
   | { type: 'run_command'; executable: string; args: string[]; cwd: string | null; timeout_ms: number }
   | { type: 'list_command_history' }
   | { type: 'check_port'; port: number }
+  | { type: 'inspect_port_conflict'; port: number }
+  | { type: 'free_port'; port: number }
+  | { type: 'start_service_on_port'; id: string; port: number }
   | { type: 'list_runtime_catalog' }
   | { type: 'refresh_runtime_catalog'; id: string }
   | { type: 'install_runtime'; id: string; version: string }

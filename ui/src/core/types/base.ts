@@ -52,6 +52,19 @@ export type PortStatus =
   | { status: 'free' }
   | { status: 'in_use'; pid: number | null; process_name: string | null }
 
+export interface PortConflictInfo {
+  port: number
+  status: PortStatus
+  pid: number | null
+  process_name: string | null
+  owner_user: string | null
+  held_by_other_ols_user: boolean
+  held_by_own_ols_orphan?: boolean
+  can_free_port: boolean
+  message: string
+  next_available_port: number | null
+}
+
 export interface SystemInstall {
   path: string
   version: string
@@ -362,6 +375,8 @@ export interface ServiceStatus {
   state: ServiceLifecycleState
   desired_state?: DesiredState
   port: number | null
+  /** Original configured/default port when `port` is a temporary fallback override. */
+  original_port?: number | null
   port_status: PortStatusLite | null
   kind: string
   category?: string | null
