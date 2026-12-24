@@ -1,13 +1,14 @@
 import { AlertTriangle, CheckCircle2, ChevronDown, RefreshCw, Wrench, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { PortConflictDialog } from '@/components/PortConflictDialog'
 import { Spinner } from '@/components/Spinner'
 
 import type { Page } from '@/components/layout/Sidebar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { asDiagnostic } from '@/lib/diagnostic'
-import { type Diagnostic, type Finding, type HealthItem, runCommand, runCommandWithin } from '@/core'
+import { type Diagnostic, type Finding, type HealthItem, type PortConflictInfo, runCommand, runCommandWithin } from '@/core'
 import {
   DIAGNOSTICS_POLL_INTERVAL_MS,
   buildDiagnosticsBarFindings,
@@ -55,7 +56,32 @@ export function DiagnosticsCard({
   const [lastChecked, setLastChecked] = useState<number | null>(null)
   const [now, setNow] = useState<number>(() => Date.now())
   const [expanded, setExpanded] = useState(false)
+  const [portConflict, setPortConflict] = useState<{ serviceId: string; serviceName: string; info: PortConflictInfo } | null>(null)
   const { busy, run } = useAction()
+
+  async function resolvePortFromFinding(f: Finding) {
+    const m = `${f.cause} ${f.details.join(' ')}`.match(/\bport\s+(\d+)\b/i)
+    if (!m) {
+      onNavigate?.('services')
+      return
+    }
+    const port = Number(m[1])
+    try {
+      const [infoRes, dashRes] = await Promise.all([
+        runCommand({ type: 'inspect_port_conflict', port }),
+        runCommand({ type: 'get_dashboard' }).catch(() => null),
+      ])
+      if (infoRes.type === 'port_conflict' && infoRes.info.status.status === 'in_use') {
+        const defaultWeb = dashRes?.type === 'dashboard' ? dashRes.data.web.default_server : 'nginx'
+        const webName = defaultWeb.charAt(0).toUpperCase() + defaultWeb.slice(1)
+        setPortConflict({ serviceId: defaultWeb, serviceName: webName, info: infoRes.info })
+      } else {
+        await scan()
+      }
+    } catch {
+      onNavigate?.('services')
+    }
+  }
   const startingServices = useStartingServices()
 
   const healthProblemsRef = useRef<HealthItem[]>(healthProblems)
@@ -395,9 +421,21 @@ export function DiagnosticsCard({
       <ul className="flex flex-col divide-y divide-border/50 border-t border-border/50 px-3.5 text-xs">
         {active.map((f) => (
           <li key={f.id} className="flex flex-col gap-0.5 py-2">
-            <span className="flex items-center gap-2 font-medium text-foreground">
-              {f.severity === 'error' ? <XCircle className="size-3.5 shrink-0 text-destructive" /> : <AlertTriangle className="size-3.5 shrink-0 text-warning" />}
-              {f.problem}
+            <span className="flex items-center justify-between gap-2 font-medium text-foreground">
+              <span className="flex items-center gap-2 min-w-0">
+                {f.severity === 'error' ? <XCircle className="size-3.5 shrink-0 text-destructive" /> : <AlertTriangle className="size-3.5 shrink-0 text-warning" />}
+                {f.problem}
+              </span>
+              {(f.id.startsWith('port_conflict:') || /\bport\s+\d+.*in use/i.test(f.cause)) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-6 px-2 text-[11px] shrink-0"
+                  onClick={() => void resolvePortFromFinding(f)}
+                >
+                  Resolve…
+                </Button>
+              )}
             </span>
             {f.cause && <span className="pl-5.5 text-muted-foreground">Why: {f.cause}</span>}
             {f.fix && <span className="pl-5.5 text-muted-foreground">Fix: {f.fix}</span>}
@@ -408,6 +446,23 @@ export function DiagnosticsCard({
         ))}
       </ul>
     )}
+    <PortConflictDialog
+      info={portConflict?.info ?? null}
+      serviceName={portConflict?.serviceName ?? 'Web server'}
+      onClose={() => setPortConflict(null)}
+      onFreed={async () => {
+        if (!portConflict) return
+        await runCommand({ type: 'start_service', id: portConflict.serviceId })
+        await scan()
+        await onRefresh?.()
+      }}
+      onUseTempPort={async (tempPort) => {
+        if (!portConflict) return
+        await runCommand({ type: 'start_service_on_port', id: portConflict.serviceId, port: tempPort })
+        await scan()
+        await onRefresh?.()
+      }}
+    />
     </div>
   )
 }

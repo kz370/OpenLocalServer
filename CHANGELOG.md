@@ -12,8 +12,8 @@ Minor release. Full notes: [`release-notes/v2.16.0.md`](./release-notes/v2.16.0.
 ### Added
 - Administrators can now trust or untrust the local CA for **all Windows accounts** on the PC (standard users keep per-account **Trust CA**).
 - **Site Settings** now shows **Created by** with the OS user account that created the site (older sites fall back to their Windows folder or key owner).
-- Added a **port-conflict dialog** offering **Free port** (always requires Windows administrator approval) or **Use next available port** (temporary).
-- Temporary service ports are shown compactly (for example, `80 → 81 (temp)`), and a **Services** toggle lets OLS automatically use the next free temporary port when another OLS account holds a port.
+- Added a **port-conflict dialog** across Services, Diagnostics, Dashboard, and Web server settings offering **Free port** (always requires Windows administrator approval) or **Use next available port** (temporary, including web servers and Mailpit).
+- Temporary service ports are shown compactly (for example, `80 → 81 (temp)`), and a toggle in **Settings → General** lets OLS automatically use the next free temporary port when another OLS account holds a port.
 - Ports held by another Windows account (whether OLS or another app) cannot be closed from OLS, even by administrators — OLS shows the app and account name if available and offers only **Use next available port**.
 - Leftover OLS processes from a crashed exit under your own Windows account are closed automatically without a prompt.
 

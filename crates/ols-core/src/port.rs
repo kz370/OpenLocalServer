@@ -102,6 +102,14 @@ pub fn record_active_port(paths: &AppPaths, port: u16, pid: u32, service: &str) 
 
 pub fn clear_active_port(paths: &AppPaths, port: u16) {
     let mut map = load_active_ports(paths);
+    let current_user = crate::domain::store::current_os_user();
+    if let Some(entry) = map.get(&port) {
+        if let Some(me) = current_user.as_deref() {
+            if !entry.user.eq_ignore_ascii_case(me) {
+                return;
+            }
+        }
+    }
     if map.remove(&port).is_some() {
         save_active_ports(paths, &map);
     }
@@ -157,10 +165,15 @@ fn path_is_inside_ols(exe: &Path, paths: &AppPaths) -> bool {
     })
 }
 
-/// Finds the next available TCP port strictly above `preferred`.
+/// Finds the next available TCP port strictly above `preferred` (e.g. `80` → `81`).
 pub fn next_available_port(preferred: u16) -> Option<u16> {
-    let start = preferred.saturating_add(1).max(1024);
-    (start..=u16::MAX).find(|&p| port_is_free(p))
+    next_available_port_excluding(preferred, &[])
+}
+
+/// Finds the next available TCP port strictly above `preferred`, skipping `exclude`.
+pub fn next_available_port_excluding(preferred: u16, exclude: &[u16]) -> Option<u16> {
+    let start = preferred.saturating_add(1).max(1);
+    (start..=u16::MAX).find(|&p| !exclude.contains(&p) && port_is_free(p))
 }
 
 /// Inspects `port` and classifies whether it is held by another app or by OpenLocalServer
@@ -185,9 +198,11 @@ pub fn inspect_port_conflict(port: u16, paths: &AppPaths) -> PortConflictInfo {
 
     let current_user = crate::domain::store::current_os_user();
     let exe_path = pid.and_then(process_exe_path);
+    let parent_pid = pid.and_then(process_parent_pid);
     let active_entry = load_active_ports(paths).remove(&port);
     let owner_user = pid
         .and_then(process_owner)
+        .or_else(|| parent_pid.and_then(process_owner))
         .or_else(|| active_entry.as_ref().map(|e| e.user.clone()));
 
     let owned_by_other_user = match (owner_user.as_deref(), current_user.as_deref()) {
@@ -199,7 +214,7 @@ pub fn inspect_port_conflict(port: u16, paths: &AppPaths) -> PortConflictInfo {
         let user_differs = current_user
             .as_deref()
             .is_some_and(|me| !e.user.eq_ignore_ascii_case(me));
-        let pid_matches = pid.is_none_or(|p| p == e.pid);
+        let pid_matches = pid.is_none_or(|p| p == e.pid || parent_pid == Some(e.pid));
         user_differs && pid_matches
     });
 
@@ -364,6 +379,23 @@ pub fn free_port(port: u16, paths: &AppPaths) -> Result<(), String> {
         let _ = pid;
         Err("Freeing ports via UAC elevation is only implemented on Windows.".into())
     }
+}
+
+fn process_parent_pid(pid: u32) -> Option<u32> {
+    if pid == 0 {
+        return None;
+    }
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    let mut sys = System::new();
+    let target = Pid::from_u32(pid);
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[target]),
+        false,
+        ProcessRefreshKind::nothing(),
+    );
+    sys.process(target)
+        .and_then(|p| p.parent())
+        .map(|pp| pp.as_u32())
 }
 
 #[cfg(windows)]
@@ -817,5 +849,40 @@ mod tests {
         assert!(next > busy);
         assert!(port_is_free(next));
         drop(listener);
+    }
+
+    #[test]
+    fn clear_active_port_preserves_other_users_entry() {
+        let home = crate::test_support::isolated_home();
+        let port = 49123;
+        let mut map = HashMap::new();
+        map.insert(
+            port,
+            ActivePortEntry {
+                pid: 4242,
+                user: "other-different-account-xyz".to_string(),
+                service: "nginx".to_string(),
+            },
+        );
+        save_active_ports(&home.paths, &map);
+
+        clear_active_port(&home.paths, port);
+        let after = load_active_ports(&home.paths);
+        assert_eq!(
+            after.get(&port).map(|e| e.user.as_str()),
+            Some("other-different-account-xyz")
+        );
+    }
+
+    #[test]
+    fn next_available_port_excluding_starts_at_preferred_plus_one_and_skips_excluded() {
+        let p1 = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let base = p1.local_addr().unwrap().port();
+        let skip = base.saturating_add(1);
+        let next = next_available_port_excluding(base, &[skip]).expect("should find a free port");
+        assert!(next > base);
+        assert_ne!(next, skip);
+        assert!(port_is_free(next));
+        drop(p1);
     }
 }

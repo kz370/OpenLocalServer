@@ -197,14 +197,30 @@ impl Inner {
             );
         }
         for (i, conflict) in web.port_conflicts.iter().enumerate() {
+            let other_account = conflict.contains("in another user's account");
+            let (title, fix) = if other_account {
+                (
+                    "A web port is in use by another Windows account",
+                    "Open Services and choose Use next available port, or ask that user to stop their server.",
+                )
+            } else {
+                (
+                    "A web port is already used by another program",
+                    "Open Services to resolve the conflict, or choose other ports in Web server settings.",
+                )
+            };
             b.add(
                 format!("port_conflict:{i}:{conflict}"),
                 Severity::Error,
-                "A web port is already used by another program",
+                title,
                 conflict.clone(),
-                "Stop that program (IIS, Skype and other web servers are common), or choose other ports in the Sites settings.",
+                fix,
                 None,
-                vec![format!("HTTP port {}, HTTPS port {}", cfg.http_port(), cfg.https_port())],
+                vec![format!(
+                    "HTTP port {}, HTTPS port {}",
+                    cfg.http_port(),
+                    cfg.https_port()
+                )],
             );
         }
     }

@@ -43,26 +43,7 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
   const [error, setError] = useState<Diagnostic | null>(null)
   const [idleFor, setIdleFor] = useState<ServiceStatus | null>(null)
   const [conflict, setConflict] = useState<{ service: ServiceStatus; info: PortConflictInfo } | null>(null)
-  const [autoTempOnOtherUser, setAutoTempOnOtherUser] = useState(false)
   const serviceStatuses = useServiceStatuses()
-
-  useEffect(() => {
-    void runCommand({ type: 'get_setting', key: 'ports.auto_temp_on_other_user' })
-      .then((r) => {
-        if (r.type === 'setting') setAutoTempOnOtherUser(Boolean(r.value))
-      })
-      .catch(() => undefined)
-  }, [])
-
-  async function toggleAutoTemp(next: boolean) {
-    setAutoTempOnOtherUser(next)
-    try {
-      await runCommand({ type: 'set_setting', key: 'ports.auto_temp_on_other_user', value: next })
-    } catch (err) {
-      setAutoTempOnOtherUser(!next)
-      setError(asDiagnostic(err))
-    }
-  }
 
   async function openConflict(service: ServiceStatus, port: number) {
     try {
@@ -150,6 +131,7 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
 
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
 
+      <div className="flex flex-col gap-5">
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm">Web servers</CardTitle>
@@ -183,16 +165,8 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
         <CardHeader className="pb-2">
           <CardTitle className="text-sm">Services</CardTitle>
           <CardDescription>
-            When a port is held by another user's OLS instance, services can switch to the next free port temporarily.
+            Databases, cache, and mail testing — each runs as its own process.
           </CardDescription>
-          <div className="pt-2">
-            <SwitchRow
-              title="Auto-use temporary port if held by another OLS account"
-              hint="Off by default. Temporarily picks the next free port until the service stops."
-              checked={autoTempOnOtherUser}
-              onChange={(v) => void toggleAutoTemp(v)}
-            />
-          </div>
         </CardHeader>
         <CardContent className="p-0">
           <ServiceTable
@@ -208,6 +182,7 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
       </Card>
 
       <CustomServices onChanged={refresh} />
+      </div>
       <IdleDialog service={idleFor} onClose={() => setIdleFor(null)} onError={setError} />
       <PortConflictDialog
         info={conflict?.info ?? null}
@@ -222,8 +197,7 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
           if (!conflict) return
           setError(null)
           await runCommand({ type: 'start_service_on_port', id: conflict.service.id, port: tempPort })
-          await waitForService(conflict.service.id, 'running')
-          await refresh()
+          void refresh()
         }}
       />
     </PageLayout>
@@ -321,7 +295,15 @@ function ServiceTable({
                   {s.kind === 'web' && (s.sites ?? 0) === 0 && <Badge variant="outline">no sites</Badge>}
                 </span>
               ) : state === 'error' ? (
-                <Badge variant="destructive">Error</Badge>
+                <span className="flex flex-col items-start gap-1">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="destructive">Error</Badge>
+                    {s.port_status === 'in_use' && <Badge variant="warning">port in use</Badge>}
+                  </span>
+                  {s.installed && s.port !== null && s.port_status === 'in_use' && (
+                    <PortHolder port={s.port} onResolve={() => onResolvePort(s, s.port!)} />
+                  )}
+                </span>
               ) : (
                 <span className="flex flex-col items-start gap-1">
                   <span className="flex flex-wrap items-center gap-1.5">

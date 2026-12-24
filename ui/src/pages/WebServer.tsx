@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { PageLayout } from '@/components/PageLayout'
 import { ErrorCard } from '@/components/ErrorCard'
+import { PortConflictDialog } from '@/components/PortConflictDialog'
 import { Spinner } from '@/components/Spinner'
 import { StopIcon } from '@/components/StopIcon'
 import { TechTile } from '@/components/TechIcon'
@@ -14,7 +15,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Field, Tabs } from '@/components/ui/form'
 import { NumberInput } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { type CertInfo, type DomainSummary, type ServerPorts, type WebConfig, type WebStatus, runCommand } from '@/core'
+import { type CertInfo, type DomainSummary, type PortConflictInfo, type ServerPorts, type WebConfig, type WebStatus, runCommand } from '@/core'
 import { confirmAction, confirmThen } from '@/lib/confirm'
 import { useWeb } from '@/lib/web'
 import { waitForWebStopped } from '@/lib/wait'
@@ -156,6 +157,21 @@ export function WebServerPage({
   const [tab, setTab] = useState<'server' | 'config' | 'certs'>(initialTab)
   const [certDetail, setCertDetail] = useState<CertInfo | null>(null)
   const [savedWhileStopped, setSavedWhileStopped] = useState(false)
+  const [portConflict, setPortConflict] = useState<{ serviceId: string; serviceName: string; info: PortConflictInfo } | null>(null)
+
+  async function resolveConflict(conflictText: string) {
+    const m = conflictText.match(/\bport\s+(\d+)\b/i)
+    if (!m || !status) return
+    const port = Number(m[1])
+    const res = await runCommand({ type: 'inspect_port_conflict', port }).catch(() => null)
+    if (res?.type === 'port_conflict' && res.info.status.status === 'in_use') {
+      const serverId = status.default_server || 'nginx'
+      const serverName = status.servers.find((s) => s.id === serverId)?.name ?? serverId
+      setPortConflict({ serviceId: serverId, serviceName: serverName, info: res.info })
+    } else {
+      await refresh()
+    }
+  }
 
   // Track draft settings and baseline for deep dirty-checking
   const [draft, setDraft] = useState<WebConfig | null>(() => (cfg ? JSON.parse(JSON.stringify(cfg)) : null))
@@ -382,9 +398,18 @@ export function WebServerPage({
 
       {status && status.port_conflicts.length > 0 && !status.running && (
         <Card className="border-warning/40">
-          <CardContent className="pt-4 text-sm">
+          <CardContent className="flex flex-col gap-2 pt-4 text-sm">
             {status.port_conflicts.map((c) => (
-              <div key={c}>{c}. Stop that program or pick other ports below.</div>
+              <div key={c} className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {c.includes("in another user's account")
+                    ? c
+                    : `${c}. Resolve the conflict or pick other ports below.`}
+                </span>
+                <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs shrink-0" onClick={() => void resolveConflict(c)}>
+                  Resolve…
+                </Button>
+              </div>
             ))}
           </CardContent>
         </Card>
@@ -574,6 +599,22 @@ export function WebServerPage({
       )}
 
       <DriftDialog web={web} />
+
+      <PortConflictDialog
+        info={portConflict?.info ?? null}
+        serviceName={portConflict?.serviceName ?? 'Web server'}
+        onClose={() => setPortConflict(null)}
+        onFreed={async () => {
+          if (!portConflict) return
+          await runCommand({ type: 'start_service', id: portConflict.serviceId })
+          await refresh()
+        }}
+        onUseTempPort={async (tempPort) => {
+          if (!portConflict) return
+          await runCommand({ type: 'start_service_on_port', id: portConflict.serviceId, port: tempPort })
+          await refresh()
+        }}
+      />
 
       <Dialog open={!!certDetail} onClose={() => setCertDetail(null)} title={`Certificate: ${certDetail?.hostname ?? ''}`}>
         {certDetail && (

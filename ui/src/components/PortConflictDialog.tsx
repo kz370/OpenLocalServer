@@ -1,6 +1,7 @@
 import { AlertTriangle, ShieldAlert } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
+import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { type Diagnostic, type PortConflictInfo, runCommand } from '@/core'
@@ -8,27 +9,41 @@ import { type Diagnostic, type PortConflictInfo, runCommand } from '@/core'
 export function PortConflictDialog({
   info,
   serviceName,
-  serviceKind,
   onClose,
   onFreed,
   onUseTempPort,
 }: {
   info: PortConflictInfo | null
   serviceName: string
-  serviceKind: string
+  serviceKind?: string
   onClose: () => void
   onFreed: (port: number) => Promise<void> | void
   onUseTempPort: (port: number) => Promise<void> | void
 }) {
   const [busy, setBusy] = useState<'free' | 'temp' | null>(null)
+  const [elapsed, setElapsed] = useState(0)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setError(null)
+    setElapsed(0)
+  }, [info?.port])
+
+  useEffect(() => {
+    if (!busy) {
+      setElapsed(0)
+      return
+    }
+    const id = window.setInterval(() => setElapsed((s) => s + 1), 1000)
+    return () => window.clearInterval(id)
+  }, [busy])
 
   if (!info) return null
 
   const isOtherOls = info.held_by_other_ols_user
   const isOtherUser = Boolean(info.held_by_other_user) || isOtherOls
   const canFree = !isOtherUser && info.can_free_port
-  const canUseTemp = serviceKind !== 'web' && info.next_available_port !== null
+  const canUseTemp = info.next_available_port !== null
   const tempPort = info.next_available_port
 
   async function handleFreePort() {
@@ -41,7 +56,7 @@ export function PortConflictDialog({
       onClose()
     } catch (err) {
       const diag = err as Partial<Diagnostic>
-      setError(diag?.problem || (err instanceof Error ? err.message : String(err)))
+      setError(diag?.cause || diag?.problem || (err instanceof Error ? err.message : String(err)))
     } finally {
       setBusy(null)
     }
@@ -56,7 +71,7 @@ export function PortConflictDialog({
       onClose()
     } catch (err) {
       const diag = err as Partial<Diagnostic>
-      setError(diag?.problem || (err instanceof Error ? err.message : String(err)))
+      setError(diag?.cause || diag?.problem || (err instanceof Error ? err.message : String(err)))
     } finally {
       setBusy(null)
     }
@@ -91,6 +106,17 @@ export function PortConflictDialog({
           </div>
         </div>
 
+        {busy && (
+          <div className="flex items-center gap-2.5 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+            <Spinner className="size-3.5 shrink-0" />
+            <span>
+              {busy === 'temp'
+                ? `Starting ${serviceName} on temporary port ${tempPort}…${elapsed > 0 ? ` (${elapsed}s)` : ''}`
+                : `Waiting for Windows administrator approval (UAC) to close port ${info.port}…${elapsed > 0 ? ` (${elapsed}s)` : ''}`}
+            </span>
+          </div>
+        )}
+
         {error && (
           <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
             {error}
@@ -108,12 +134,13 @@ export function PortConflictDialog({
               disabled={busy !== null}
               onClick={handleTempPort}
             >
+              {busy === 'temp' && <Spinner className="size-3.5" />}
               {busy === 'temp' ? 'Starting…' : `Use next available port (${tempPort})`}
             </Button>
           )}
           {canFree && (
             <Button size="sm" variant="destructive" disabled={busy !== null} onClick={handleFreePort}>
-              <ShieldAlert className="size-3.5" />
+              {busy === 'free' ? <Spinner className="size-3.5" /> : <ShieldAlert className="size-3.5" />}
               {busy === 'free' ? 'Waiting for UAC…' : 'Free port'}
             </Button>
           )}

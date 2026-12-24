@@ -128,16 +128,57 @@ impl Core {
                 }
                 C::StartService { id } => {
                     tracing::info!(command = "start_service", id = %id);
+                    let auto_temp = i
+                        .settings
+                        .lock()
+                        .unwrap()
+                        .get("ports.auto_temp_on_other_user")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
                     if crate::web::SERVER_IDS.contains(&id.as_str()) {
                         // A web server renders the sites assigned to it, then binds its ports.
                         // Uses `ensure_web_server_started` so concurrent starts coalesce and
                         // an already-running-and-ready server is a no-op.
+                        let mut used_auto_temp = false;
+                        if auto_temp && !i.services.is_running_and_ready(&id) {
+                            let cfg = i.web_config();
+                            let configured = cfg.effective_ports(&id);
+                            let http_info =
+                                crate::port::inspect_port_conflict(configured.http, &i.paths);
+                            let https_info =
+                                crate::port::inspect_port_conflict(configured.https, &i.paths);
+                            if http_info.held_by_other_ols_user || https_info.held_by_other_ols_user
+                            {
+                                let http = if http_info.held_by_other_ols_user {
+                                    http_info.next_available_port.unwrap_or(configured.http)
+                                } else {
+                                    configured.http
+                                };
+                                let https = if https_info.held_by_other_ols_user
+                                    || configured.https == http
+                                {
+                                    crate::port::next_available_port_excluding(
+                                        configured.https,
+                                        &[http],
+                                    )
+                                    .unwrap_or(configured.https)
+                                } else {
+                                    configured.https
+                                };
+                                i.web
+                                    .set_temp_ports(&id, Some(crate::web::Ports { http, https }));
+                                used_auto_temp = true;
+                            }
+                        }
                         match i.ensure_web_server_started(&id) {
                             Ok(_) => {
                                 i.services.clear_start_failure(&id);
                                 crate::lan::restore_always(i);
                             }
                             Err(e) => {
+                                if used_auto_temp {
+                                    i.web.set_temp_ports(&id, None);
+                                }
                                 if i.services.is_running_and_ready(&id) {
                                     i.services.clear_start_failure(&id);
                                 } else {
@@ -147,13 +188,6 @@ impl Core {
                             }
                         }
                     } else {
-                        let auto_temp = i
-                            .settings
-                            .lock()
-                            .unwrap()
-                            .get("ports.auto_temp_on_other_user")
-                            .and_then(|v| v.as_bool())
-                            .unwrap_or(false);
                         let mut used_auto_temp = false;
                         if auto_temp && !i.services.is_running_and_ready(&id) {
                             if let Some(base_port) = i.services.effective_port(&id) {
@@ -184,19 +218,50 @@ impl Core {
                 }
                 C::StartServiceOnPort { id, port } => {
                     tracing::info!(command = "start_service_on_port", id = %id, port);
-                    if port < 1024 {
+                    if port == 0 {
                         return Err(CoreError::ServiceError(
-                            "Temporary port must be between 1024 and 65535.".into(),
-                        ));
-                    }
-                    if crate::web::SERVER_IDS.contains(&id.as_str()) {
-                        return Err(CoreError::ServiceError(
-                            "Change web server ports in Web server settings.".into(),
+                            "Temporary port must be between 1 and 65535.".into(),
                         ));
                     }
                     if !crate::port::port_is_free(port) {
                         let info = crate::port::inspect_port_conflict(port, &i.paths);
                         return Err(CoreError::ServiceError(info.message));
+                    }
+                    if crate::web::SERVER_IDS.contains(&id.as_str()) {
+                        let cfg = i.web_config();
+                        let configured = cfg.effective_ports(&id);
+                        let (http, https) = if crate::port::port_is_free(configured.http)
+                            && !crate::port::port_is_free(configured.https)
+                        {
+                            (configured.http, port)
+                        } else {
+                            let https = if configured.https != port
+                                && crate::port::port_is_free(configured.https)
+                            {
+                                configured.https
+                            } else {
+                                crate::port::next_available_port_excluding(
+                                    configured.https,
+                                    &[port],
+                                )
+                                .ok_or_else(|| {
+                                    CoreError::ServiceError(
+                                        "No free temporary HTTPS port was found.".into(),
+                                    )
+                                })?
+                            };
+                            (port, https)
+                        };
+                        i.web
+                            .set_temp_ports(&id, Some(crate::web::Ports { http, https }));
+                        if let Err(e) = i.ensure_web_server_started(&id) {
+                            i.web.set_temp_ports(&id, None);
+                            i.services.record_start_failure(&id, e.to_string());
+                            return Err(e);
+                        }
+                        i.services.clear_start_failure(&id);
+                        crate::lan::restore_always(i);
+                        return Ok(R::Ok);
                     }
                     i.services.set_temp_port(&id, Some(port));
                     if let Err(e) = i.services.start(&id) {

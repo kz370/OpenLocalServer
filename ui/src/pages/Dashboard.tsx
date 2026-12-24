@@ -6,6 +6,7 @@ import { DiagnosticsCard } from '@/components/DiagnosticsCard'
 import { SecuritySummaryCard } from '@/components/project/SecurityPanel'
 import { useDashboardSecurity } from '@/lib/dashboardSecurity'
 import { ErrorCard } from '@/components/ErrorCard'
+import { PortConflictDialog } from '@/components/PortConflictDialog'
 import { asDiagnostic } from '@/lib/diagnostic'
 import { Spinner } from '@/components/Spinner'
 import { StopIcon } from '@/components/StopIcon'
@@ -17,6 +18,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import {
   type DashboardData,
   type Diagnostic,
+  type PortConflictInfo,
   type ServiceLifecycleState,
   type ServerAvailability,
   type ServiceStatus,
@@ -66,6 +68,7 @@ export function DashboardPage({
   const [accessLines, setAccessLines] = useState<string[]>(accessLinesCache.get)
   const serviceStatuses = useServiceStatuses()
   const [startInfoOpen, setStartInfoOpen] = useState(() => takePendingStartAllInfo())
+  const [portConflict, setPortConflict] = useState<{ service: ServiceStatus; info: PortConflictInfo } | null>(null)
   useEffect(() => onOpenStartAllInfo(() => setStartInfoOpen(true)), [])
 
   const action = useAction()
@@ -130,6 +133,17 @@ export function DashboardPage({
         setDiagToken((t) => t + 1)
       } catch (e) {
         const diag = asDiagnostic(e)
+        const isPortBusy =
+          (action === 'start' || action === 'restart' || action === 'reload') &&
+          s.port !== null &&
+          /port\s+\d+.*in use/i.test(`${diag.problem} ${diag.cause}`)
+        if (isPortBusy && s.port !== null) {
+          const r = await runCommand({ type: 'inspect_port_conflict', port: s.port }).catch(() => null)
+          if (r?.type === 'port_conflict' && r.info.status.status === 'in_use') {
+            setPortConflict({ service: s, info: r.info })
+            return
+          }
+        }
         if (action === 'start' || action === 'restart' || action === 'reload') {
           notifyManualStartFailure(s.id, s.name, diag)
         } else {
@@ -558,6 +572,21 @@ export function DashboardPage({
         </div>
       </div>
     </div>
+    <PortConflictDialog
+      info={portConflict?.info ?? null}
+      serviceName={portConflict?.service.name ?? ''}
+      onClose={() => setPortConflict(null)}
+      onFreed={async () => {
+        if (!portConflict) return
+        await onServiceAction(portConflict.service, 'start')
+      }}
+      onUseTempPort={async (tempPort) => {
+        if (!portConflict) return
+        await runCommand({ type: 'start_service_on_port', id: portConflict.service.id, port: tempPort })
+        void refresh()
+        setDiagToken((t) => t + 1)
+      }}
+    />
     </PageLayout>
   )
 }

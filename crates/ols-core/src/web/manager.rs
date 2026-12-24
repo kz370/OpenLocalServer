@@ -99,9 +99,12 @@ pub struct ServerAvailability {
     /// Enabled sites this server renders. A running server with none of its own opens
     /// no listener at all, so "running" is all that can be true of it.
     pub sites: usize,
-    /// Ports it will actually bind: 80/443 for the default, its own stored pair otherwise.
+    /// Ports it will actually bind: 80/443 for the default, its own stored pair otherwise
+    /// (or a temporary fallback pair when chosen from the port-conflict dialog).
     pub http_port: u16,
     pub https_port: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_http_port: Option<u16>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -143,6 +146,8 @@ struct State {
     dns: Option<DnsServer>,
     /// hostname -> the PHP version its requests go to (from the last apply).
     site_php: HashMap<String, String>,
+    /// Temporary port overrides chosen from the port-conflict dialog (cleared on stop).
+    temp_ports: HashMap<String, Ports>,
 }
 
 /// Which supervised processes do each site's work, for per-site resource usage.
@@ -279,6 +284,7 @@ impl WebManager {
                 apps: HashMap::new(),
                 dns: None,
                 site_php: HashMap::new(),
+                temp_ports: HashMap::new(),
             }),
             server_locks: Mutex::new(HashMap::new()),
             in_flight_starts: Mutex::new(HashMap::new()),
@@ -317,12 +323,49 @@ impl WebManager {
         if sites_for_server(cfg, domains, id).is_empty() {
             return true;
         }
-        let ports = cfg.effective_ports(id);
+        let ports = self
+            .state
+            .lock()
+            .unwrap()
+            .temp_ports
+            .get(id)
+            .copied()
+            .unwrap_or_else(|| {
+                let p = cfg.effective_ports(id);
+                Ports {
+                    http: p.http,
+                    https: p.https,
+                }
+            });
         TcpStream::connect_timeout(
             &([127, 0, 0, 1], ports.http).into(),
             Duration::from_millis(300),
         )
         .is_ok()
+    }
+
+    /// Temporarily overrides a web server's listening ports until it is stopped.
+    pub fn set_temp_ports(&self, id: &str, ports: Option<Ports>) {
+        let mut st = self.state.lock().unwrap();
+        match ports {
+            Some(p) => {
+                st.temp_ports.insert(id.to_string(), p);
+            }
+            None => {
+                st.temp_ports.remove(id);
+            }
+        }
+    }
+
+    pub fn effective_ports_for(&self, cfg: &WebConfig, id: &str) -> Ports {
+        if let Some(temp) = self.state.lock().unwrap().temp_ports.get(id).copied() {
+            return temp;
+        }
+        let effective = cfg.effective_ports(id);
+        Ports {
+            http: effective.http,
+            https: effective.https,
+        }
     }
 
     /// The CPU cap from Settings → Resources, applied to the next server start.
@@ -402,7 +445,15 @@ impl WebManager {
             .iter()
             .filter_map(|id| server_by_id(id))
             .map(|s| {
-                let ports = cfg.effective_ports(s.id());
+                let configured = cfg.effective_ports(s.id());
+                let temp = st.temp_ports.get(s.id()).copied();
+                let (http_port, https_port, original_http_port) = match temp {
+                    Some(t) if t.http != configured.http => {
+                        (t.http, t.https, Some(configured.http))
+                    }
+                    Some(t) => (t.http, t.https, None),
+                    None => (configured.http, configured.https, None),
+                };
                 ServerAvailability {
                     id: s.id().to_string(),
                     name: s.name().to_string(),
@@ -413,8 +464,9 @@ impl WebManager {
                         .get(s.id())
                         .is_some_and(|r| self.supervisor.is_alive(r.process)),
                     sites: sites_for_server(cfg, domains, s.id()).len(),
-                    http_port: ports.http,
-                    https_port: ports.https,
+                    http_port,
+                    https_port,
+                    original_http_port,
                 }
             })
             .collect();
@@ -438,7 +490,7 @@ impl WebManager {
             }
             let info = crate::port::inspect_port_conflict(port, &self.paths);
             if !matches!(info.status, PortStatus::Free) {
-                port_conflicts.push(if info.held_by_other_ols_user {
+                port_conflicts.push(if info.held_by_other_ols_user || info.held_by_other_user {
                     info.message
                 } else {
                     format!(
@@ -512,7 +564,11 @@ impl WebManager {
     pub fn stop_server(&self, id: &str) {
         let lock = self.server_lock(id);
         let _guard = lock.lock().unwrap();
-        let running = self.state.lock().unwrap().servers.remove(id);
+        let running = {
+            let mut st = self.state.lock().unwrap();
+            st.temp_ports.remove(id);
+            st.servers.remove(id)
+        };
         if let Some(r) = running {
             self.supervisor.stop(r.process);
             let _ = self
@@ -689,11 +745,7 @@ impl WebManager {
         server
             .prepare(&layout)
             .map_err(|e| werr(format!("could not prepare {}: {e}", server.name())))?;
-        let effective = cfg.effective_ports(server.id());
-        let ports = Ports {
-            http: effective.http,
-            https: effective.https,
-        };
+        let ports = self.effective_ports_for(cfg, server.id());
         let mut report = ApplyReport {
             server: server.id().to_string(),
             ..Default::default()
