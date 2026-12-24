@@ -256,7 +256,7 @@ impl Inner {
                     ddns_provider: d.ddns_provider.clone(),
                     ddns_last_ip: d.ddns_last_ip.clone(),
                     proxy_target: d.kind.upstream_url(),
-                    created_by: d.created_by.clone(),
+                    created_by: crate::domain::store::effective_created_by(&d, &self.paths),
                 }
             })
             .collect::<Vec<_>>()

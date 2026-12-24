@@ -746,3 +746,23 @@ fn add_records_created_by_and_update_preserves_it() {
     assert_eq!(updated.created_by, added.created_by);
     assert!(updated.https);
 }
+
+#[cfg(windows)]
+#[test]
+fn effective_created_by_falls_back_to_windows_file_owner() {
+    let home = crate::test_support::isolated_home();
+    let root = home.paths.data_dir().join("legacy-site");
+    std::fs::create_dir_all(&root).unwrap();
+
+    let legacy = Domain {
+        hostname: "legacy.test".into(),
+        root: root.display().to_string(),
+        created_by: None,
+        ..domain("legacy.test")
+    };
+    let resolved = crate::domain::store::effective_created_by(&legacy, &home.paths);
+    assert!(
+        resolved.as_deref().is_some_and(|s| !s.is_empty()),
+        "expected Windows owner fallback for existing folder, got {resolved:?}"
+    );
+}
