@@ -5,7 +5,7 @@ import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { type Diagnostic, type PortConflictInfo, runCommand } from '@/core'
-import { notify } from '@/lib/notify'
+import { notify, resolveNotificationsForService } from '@/lib/notify'
 import type { CompanionPortMove } from '@/lib/portConflict'
 
 const TEMP_PORT_START_TIMEOUT_MS = 20_000
@@ -13,6 +13,7 @@ const TEMP_PORT_START_TIMEOUT_MS = 20_000
 export function PortConflictDialog({
   info,
   companion = null,
+  serviceId,
   serviceName,
   onClose,
   onFreed,
@@ -76,6 +77,7 @@ export function PortConflictDialog({
       await runCommand({ type: 'free_port', port })
       handle.update({ statusText: `Restarting ${name} on port ${port}…` })
       await onFreed(port)
+      if (serviceId) resolveNotificationsForService(serviceId)
       handle.success(`${name} started on port ${port}.`)
       onClose()
     } catch (err) {
@@ -124,6 +126,7 @@ export function PortConflictDialog({
 
     void Promise.race([Promise.resolve(onUseTempPort(nextPort)), timeoutPromise])
       .then(() => {
+        if (serviceId) resolveNotificationsForService(serviceId)
         handle.success(`${name} started on ${summary}.`)
       })
       .catch((err) => {
