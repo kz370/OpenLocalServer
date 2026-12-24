@@ -1387,8 +1387,17 @@ impl ServiceManager {
         std::fs::create_dir_all(db_file.parent().unwrap()).map_err(|e| e.to_string())?;
 
         let mut args = mailpit_args(&db_file);
-        if let Some(port) = self.temp_ports.lock().unwrap().get("mailpit").copied() {
-            let smtp_port = self.effective_mailpit_smtp_port();
+        let temp_ports = {
+            let map = self.temp_ports.lock().unwrap();
+            map.get("mailpit").copied().map(|port| {
+                let smtp = map
+                    .get("mailpit_smtp")
+                    .copied()
+                    .unwrap_or_else(mailpit_smtp_port);
+                (port, smtp)
+            })
+        };
+        if let Some((port, smtp_port)) = temp_ports {
             args.push("-l".into());
             args.push(format!("127.0.0.1:{port}"));
             args.push("-s".into());
