@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
+import { SwitchRow } from '@/components/ui/form'
 import { type Diagnostic, type PortConflictInfo, runCommand } from '@/core'
+import { setCached } from '@/lib/cache'
 import { notify, resolveNotificationsForService } from '@/lib/notify'
 import type { CompanionPortMove } from '@/lib/portConflict'
 
@@ -31,11 +33,35 @@ export function PortConflictDialog({
   const [busy, setBusy] = useState<'free' | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [autoTemp, setAutoTemp] = useState(false)
 
   useEffect(() => {
     setError(null)
     setElapsed(0)
+    if (!info) return
+    let alive = true
+    void runCommand({ type: 'get_setting', key: 'ports.auto_temp_on_other_user' })
+      .then((r) => {
+        if (alive && r.type === 'setting') setAutoTemp(Boolean(r.value))
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
   }, [info?.port])
+
+  async function toggleAutoTemp(next: boolean) {
+    setAutoTemp(next)
+    setCached('settings_auto_temp_on_other_user', next)
+    try {
+      await runCommand({ type: 'set_setting', key: 'ports.auto_temp_on_other_user', value: next })
+    } catch (err) {
+      setAutoTemp(!next)
+      setCached('settings_auto_temp_on_other_user', !next)
+      const diag = err as Partial<Diagnostic>
+      setError(diag?.cause || diag?.problem || (err instanceof Error ? err.message : String(err)))
+    }
+  }
 
   useEffect(() => {
     if (!busy) {
@@ -170,6 +196,17 @@ export function PortConflictDialog({
             </p>
           </div>
         </div>
+
+        {canUseTemp && (
+          <div className="rounded-xl border border-border/70 bg-muted/30 px-3 py-1">
+            <SwitchRow
+              checked={autoTemp}
+              onChange={(v) => void toggleAutoTemp(v)}
+              title="Always use next available port automatically"
+              hint="Shortcut for Settings → General → Ports & shared accounts."
+            />
+          </div>
+        )}
 
         {busy === 'free' && (
           <div className="flex items-center gap-2.5 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
