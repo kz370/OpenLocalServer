@@ -288,8 +288,8 @@ impl Inner {
                 Severity::Warning,
                 "Some site names do not point at this computer yet",
                 "Names outside .test / .localhost / .internal need an entry in the Windows hosts file, and it has not been written.",
-                "Apply the web config; it writes the entries (one administrator prompt, or none with the helper service).",
-                Some(CoreCommand::ApplyWeb { overwrite: vec![] }),
+                "Click Fix to write the hosts entries (one administrator prompt, or none with the helper service).",
+                Some(CoreCommand::SyncHosts),
                 unresolved,
             );
         }
