@@ -176,6 +176,13 @@ impl Core {
                     port: p,
                     status: port::check_port(p),
                 }),
+                C::InspectPortConflict { port: p } => Ok(R::PortConflict {
+                    info: port::inspect_port_conflict(p, &i.paths),
+                }),
+                C::FreePort { port: p } => {
+                    port::free_port(p, &i.paths).map_err(CoreError::ServiceError)?;
+                    Ok(R::Ok)
+                }
 
                 C::ListRuntimeCatalog => Ok(R::RuntimeCatalog {
                     entries: i.runtimes.catalog(),

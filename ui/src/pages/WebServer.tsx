@@ -433,36 +433,76 @@ export function WebServerPage({
                 <CardTitle className="text-sm">Local certificate authority</CardTitle>
                 <CardDescription>
                   {ca?.exists
-                    ? ca.trusted
-                      ? 'Trusted by Windows: Edge and Chrome accept your local HTTPS sites.'
-                      : 'Created but not trusted yet. Browsers will warn until you trust it.'
+                    ? ca.trusted_all_users
+                      ? 'Trusted machine-wide: every Windows account accepts your local HTTPS sites.'
+                      : ca.trusted
+                        ? 'Trusted for this Windows account: Edge and Chrome accept your local HTTPS sites.'
+                        : 'Created but not trusted yet. Browsers will warn until you trust it.'
                     : 'Created automatically the first time a site uses HTTPS.'}
                 </CardDescription>
               </div>
-              <div className="flex items-center gap-2">
-                {ca?.trusted ? <Badge variant="success">● Trusted</Badge> : <Badge variant="warning">Not trusted</Badge>}
-                {ca?.trusted ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {ca?.trusted_all_users ? (
+                  <Badge variant="success">● Trusted (all users)</Badge>
+                ) : ca?.trusted ? (
+                  <Badge variant="success">● Trusted (this user)</Badge>
+                ) : (
+                  <Badge variant="warning">Not trusted</Badge>
+                )}
+                {ca?.trusted_current_user ? (
                   <Button
                     size="sm"
                     variant="outline"
                     disabled={busy !== null}
                     onClick={() =>
-                      confirmThen('Remove the CA from the Windows trust store? HTTPS sites will show warnings.', () =>
+                      confirmThen('Remove the CA from your Windows user trust store? HTTPS sites may show warnings for this account.', () =>
                         run('untrust', () => runCommand({ type: 'untrust_ca' }).then(refresh))
                       )
                     }
                   >
                     Untrust
                   </Button>
-                ) : (
+                ) : !ca?.trusted_all_users ? (
                   <Button size="sm" disabled={busy !== null} onClick={() => run('trust', () => runCommand({ type: 'trust_ca' }).then(refresh))}>
                     <ShieldCheck /> Trust CA
                   </Button>
-                )}
+                ) : null}
+                {ca?.can_trust_all_users &&
+                  (ca.trusted_all_users ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy !== null}
+                      onClick={() =>
+                        confirmThen(
+                          'Remove the CA from the Local Machine trust store? This affects every Windows account on this PC and requires administrator permission.',
+                          () => run('untrust-all', () => runCommand({ type: 'untrust_ca_all_users' }).then(refresh))
+                        )
+                      }
+                    >
+                      Untrust (all users)
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy !== null}
+                      onClick={() =>
+                        confirmThen(
+                          'Trust this CA for ALL Windows accounts on this PC? Windows will ask for administrator permission. On a shared install, only do this if the data folder is limited to trusted accounts.',
+                          () => run('trust-all', () => runCommand({ type: 'trust_ca_all_users' }).then(refresh))
+                        )
+                      }
+                    >
+                      <ShieldCheck /> Trust for all users…
+                    </Button>
+                  ))}
               </div>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground">
-              Windows asks you to confirm before it adds a root certificate. The private key stays on this computer and is never shown or sent anywhere.
+              {ca?.can_trust_all_users
+                ? 'Windows asks you to confirm before adding a root certificate. Use Trust CA for your own account, or Trust for all users (Admin) on a shared PC. The private key stays on this computer and is never shown or sent anywhere.'
+                : 'Windows asks you to confirm before adding a root certificate for your account. Standard accounts can only trust per user — ask an administrator to trust it for all Windows accounts. The private key stays on this computer and is never shown or sent anywhere.'}
             </CardContent>
           </Card>
 

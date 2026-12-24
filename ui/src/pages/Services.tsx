@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { PageLayout } from '@/components/PageLayout'
 import { CustomServices } from '@/components/CustomServices'
 import { ErrorCard } from '@/components/ErrorCard'
+import { PortConflictDialog } from '@/components/PortConflictDialog'
 import { asDiagnostic } from '@/lib/diagnostic'
 import { ServiceIconAction } from '@/components/ServiceIconAction'
 import { StopIcon } from '@/components/StopIcon'
@@ -19,6 +20,7 @@ import {
   type Diagnostic,
   type IdleConfig,
   type IdleSettings,
+  type PortConflictInfo,
   type PortStatus,
   type ServiceLifecycleState,
   type ServiceStatus,
@@ -40,7 +42,38 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
   const [services, setServices] = useState<ServiceStatus[]>(servicesListCache.get)
   const [error, setError] = useState<Diagnostic | null>(null)
   const [idleFor, setIdleFor] = useState<ServiceStatus | null>(null)
+  const [conflict, setConflict] = useState<{ service: ServiceStatus; info: PortConflictInfo } | null>(null)
+  const [autoTempOnOtherUser, setAutoTempOnOtherUser] = useState(false)
   const serviceStatuses = useServiceStatuses()
+
+  useEffect(() => {
+    void runCommand({ type: 'get_setting', key: 'ports.auto_temp_on_other_user' })
+      .then((r) => {
+        if (r.type === 'setting') setAutoTempOnOtherUser(Boolean(r.value))
+      })
+      .catch(() => undefined)
+  }, [])
+
+  async function toggleAutoTemp(next: boolean) {
+    setAutoTempOnOtherUser(next)
+    try {
+      await runCommand({ type: 'set_setting', key: 'ports.auto_temp_on_other_user', value: next })
+    } catch (err) {
+      setAutoTempOnOtherUser(!next)
+      setError(asDiagnostic(err))
+    }
+  }
+
+  async function openConflict(service: ServiceStatus, port: number) {
+    try {
+      const r = await runCommand({ type: 'inspect_port_conflict', port })
+      if (r.type === 'port_conflict' && r.info.status.status === 'in_use') {
+        setConflict({ service, info: r.info })
+      }
+    } catch (err) {
+      setError(asDiagnostic(err))
+    }
+  }
 
   async function refresh() {
     try {
@@ -83,9 +116,17 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
       await refresh()
     } catch (err) {
       const diag = asDiagnostic(err)
-      setError(diag)
-      if (action === 'start' || action === 'restart') {
-        notifyManualStartFailure(service.id, service.name, diag)
+      const isPortBusy =
+        (action === 'start' || action === 'restart') &&
+        service.port !== null &&
+        /port\s+\d+.*in use/i.test(`${diag.problem} ${diag.cause}`)
+      if (isPortBusy && service.port !== null) {
+        await openConflict(service, service.port)
+      } else {
+        setError(diag)
+        if (action === 'start' || action === 'restart') {
+          notifyManualStartFailure(service.id, service.name, diag)
+        }
       }
       await refresh().catch(() => undefined)
     }
@@ -124,7 +165,16 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
             onAct={act}
             onOpenLogs={onOpenLogs}
             onError={setError}
-            portLabel={(s) => (s.port === 80 ? '80 / 443 (default)' : s.port === null ? '—' : `${s.port} (custom)`)}
+            onResolvePort={openConflict}
+            portLabel={(s) =>
+              s.port !== null && s.original_port != null && s.original_port !== s.port
+                ? `${s.original_port} → ${s.port} (temp)`
+                : s.port === 80
+                  ? '80 / 443 (default)'
+                  : s.port === null
+                    ? '—'
+                    : `${s.port} (custom)`
+            }
           />
         </CardContent>
       </Card>
@@ -132,6 +182,17 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm">Services</CardTitle>
+          <CardDescription>
+            When a port is held by another user's OLS instance, services can switch to the next free port temporarily.
+          </CardDescription>
+          <div className="pt-2">
+            <SwitchRow
+              title="Auto-use temporary port if held by another OLS account"
+              hint="Off by default. Temporarily picks the next free port until the service stops."
+              checked={autoTempOnOtherUser}
+              onChange={(v) => void toggleAutoTemp(v)}
+            />
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           <ServiceTable
@@ -141,12 +202,30 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
             onOpenLogs={onOpenLogs}
             onError={setError}
             onIdle={setIdleFor}
+            onResolvePort={openConflict}
           />
         </CardContent>
       </Card>
 
       <CustomServices onChanged={refresh} />
       <IdleDialog service={idleFor} onClose={() => setIdleFor(null)} onError={setError} />
+      <PortConflictDialog
+        info={conflict?.info ?? null}
+        serviceName={conflict?.service.name ?? ''}
+        serviceKind={conflict?.service.kind ?? ''}
+        onClose={() => setConflict(null)}
+        onFreed={async () => {
+          if (!conflict) return
+          await act(conflict.service, 'start')
+        }}
+        onUseTempPort={async (tempPort) => {
+          if (!conflict) return
+          setError(null)
+          await runCommand({ type: 'start_service_on_port', id: conflict.service.id, port: tempPort })
+          await waitForService(conflict.service.id, 'running')
+          await refresh()
+        }}
+      />
     </PageLayout>
   )
 }
@@ -159,6 +238,7 @@ function ServiceTable({
   onOpenLogs,
   onError,
   onIdle,
+  onResolvePort,
   portLabel,
 }: {
   services: ServiceStatus[]
@@ -168,6 +248,7 @@ function ServiceTable({
   onError: (e: Diagnostic) => void
   /** Opens "Sleep when unused" for a service that supports it. */
   onIdle?: (s: ServiceStatus) => void
+  onResolvePort: (s: ServiceStatus, port: number) => void
   portLabel?: (s: ServiceStatus) => string
 }) {
   return (
@@ -213,7 +294,17 @@ function ServiceTable({
               </span>
             </TableCell>
             <TableCell className="font-mono text-xs tabular-nums text-foreground/75">
-              {portLabel ? portLabel(s) : s.installed ? (s.port ?? '—') : '—'}
+              {s.port !== null && s.original_port != null && s.original_port !== s.port ? (
+                <span className="font-medium text-amber-600 dark:text-amber-400">
+                  {s.original_port} → {s.port} (temp)
+                </span>
+              ) : portLabel ? (
+                portLabel(s)
+              ) : s.installed ? (
+                (s.port ?? '—')
+              ) : (
+                '—'
+              )}
             </TableCell>
             <TableCell>
               {!s.installed ? (
@@ -243,7 +334,9 @@ function ServiceTable({
                     )}
                     {s.port_status === 'in_use' && <Badge variant="warning">port in use</Badge>}
                   </span>
-                  {s.installed && s.port !== null && s.port_status === 'in_use' && <PortHolder port={s.port} />}
+                  {s.installed && s.port !== null && s.port_status === 'in_use' && (
+                    <PortHolder port={s.port} onResolve={() => onResolvePort(s, s.port!)} />
+                  )}
                 </span>
               )}
             </TableCell>
@@ -323,7 +416,7 @@ function ServiceTable({
 }
 
 /** Who holds this port (best-effort via netstat). Propose, never kill blindly. */
-function PortHolder({ port }: { port: number }) {
+function PortHolder({ port, onResolve }: { port: number; onResolve: () => void }) {
   const [holder, setHolder] = useState<PortStatus | null>(null)
   useEffect(() => {
     let alive = true
@@ -351,9 +444,18 @@ function PortHolder({ port }: { port: number }) {
   }
   const pid = holder.pid !== null ? ` (PID ${holder.pid})` : ''
   return (
-    <span className="max-w-64 text-xs text-muted-foreground" title="Stop that program safely (its own stop command or Windows Services), then Start here. Killing it by force can corrupt its data.">
-      held by {holder.process_name}
-      {pid} — stop it first, then Start
+    <span className="flex flex-wrap items-center gap-1.5 max-w-72 text-xs text-muted-foreground">
+      <span>
+        held by {holder.process_name}
+        {pid}
+      </span>
+      <button
+        type="button"
+        onClick={onResolve}
+        className="cursor-pointer font-medium text-primary hover:underline"
+      >
+        Resolve…
+      </button>
     </span>
   )
 }

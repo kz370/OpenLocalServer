@@ -41,6 +41,16 @@ pub enum CoreCommand {
     CheckPort {
         port: u16,
     },
+    InspectPortConflict {
+        port: u16,
+    },
+    FreePort {
+        port: u16,
+    },
+    StartServiceOnPort {
+        id: String,
+        port: u16,
+    },
     ListRuntimeCatalog,
     RefreshRuntimeCatalog {
         id: String,
@@ -503,6 +513,8 @@ pub enum CoreCommand {
     GetCaInfo,
     TrustCa,
     UntrustCa,
+    TrustCaAllUsers,
+    UntrustCaAllUsers,
     ListCertificates,
     RegenerateCertificate {
         hostname: String,

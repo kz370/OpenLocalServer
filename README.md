@@ -2,7 +2,7 @@
 
 > A free, open-source local development environment manager for Windows — runtimes, sites, databases, and trusted HTTPS, without touching your system by hand.
 
-[![Version](https://img.shields.io/badge/version-2.15.0-blue)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.16.0-blue)](./CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6)](./docs/STATUS.md)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue)](./LICENSE)
 [![Shell](https://img.shields.io/badge/shell-Tauri_2-orange)](./src-tauri/tauri.conf.json)
@@ -68,7 +68,7 @@ It is actively developed, so feedback, suggestions, and bug reports are very wel
 
 ## 📥 Download
 
-Grab the latest installer (`OLS-2.15.0-setup.exe`) from the [Releases page](https://github.com/kz370/OpenLocalServer/releases).
+Grab the latest installer (`OLS-2.16.0-setup.exe`) from the [Releases page](https://github.com/kz370/OpenLocalServer/releases).
 
 - **What ships in the installer:** The desktop app (`OLS.exe`), the standalone **Version Manager** (`ols-vm.exe`), the CLI (`olsc.exe`), the elevated helper service (`ols-helper.exe`), the MCP server (`ols-mcp.exe`), and the CPU limiter (`cpulimit.exe`).
 - **Runtimes are downloaded on demand:** The app itself does not bundle third-party runtimes or databases. You download only the runtimes (PHP, Node.js, Python), web servers (Nginx, Apache, Caddy), and databases (MariaDB, PostgreSQL, MongoDB, Redis) you need with SHA-256 verification, or point OLS to existing installations already on your computer. If an automatic download fails or you are offline, see [Troubleshooting & Manual Runtimes](./docs/TROUBLESHOOTING.md).
@@ -229,7 +229,7 @@ Grab the latest installer (`OLS-2.15.0-setup.exe`) from the [Releases page](http
 - **WordPress one-click admin login:** WordPress projects get a **WP Admin** action that signs you in with a short-lived token, so no password is needed, shown, or changed.
 - **Quick Apps:** 13 built-in application recipes (Laravel, Symfony, WordPress, Express, React/Vite, Vue, Next.js, Django, FastAPI, static HTML…) — parameter validation → plan review → execution with step history.
 - **Quick Commands:** Auto-discovered Composer, npm, and manage.py scripts with 1-click execution and terminal ring buffer, plus preconfigured commands for Laravel, Node, and Python.
-- **Portable by design:** Paths inside the install folder are stored relative, so you can rename the install folder or move it to another drive and every app-owned site keeps working.
+- **Portable by design:** Paths inside the install folder are stored relative, so you can rename the install folder or move it to another drive and every app-owned site keeps working. If several Windows accounts share one portable install, limit the shared `data` folder permissions to trusted accounts only.
 - **Free up space:** clear rebuildable `node_modules`, `vendor` and build caches from projects you have not used for a while (Projects → Free up space, or `olsc project reclaim`).
 - **Security checks:** Diagnostics flags PHP, Node, Python and database versions that no longer get security fixes, and each project's Security tab checks its Composer, npm and pnpm packages for known vulnerabilities.
 - **Profiler:** profile a request with Xdebug and see the top functions and a call chart inside OLS (project Profiler tab).

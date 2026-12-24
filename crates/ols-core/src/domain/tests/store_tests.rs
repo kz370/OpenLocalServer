@@ -728,3 +728,41 @@ fn a_second_ddns_credential_moves_too_but_a_cloudflare_zone_id_stays() {
     assert_eq!(keyring_token(&home.paths, "gd-ddns.test"), None);
     assert_eq!(keyring_token(&home.paths, "cf-ddns.test"), None);
 }
+
+#[test]
+fn add_records_created_by_and_update_preserves_it() {
+    let home = crate::test_support::isolated_home();
+    let mut store = DomainStore::load(&home.paths).unwrap();
+    let added = store.add(domain("creator.test")).unwrap();
+    assert_eq!(added.created_by, crate::domain::store::current_os_user());
+
+    let updated = store
+        .update(Domain {
+            https: true,
+            created_by: None,
+            ..added.clone()
+        })
+        .unwrap();
+    assert_eq!(updated.created_by, added.created_by);
+    assert!(updated.https);
+}
+
+#[cfg(windows)]
+#[test]
+fn effective_created_by_falls_back_to_windows_file_owner() {
+    let home = crate::test_support::isolated_home();
+    let root = home.paths.data_dir().join("legacy-site");
+    std::fs::create_dir_all(&root).unwrap();
+
+    let legacy = Domain {
+        hostname: "legacy.test".into(),
+        root: root.display().to_string(),
+        created_by: None,
+        ..domain("legacy.test")
+    };
+    let resolved = crate::domain::store::effective_created_by(&legacy, &home.paths);
+    assert!(
+        resolved.as_deref().is_some_and(|s| !s.is_empty()),
+        "expected Windows owner fallback for existing folder, got {resolved:?}"
+    );
+}

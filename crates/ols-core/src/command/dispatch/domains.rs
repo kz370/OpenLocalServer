@@ -52,9 +52,10 @@ impl Core {
                     })
                 }
                 C::GetDomain { hostname } => {
-                    let d = i.domains.lock().unwrap().get(&hostname).ok_or_else(|| {
+                    let mut d = i.domains.lock().unwrap().get(&hostname).ok_or_else(|| {
                         CoreError::DomainError(format!("{hostname} is not a known domain"))
                     })?;
+                    d.created_by = crate::domain::store::effective_created_by(&d, &i.paths);
                     Ok(R::Domain {
                         domain: Box::new(d),
                     })

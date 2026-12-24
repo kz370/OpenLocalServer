@@ -121,6 +121,13 @@ impl DomainStore {
             return Err(CoreError::DomainError(reason));
         }
         validate_kind(&domain.kind)?;
+        if domain
+            .created_by
+            .as_deref()
+            .is_none_or(|s| s.trim().is_empty())
+        {
+            domain.created_by = current_os_user();
+        }
         self.domains.push(domain.clone());
         self.persist()?;
         Ok(domain)
@@ -154,6 +161,8 @@ impl DomainStore {
             .ok_or_else(|| {
                 CoreError::DomainError(format!("{} is not a known domain", domain.hostname))
             })?;
+        // Preserve the original creator across edits so UI updates never clear or rewrite it.
+        domain.created_by = self.domains[idx].created_by.clone().or(domain.created_by);
         self.domains[idx] = domain.clone();
         self.persist()?;
         Ok(domain)
@@ -593,4 +602,146 @@ pub fn reserved_app_port_label(port: u16) -> Option<&'static str> {
         27017 => Some("MongoDB"),
         _ => None,
     }
+}
+
+/// Returns the current OS username for informational `Domain::created_by` tracking.
+pub(crate) fn current_os_user() -> Option<String> {
+    std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+/// Returns `domain.created_by` when recorded, or falls back (read-only) to the Windows
+/// file owner of the site's root folder or certificate key for sites created before v2.16.0.
+pub(crate) fn effective_created_by(domain: &Domain, paths: &AppPaths) -> Option<String> {
+    if let Some(user) = domain
+        .created_by
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(user.to_string());
+    }
+    if !domain.root.trim().is_empty() {
+        let root = Path::new(&domain.root);
+        if root.exists() {
+            if let Some(owner) = file_owner(root) {
+                return Some(owner);
+            }
+        }
+    }
+    if !domain.hostname.trim().is_empty()
+        && !domain.hostname.contains(['/', '\\'])
+        && !domain.hostname.contains("..")
+    {
+        let key = paths
+            .certs_dir()
+            .join("sites")
+            .join(&domain.hostname)
+            .join("key.pem");
+        if key.is_file() {
+            if let Some(owner) = file_owner(&key) {
+                return Some(owner);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(windows)]
+pub(crate) fn file_owner(path: &Path) -> Option<String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Security::{
+        GetFileSecurityW, GetSecurityDescriptorOwner, LookupAccountSidW,
+        OWNER_SECURITY_INFORMATION, PSID,
+    };
+
+    let wide_path: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut needed: u32 = 0;
+    // First call gets the required buffer size for the owner security descriptor.
+    unsafe {
+        GetFileSecurityW(
+            wide_path.as_ptr(),
+            OWNER_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            0,
+            &mut needed,
+        );
+    }
+    if needed == 0 {
+        return None;
+    }
+    let mut sd = vec![0u8; needed as usize];
+    let ok = unsafe {
+        GetFileSecurityW(
+            wide_path.as_ptr(),
+            OWNER_SECURITY_INFORMATION,
+            sd.as_mut_ptr().cast(),
+            needed,
+            &mut needed,
+        )
+    };
+    if ok == 0 {
+        return None;
+    }
+    let mut owner_sid: PSID = std::ptr::null_mut();
+    let mut defaulted: i32 = 0;
+    let ok = unsafe {
+        GetSecurityDescriptorOwner(sd.as_mut_ptr().cast(), &mut owner_sid, &mut defaulted)
+    };
+    if ok == 0 || owner_sid.is_null() {
+        return None;
+    }
+    let mut name_len: u32 = 0;
+    let mut domain_len: u32 = 0;
+    let mut sid_use: i32 = 0;
+    unsafe {
+        LookupAccountSidW(
+            std::ptr::null(),
+            owner_sid,
+            std::ptr::null_mut(),
+            &mut name_len,
+            std::ptr::null_mut(),
+            &mut domain_len,
+            &mut sid_use,
+        );
+    }
+    if name_len == 0 {
+        return None;
+    }
+    let mut name_buf = vec![0u16; name_len as usize];
+    let mut domain_buf = vec![0u16; domain_len.max(1) as usize];
+    let ok = unsafe {
+        LookupAccountSidW(
+            std::ptr::null(),
+            owner_sid,
+            name_buf.as_mut_ptr(),
+            &mut name_len,
+            domain_buf.as_mut_ptr(),
+            &mut domain_len,
+            &mut sid_use,
+        )
+    };
+    if ok == 0 {
+        return None;
+    }
+    let name = String::from_utf16_lossy(&name_buf[..name_len as usize])
+        .trim()
+        .to_string();
+    if name.is_empty() {
+        None
+    } else {
+        Some(name)
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn file_owner(_path: &Path) -> Option<String> {
+    None
 }

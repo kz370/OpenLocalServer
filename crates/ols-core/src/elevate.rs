@@ -82,8 +82,15 @@ pub fn run_helper(args: &[String]) -> Result<(), String> {
     if cfg!(test) {
         return Err("administrator changes are disabled while running tests".into());
     }
-    if let Some(result) = via_service(args) {
-        return result;
+    match via_service_call(args) {
+        ServiceCall::Done(result) => return result,
+        ServiceCall::Busy => {
+            return Err(
+                "The OpenLocalServer Helper service is busy handling another request. Wait a moment and try again."
+                    .into(),
+            );
+        }
+        ServiceCall::NotInstalled => {}
     }
     let helper = helper_path().ok_or_else(helper_missing)?;
 
@@ -98,7 +105,7 @@ pub fn run_helper(args: &[String]) -> Result<(), String> {
     match elevated(&helper, &["install-service".to_string()]) {
         Ok(()) => {
             for _ in 0..25 {
-                if let Some(result) = via_service(args) {
+                if let ServiceCall::Done(result) = via_service_call(args) {
                     return result;
                 }
                 std::thread::sleep(Duration::from_millis(200));
@@ -159,7 +166,10 @@ pub fn uninstall_service() -> Result<(), String> {
 
 /// Whether the helper service is installed and answering.
 pub fn service_available() -> bool {
-    via_service(&["version".to_string()]).is_some_and(|r| r.is_ok())
+    matches!(
+        via_service_call(&["version".to_string()]),
+        ServiceCall::Done(Ok(()))
+    )
 }
 
 /// The version the resident helper service is running.
@@ -203,20 +213,92 @@ pub fn service_is_stale() -> Option<bool> {
     service_version().map(|v| v != ADMIN_HELPER_VERSION)
 }
 
-/// One request to the service pipe and the reply it parsed, with the same deadline
-/// `via_service` uses. Split out because the version query needs the message, which
-/// `via_service` deliberately drops.
+const ERROR_FILE_NOT_FOUND: i32 = 2;
+const ERROR_PIPE_BUSY: i32 = 231;
+const PIPE_BUSY_RETRY_WAIT: Duration = Duration::from_millis(50);
+const PIPE_BUSY_TIMEOUT: Duration = Duration::from_secs(3);
+
+enum PipeOpen {
+    Connected(std::fs::File),
+    NotInstalled,
+    Busy,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PipeErrorKind {
+    Busy,
+    NotInstalled,
+    Other,
+}
+
+fn classify_pipe_error(raw_os_error: Option<i32>) -> PipeErrorKind {
+    match raw_os_error {
+        Some(ERROR_PIPE_BUSY) => PipeErrorKind::Busy,
+        Some(ERROR_FILE_NOT_FOUND) => PipeErrorKind::NotInstalled,
+        _ => PipeErrorKind::Other,
+    }
+}
+
+fn open_pipe_with_retry(pipe_path: &str, timeout: Duration) -> PipeOpen {
+    let deadline = Instant::now() + timeout;
+    loop {
+        match std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(pipe_path)
+        {
+            Ok(pipe) => return PipeOpen::Connected(pipe),
+            Err(e) => match classify_pipe_error(e.raw_os_error()) {
+                PipeErrorKind::Busy => {
+                    if Instant::now() >= deadline {
+                        return PipeOpen::Busy;
+                    }
+                    std::thread::sleep(PIPE_BUSY_RETRY_WAIT);
+                }
+                PipeErrorKind::NotInstalled => return PipeOpen::NotInstalled,
+                PipeErrorKind::Other => return PipeOpen::Error,
+            },
+        }
+    }
+}
+
+enum PipeReplyOutcome {
+    Reply(ServiceReply),
+    Busy,
+    NotInstalled,
+}
+
+/// One request to the service pipe and the reply it parsed, retrying when the single-instance
+/// pipe is momentarily busy (e.g. two Windows accounts running OLS at the same time).
 fn service_reply(args: &[String]) -> Option<ServiceReply> {
+    match service_reply_outcome(args) {
+        PipeReplyOutcome::Reply(reply) => Some(reply),
+        PipeReplyOutcome::Busy | PipeReplyOutcome::NotInstalled => None,
+    }
+}
+
+fn service_reply_outcome(args: &[String]) -> PipeReplyOutcome {
     use std::io::{Read, Write};
     const REPLY_TIMEOUT: Duration = Duration::from_secs(10);
-    let mut pipe = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(SERVICE_PIPE)
-        .ok()?;
-    let mut request = serde_json::to_vec(args).ok()?;
+    let mut pipe = match open_pipe_with_retry(SERVICE_PIPE, PIPE_BUSY_TIMEOUT) {
+        PipeOpen::Connected(pipe) => pipe,
+        PipeOpen::Busy => {
+            tracing::warn!(
+                args = ?args,
+                "the helper service pipe stayed busy; skipping install-service fallback"
+            );
+            return PipeReplyOutcome::Busy;
+        }
+        PipeOpen::NotInstalled | PipeOpen::Error => return PipeReplyOutcome::NotInstalled,
+    };
+    let Ok(mut request) = serde_json::to_vec(args) else {
+        return PipeReplyOutcome::NotInstalled;
+    };
     request.push(b'\n');
-    pipe.write_all(&request).ok()?;
+    if pipe.write_all(&request).is_err() {
+        return PipeReplyOutcome::NotInstalled;
+    }
     // Read up to the newline: the service disconnects right after replying, which Windows
     // reports as an error rather than a clean end of stream.
     let deadline = Instant::now() + REPLY_TIMEOUT;
@@ -228,15 +310,20 @@ fn service_reply(args: &[String]) -> Option<ServiceReply> {
                 args = ?args,
                 "the helper service did not reply in time; continuing without it"
             );
-            return None;
+            return PipeReplyOutcome::NotInstalled;
         }
         match pipe.read(&mut buf) {
             Ok(0) | Err(_) => break,
             Ok(n) => reply.extend_from_slice(&buf[..n]),
         }
     }
-    let v: serde_json::Value = serde_json::from_slice(reply.split(|b| *b == b'\n').next()?).ok()?;
-    Some(ServiceReply {
+    let Some(line) = reply.split(|b| *b == b'\n').next() else {
+        return PipeReplyOutcome::NotInstalled;
+    };
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(line) else {
+        return PipeReplyOutcome::NotInstalled;
+    };
+    PipeReplyOutcome::Reply(ServiceReply {
         code: v.get("code").and_then(|c| c.as_i64()).unwrap_or(1),
         message: v
             .get("message")
@@ -253,20 +340,25 @@ struct ServiceReply {
     message: String,
 }
 
-/// Sends one command to the helper service. `None` when the service isn't there.
-///
-/// The reply is read with a deadline: a helper that accepted the connection and then
-/// wedged (or was killed mid-request) used to block here forever. That froze the caller —
-/// `apply_web` holds the web state lock across this — so every later command queued behind
-/// it and the whole app went blank. A helper that cannot answer in time is treated as
-/// unavailable, and the caller falls back to running the change itself.
-fn via_service(args: &[String]) -> Option<Result<(), String>> {
-    let reply = service_reply(args)?;
-    Some(if reply.code == 0 {
-        Ok(())
-    } else {
-        Err(reply.message)
-    })
+enum ServiceCall {
+    Done(Result<(), String>),
+    Busy,
+    NotInstalled,
+}
+
+/// Sends one command to the helper service. Distinguishes `Busy` (the service is installed
+/// and handling another request, so callers must NOT launch `install-service`) from
+/// `NotInstalled` (the pipe doesn't exist).
+fn via_service_call(args: &[String]) -> ServiceCall {
+    match service_reply_outcome(args) {
+        PipeReplyOutcome::Reply(reply) => ServiceCall::Done(if reply.code == 0 {
+            Ok(())
+        } else {
+            Err(reply.message)
+        }),
+        PipeReplyOutcome::Busy => ServiceCall::Busy,
+        PipeReplyOutcome::NotInstalled => ServiceCall::NotInstalled,
+    }
 }
 
 #[cfg(windows)]
@@ -417,4 +509,37 @@ pub fn run_elevated_command(executable: &std::path::Path, args: &[String]) -> Re
 #[cfg(not(windows))]
 pub fn run_elevated_command(_executable: &std::path::Path, _args: &[String]) -> Result<(), String> {
     Err("elevation is only implemented on Windows so far".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classify_pipe_error_distinguishes_busy_from_missing() {
+        assert_eq!(
+            classify_pipe_error(Some(ERROR_PIPE_BUSY)),
+            PipeErrorKind::Busy
+        );
+        assert_eq!(
+            classify_pipe_error(Some(ERROR_FILE_NOT_FOUND)),
+            PipeErrorKind::NotInstalled
+        );
+        assert_eq!(classify_pipe_error(Some(5)), PipeErrorKind::Other);
+        assert_eq!(classify_pipe_error(None), PipeErrorKind::Other);
+    }
+
+    #[test]
+    fn open_pipe_with_retry_reports_missing_pipe_immediately() {
+        let missing = format!(r"\\.\pipe\OpenLocalServerNonExistent{}", std::process::id());
+        let start = Instant::now();
+        assert!(matches!(
+            open_pipe_with_retry(&missing, Duration::from_secs(2)),
+            PipeOpen::NotInstalled
+        ));
+        assert!(
+            start.elapsed() < Duration::from_millis(500),
+            "missing pipe should not wait for busy retry timeout"
+        );
+    }
 }

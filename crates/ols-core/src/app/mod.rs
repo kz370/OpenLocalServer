@@ -206,6 +206,9 @@ pub struct DomainSummary {
     /// Additional domain aliases pointing to this site.
     #[serde(default)]
     pub aliases: Vec<String>,
+    /// OS username that created this site, when recorded (v2.16.0+).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_by: Option<String>,
     /// §178: shared on the local network (Open on my phone).
     #[serde(default)]
     pub lan: bool,
@@ -383,6 +386,28 @@ impl Inner {
         core.recover_pending_migrations();
         core.repair_framework_docroots();
         core.apply_plugins();
+        let acl_report = crate::ca::unlock_legacy_cert_acls(&core.paths);
+        if !acl_report.unlocked.is_empty() {
+            tracing::info!(
+                count = acl_report.unlocked.len(),
+                "reset legacy owner-only certificate ACLs to inherit folder permissions"
+            );
+        }
+        if !acl_report.blocked.is_empty() {
+            let files = acl_report
+                .blocked
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            tracing::warn!(
+                problem = "Some certificate or private key files could not be unlocked.",
+                cause = "They are locked to another Windows account by an older OLS version.",
+                fix = "Have that account launch OLS once, or have an administrator run `takeown /a` and `icacls /reset` on the files. On shared installs, limit the data folder to trusted Windows accounts.",
+                files = %files,
+                "legacy certificate ACL unlock skipped blocked files"
+            );
+        }
         // Sharing on the network never outlives a run: after a crash or a kill it is still
         // saved as on, so it is cleared here before any web server starts.
         crate::lan::stop_all(&core, false);

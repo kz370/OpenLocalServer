@@ -1,6 +1,6 @@
 # OpenLocalServer (OLS) — Comprehensive User Manual & Operations Guide
 
-> **Version:** 2.15.0
+> **Version:** 2.16.0
 > **Platform:** Windows 10 / Windows 11 (64-bit)  
 > **License:** GPL-3.0-only  
 > **CLI Binary:** `olsc`  
@@ -26,7 +26,7 @@
 14. [AI Assistant & Model Context Protocol (MCP)](#14-ai-assistant--model-context-protocol-mcp)
 15. [Command Line Interface (CLI — `olsc`)](#15-command-line-interface-cli--olsc)
 16. [Keyboard Shortcuts, Settings, Themes & Documentation](#16-keyboard-shortcuts-settings-themes--documentation)
-17. [Version 2.15.0 Specific Notes & What's New](#17-version-2150-specific-notes--whats-new)
+17. [Version 2.16.0 Specific Notes & What's New](#17-version-2160-specific-notes--whats-new)
 
 ---
 
@@ -425,9 +425,47 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 
 **Another antivirus?** When Windows reports another antivirus and Defender's real-time scan is off, the card lists the same folders with **Copy** buttons. Open your antivirus app and add them to its exclusions (sometimes called Exceptions or Allow list); OLS cannot change another antivirus. The same warning applies.
 
+### Sharing One Install Across Multiple Windows Accounts
+On a normal single-user install (`%APPDATA%`), Windows already limits the data folder to your account. If several developers share one portable install (for example, `E:\Programs\OpenLocalServer\data`), **limit the `data` folder to trusted Windows accounts** because it holds databases, configs, and HTTPS keys.
+
+**Option 1 — File Explorer:**
+1. Stop OLS and close Apache, Nginx, and Caddy.
+2. Right-click the `data` folder → **Properties** → **Security** → **Advanced**.
+3. Click **Disable inheritance** → **Convert inherited permissions into explicit permissions on this object**.
+4. Remove broad groups you do not want (such as **Users** or **Everyone**).
+5. Keep **SYSTEM** and **Administrators** with **Full control**.
+6. Click **Add** → **Select a principal** → add each trusted developer account (or a local group such as `OLS-Developers` on Windows Pro/Enterprise) with **Modify** permission.
+7. Check **Replace all child object permission entries with inheritable permission entries from this object**.
+8. Click **Apply** → **Yes** → **OK**.
+
+**Option 2 — Command Prompt (Administrator):**
+Stop OLS first, adjust the path, and replace `Alice` and `Bob` with the real Windows usernames:
+```text
+icacls "E:\Programs\OpenLocalServer\data" /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "Alice:(OI)(CI)M" "Bob:(OI)(CI)M"
+```
+To reset older certificate or key permissions left by earlier versions:
+```text
+icacls "E:\Programs\OpenLocalServer\data\certificates\*" /reset /T
+```
+> **Warning:** Never remove **SYSTEM** or **Administrators**, or you may lock yourself out of the folder and break admin tools or backups. If a single older file still fails with access denied, run `takeown /a /f "<file>"` and `icacls "<file>" /reset` once as Administrator.
+
 ---
 
-## 17. Version 2.15.0 Specific Notes & What's New
+## 17. Version 2.16.0 Specific Notes & What's New
+
+### What's New in v2.16.0
+- **Added:** Administrators can now trust or untrust the local CA for **all Windows accounts** on the PC (standard users keep per-account **Trust CA**).
+- **Added:** **Site Settings** now shows **Created by** with the OS user account that created the site (older sites fall back to their Windows folder or key owner).
+- **Added:** Added a **port-conflict dialog** offering **Free port** (always requires Windows administrator approval) or **Use next available port** (temporary).
+- **Added:** Temporary service ports are shown compactly (for example, `80 → 81 (temp)`), and a **Services** toggle lets OLS automatically use the next free temporary port when another OLS account holds a port.
+- **Added:** Ports held by OLS under another Windows account cannot be closed, even by administrators, and only offer **Use next available port**.
+- **Fixed:** Leftover OLS processes from a crashed exit under your own Windows account are closed automatically without a prompt.
+- **Fixed:** Fixed Apache, Nginx, and Caddy failing to start with an access denied error when another Windows account created an HTTPS site on a shared install.
+- **Fixed:** New local CA files and site private keys now inherit the certificates folder's permissions instead of being locked to one user.
+- **Fixed:** Older certificates and site keys locked by a previous version are automatically unlocked on startup for the user who owns them (or an administrator).
+- **Fixed:** OLS now checks local CA trust by its exact certificate fingerprint instead of name alone, and reissues site certificates automatically when the local CA changes.
+- **Fixed:** Fixed false helper elevation prompts when two Windows accounts talk to the helper service at the same time.
+- **Security Note:** If several Windows accounts share one portable install, limit the shared `data` folder permissions to trusted accounts only (see Section 16, **Sharing One Install Across Multiple Windows Accounts**, for step-by-step instructions).
 
 ### What's New in v2.15.0
 - **Added:** **Version Manager** now shows which PHP version Composer is using.

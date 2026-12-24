@@ -83,6 +83,13 @@ mod project_skip_tests {
         // SAFETY: single-threaded test setup; the variable is process-global and no other
         // test in this binary reads it concurrently in a way that matters here.
         unsafe { std::env::set_var("OLS_HOSTS_FILE", &hosts) };
+        struct HostsGuard;
+        impl Drop for HostsGuard {
+            fn drop(&mut self) {
+                unsafe { std::env::remove_var("OLS_HOSTS_FILE") };
+            }
+        }
+        let _hosts_guard = HostsGuard;
         let root = home.paths.data_dir().join("www");
         project_dir(&root, "app1");
 
@@ -99,8 +106,10 @@ mod project_skip_tests {
             "a standalone project must not add a hostname: {written}"
         );
         // The user's own entries are never touched (§75).
-        assert!(written.contains("127.0.0.1 localhost"));
-        unsafe { std::env::remove_var("OLS_HOSTS_FILE") };
+        assert!(
+            written.contains("127.0.0.1 localhost"),
+            "expected user entry to be preserved, got: {written:?}"
+        );
     }
 
     fn project_dir(root: &std::path::Path, name: &str) -> std::path::PathBuf {
