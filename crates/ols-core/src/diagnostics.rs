@@ -196,32 +196,40 @@ impl Inner {
                 vec![],
             );
         }
-        for (i, conflict) in web.port_conflicts.iter().enumerate() {
-            let other_account = conflict.contains("in another user's account");
-            let (title, fix) = if other_account {
-                (
-                    "Web server ports are in use by another Windows account",
-                    "Use Resolve… to pick the next free temporary ports, or ask that user to stop their server.",
-                )
-            } else {
-                (
-                    "Web server ports are already used by another program",
-                    "Use Resolve… to resolve the conflict, or choose other ports in Web server settings.",
-                )
-            };
-            b.add(
-                format!("port_conflict:{i}:{conflict}"),
-                Severity::Error,
-                title,
-                conflict.clone(),
-                fix,
-                None,
-                vec![format!(
-                    "HTTP port {}, HTTPS port {}",
-                    cfg.http_port(),
-                    cfg.https_port()
-                )],
-            );
+        let wants_web_running = self.services.desired_state(&cfg.default_server)
+            == crate::service::DesiredState::Running
+            || self
+                .services
+                .last_start_failure(&cfg.default_server)
+                .is_some();
+        if wants_web_running {
+            for (i, conflict) in web.port_conflicts.iter().enumerate() {
+                let other_account = conflict.contains("in another user's account");
+                let (title, fix) = if other_account {
+                    (
+                        "Web server ports are in use by another Windows account",
+                        "Use Resolve… to pick the next free temporary ports, or ask that user to stop their server.",
+                    )
+                } else {
+                    (
+                        "Web server ports are already used by another program",
+                        "Use Resolve… to resolve the conflict, or choose other ports in Web server settings.",
+                    )
+                };
+                b.add(
+                    format!("port_conflict:{i}:{conflict}"),
+                    Severity::Error,
+                    title,
+                    conflict.clone(),
+                    fix,
+                    None,
+                    vec![format!(
+                        "HTTP port {}, HTTPS port {}",
+                        cfg.http_port(),
+                        cfg.https_port()
+                    )],
+                );
+            }
         }
     }
 

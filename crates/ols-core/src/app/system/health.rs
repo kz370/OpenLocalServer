@@ -130,14 +130,22 @@ impl Inner {
                 ));
             }
         }
-        for conflict in &web.port_conflicts {
-            items.push(item(
-                "port_conflict",
-                "Ports",
-                "warn",
-                conflict.clone(),
-                Some("Stop that program or choose other ports in the web settings."),
-            ));
+        let wants_web_running = self.services.desired_state(&cfg.default_server)
+            == crate::service::DesiredState::Running
+            || self
+                .services
+                .last_start_failure(&cfg.default_server)
+                .is_some();
+        if wants_web_running {
+            for conflict in &web.port_conflicts {
+                items.push(item(
+                    "port_conflict",
+                    "Ports",
+                    "warn",
+                    conflict.clone(),
+                    Some("Use Resolve… or choose other ports in Web server settings."),
+                ));
+            }
         }
 
         let ca = self.certs.ca_info();
