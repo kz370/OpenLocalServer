@@ -1883,6 +1883,14 @@ export function buildDiagnosticsBarFindings(
   // Security issues appear only in the Security section, not in Diagnostics.
   const diagnosticsFindings = findings.filter((f) => !f.id.startsWith('eol:'))
   const findingIds = new Set(diagnosticsFindings.map((f) => f.id))
+  const conflictPorts = new Set<string>()
+  for (const f of diagnosticsFindings) {
+    if (f.id.startsWith('port_conflict:')) {
+      for (const m of f.cause.matchAll(/\bport\s+(\d+)\b/gi)) {
+        conflictPorts.add(m[1])
+      }
+    }
+  }
 
   const syntheticHealthFindings: Finding[] = healthProblems
     .filter((h) => h.status !== 'ok')
@@ -1890,6 +1898,10 @@ export function buildDiagnosticsBarFindings(
       if (h.id === 'web_running' && findingIds.has('web_stopped')) return false
       if (h.id === 'ca' && findingIds.has('ca_not_trusted')) return false
       if (h.id === 'hosts' && findingIds.has('hosts_missing')) return false
+      if (h.label === 'Ports' && conflictPorts.size > 0) {
+        const m = h.detail.match(/\bport\s+(\d+)\b/i)
+        if (m && conflictPorts.has(m[1])) return false
+      }
       if (h.id.startsWith('service:')) {
         const svcId = h.id.slice('service:'.length)
         if (findingIds.has(`service_unhealthy:${svcId}`)) return false

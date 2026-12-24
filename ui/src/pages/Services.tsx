@@ -1,10 +1,11 @@
-import { ExternalLink, FileText, Moon, Play, RefreshCw, RotateCw } from 'lucide-react'
+import { ExternalLink, FileText, Moon, Play, RefreshCw, RotateCw, Wrench } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { PageLayout } from '@/components/PageLayout'
 import { CustomServices } from '@/components/CustomServices'
 import { ErrorCard } from '@/components/ErrorCard'
 import { PortConflictDialog } from '@/components/PortConflictDialog'
+import { Spinner } from '@/components/Spinner'
 import { asDiagnostic } from '@/lib/diagnostic'
 import { ServiceIconAction } from '@/components/ServiceIconAction'
 import { StopIcon } from '@/components/StopIcon'
@@ -26,6 +27,7 @@ import {
   type ServiceStatus,
   runCommand,
 } from '@/core'
+import { type CompanionPortMove, inspectPortConflictWithCompanion } from '@/lib/portConflict'
 import { createPersistentCache } from '@/lib/cache'
 import {
   notifyManualStartFailure,
@@ -42,33 +44,14 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
   const [services, setServices] = useState<ServiceStatus[]>(servicesListCache.get)
   const [error, setError] = useState<Diagnostic | null>(null)
   const [idleFor, setIdleFor] = useState<ServiceStatus | null>(null)
-  const [conflict, setConflict] = useState<{ service: ServiceStatus; info: PortConflictInfo } | null>(null)
-  const [autoTempOnOtherUser, setAutoTempOnOtherUser] = useState(false)
+  const [conflict, setConflict] = useState<{ service: ServiceStatus; info: PortConflictInfo; companion: CompanionPortMove | null } | null>(null)
   const serviceStatuses = useServiceStatuses()
-
-  useEffect(() => {
-    void runCommand({ type: 'get_setting', key: 'ports.auto_temp_on_other_user' })
-      .then((r) => {
-        if (r.type === 'setting') setAutoTempOnOtherUser(Boolean(r.value))
-      })
-      .catch(() => undefined)
-  }, [])
-
-  async function toggleAutoTemp(next: boolean) {
-    setAutoTempOnOtherUser(next)
-    try {
-      await runCommand({ type: 'set_setting', key: 'ports.auto_temp_on_other_user', value: next })
-    } catch (err) {
-      setAutoTempOnOtherUser(!next)
-      setError(asDiagnostic(err))
-    }
-  }
 
   async function openConflict(service: ServiceStatus, port: number) {
     try {
-      const r = await runCommand({ type: 'inspect_port_conflict', port })
-      if (r.type === 'port_conflict' && r.info.status.status === 'in_use') {
-        setConflict({ service, info: r.info })
+      const state = await inspectPortConflictWithCompanion(port, service.id)
+      if (state) {
+        setConflict({ service, ...state })
       }
     } catch (err) {
       setError(asDiagnostic(err))
@@ -150,6 +133,7 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
 
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
 
+      <div className="flex flex-col gap-5">
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm">Web servers</CardTitle>
@@ -183,16 +167,8 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
         <CardHeader className="pb-2">
           <CardTitle className="text-sm">Services</CardTitle>
           <CardDescription>
-            When a port is held by another user's OLS instance, services can switch to the next free port temporarily.
+            Databases, cache, and mail testing — each runs as its own process.
           </CardDescription>
-          <div className="pt-2">
-            <SwitchRow
-              title="Auto-use temporary port if held by another OLS account"
-              hint="Off by default. Temporarily picks the next free port until the service stops."
-              checked={autoTempOnOtherUser}
-              onChange={(v) => void toggleAutoTemp(v)}
-            />
-          </div>
         </CardHeader>
         <CardContent className="p-0">
           <ServiceTable
@@ -208,9 +184,12 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
       </Card>
 
       <CustomServices onChanged={refresh} />
+      </div>
       <IdleDialog service={idleFor} onClose={() => setIdleFor(null)} onError={setError} />
       <PortConflictDialog
         info={conflict?.info ?? null}
+        companion={conflict?.companion ?? null}
+        serviceId={conflict?.service.id}
         serviceName={conflict?.service.name ?? ''}
         serviceKind={conflict?.service.kind ?? ''}
         onClose={() => setConflict(null)}
@@ -222,8 +201,7 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
           if (!conflict) return
           setError(null)
           await runCommand({ type: 'start_service_on_port', id: conflict.service.id, port: tempPort })
-          await waitForService(conflict.service.id, 'running')
-          await refresh()
+          void refresh()
         }}
       />
     </PageLayout>
@@ -248,7 +226,7 @@ function ServiceTable({
   onError: (e: Diagnostic) => void
   /** Opens "Sleep when unused" for a service that supports it. */
   onIdle?: (s: ServiceStatus) => void
-  onResolvePort: (s: ServiceStatus, port: number) => void
+  onResolvePort: (s: ServiceStatus, port: number) => Promise<void> | void
   portLabel?: (s: ServiceStatus) => string
 }) {
   return (
@@ -317,11 +295,18 @@ function ServiceTable({
                 <span className="flex flex-wrap items-center gap-1.5">
                   <Badge variant="success">● Running</Badge>
                   {s.healthy === false && <Badge variant="warning">not answering</Badge>}
-                  {s.port_status === 'in_use' && <Badge variant="warning">port in use</Badge>}
                   {s.kind === 'web' && (s.sites ?? 0) === 0 && <Badge variant="outline">no sites</Badge>}
                 </span>
               ) : state === 'error' ? (
-                <Badge variant="destructive">Error</Badge>
+                <span className="flex flex-col items-start gap-1">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="destructive">Error</Badge>
+                    {s.port_status === 'in_use' && <Badge variant="warning">port in use</Badge>}
+                  </span>
+                  {s.installed && s.port !== null && s.port_status === 'in_use' && (
+                    <PortHolder port={s.port} onResolve={() => onResolvePort(s, s.port!)} />
+                  )}
+                </span>
               ) : (
                 <span className="flex flex-col items-start gap-1">
                   <span className="flex flex-wrap items-center gap-1.5">
@@ -416,8 +401,9 @@ function ServiceTable({
 }
 
 /** Who holds this port (best-effort via netstat). Propose, never kill blindly. */
-function PortHolder({ port, onResolve }: { port: number; onResolve: () => void }) {
+function PortHolder({ port, onResolve }: { port: number; onResolve: () => Promise<void> | void }) {
   const [holder, setHolder] = useState<PortStatus | null>(null)
+  const [resolving, setResolving] = useState(false)
   useEffect(() => {
     let alive = true
     const tick = () => {
@@ -451,10 +437,15 @@ function PortHolder({ port, onResolve }: { port: number; onResolve: () => void }
       </span>
       <button
         type="button"
-        onClick={onResolve}
-        className="cursor-pointer font-medium text-primary hover:underline"
+        disabled={resolving}
+        onClick={() => {
+          setResolving(true)
+          void Promise.resolve(onResolve()).finally(() => setResolving(false))
+        }}
+        className="inline-flex cursor-pointer items-center gap-1 font-medium text-primary hover:underline disabled:cursor-wait disabled:opacity-70"
       >
-        Resolve…
+        {resolving ? <Spinner className="size-3" /> : <Wrench className="size-3" />}
+        {resolving ? 'Checking…' : 'Resolve…'}
       </button>
     </span>
   )

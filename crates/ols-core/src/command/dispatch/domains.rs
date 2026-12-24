@@ -365,6 +365,8 @@ impl Core {
                 C::SyncHosts => {
                     // Reconciliation is the only source for managed hosts entries,
                     // so hidden and marker-file sites cannot be reintroduced here.
+                    // Fail loudly if the helper/elevation fails instead of silently warning.
+                    i.sync_hosts_strict()?;
                     let (_, reports) = i.reconcile_with_reports()?;
                     Ok(R::Applied { reports })
                 }

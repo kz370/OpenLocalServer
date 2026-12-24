@@ -19,6 +19,24 @@ impl Inner {
         self.reconcile_with_reports().map(|(active, _)| active)
     }
 
+    /// Writes the managed Windows hosts file block for active, enabled sites not covered by
+    /// local wildcard DNS, returning an error if the helper or elevation prompt fails.
+    pub fn sync_hosts_strict(&self) -> Result<(), CoreError> {
+        let records = self.domains.lock().unwrap().list();
+        let hosts: Vec<_> = records
+            .iter()
+            .filter(|domain| {
+                self.site_is_active(domain)
+                    && domain.enabled
+                    && !self.web.dns_covers(&domain.hostname)
+            })
+            .map(|domain| domain.hostname.clone())
+            .collect();
+        crate::hosts::sync(&hosts).map(|_| ()).map_err(|error| {
+            CoreError::ServiceError(format!("Could not update the Windows hosts file: {error}"))
+        })
+    }
+
     pub fn reconcile_with_reports(
         &self,
     ) -> Result<(usize, Vec<crate::web::manager::ApplyReport>), CoreError> {

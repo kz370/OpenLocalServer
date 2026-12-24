@@ -519,6 +519,7 @@ fn is_background_auto_fixable(command: &CoreCommand) -> bool {
     !matches!(
         command,
         CoreCommand::ApplyWeb { .. }
+            | CoreCommand::SyncHosts
             | CoreCommand::StartService { .. }
             | CoreCommand::RestartService { .. }
             | CoreCommand::DockerContainerAction { .. }

@@ -127,5 +127,13 @@ export function getServiceLifecycleState(
   service: ServiceStatus,
   statuses: ReadonlyMap<string, ServiceLifecycleState>,
 ): ServiceLifecycleState {
-  return statuses.get(service.id) ?? service.state
+  const eventState = statuses.get(service.id)
+  if (
+    eventState === 'starting' ||
+    eventState === 'stopping' ||
+    eventState === 'restarting'
+  ) {
+    return eventState
+  }
+  return service.state
 }

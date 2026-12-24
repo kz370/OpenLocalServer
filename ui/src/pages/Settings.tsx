@@ -40,7 +40,7 @@ import { SidebarItemsSettings } from '@/components/settings/SidebarItemsSettings
 import { NAV_GROUPS, OnThisPage, SECTION_IDS, SectionTabs, SettingsSearch, jumpToSetting, navItemFor, usePageHeadings, type Section } from '@/components/settings/SettingsNav'
 
 type SettingsDraft =
-  | { section: 'general'; confirmExit: boolean; confirmStopAll: boolean; autoFixDiagnostics: boolean }
+  | { section: 'general'; confirmExit: boolean; confirmStopAll: boolean; autoFixDiagnostics: boolean; autoTempOnOtherUser: boolean }
   | { section: 'sites'; projectsDir: string; autoDomains: boolean; watchSites: boolean; defaultTld: string; customTld: string }
   | { section: 'startup'; startup: StartupSettings | null }
   | { section: 'mcp'; enabled: boolean; token: string; expiryMode: 'none' | 'hours' | 'at'; ttlHours: number; expiresAt: string }
@@ -69,6 +69,7 @@ const customTldCache = createPersistentCache<string>('settings_custom_tld', '')
 const watchSitesCache = createPersistentCache<boolean>('settings_watch_sites', true)
 const autoDomainsCache = createPersistentCache<boolean>('settings_auto_domains', true)
 const autoFixDiagnosticsCache = createPersistentCache<boolean>('settings_auto_fix_diagnostics', true)
+const autoTempOnOtherUserCache = createPersistentCache<boolean>('settings_auto_temp_on_other_user', false)
 const confirmExitCache = createPersistentCache<boolean>('settings_confirm_exit', true)
 const confirmStopAllCache = createPersistentCache<boolean>('settings_confirm_stop_all', true)
 const mcpEnabledCache = createPersistentCache<boolean>('settings_mcp_enabled', false)
@@ -92,6 +93,7 @@ export function SettingsPage() {
   const [autoDomains, setAutoDomains] = useState(autoDomainsCache.get)
   const [watchSites, setWatchSites] = useState(watchSitesCache.get)
   const [autoFixDiagnostics, setAutoFixDiagnostics] = useState(autoFixDiagnosticsCache.get)
+  const [autoTempOnOtherUser, setAutoTempOnOtherUser] = useState(autoTempOnOtherUserCache.get)
   const [confirmExit, setConfirmExit] = useState(confirmExitCache.get)
   const [confirmStopAll, setConfirmStopAll] = useState(confirmStopAllCache.get)
   const [sitesDir, setSitesDir] = useState(sitesDirCache.get)
@@ -209,8 +211,8 @@ export function SettingsPage() {
     if (section === 'sites') return { section, projectsDir, autoDomains, watchSites, defaultTld, customTld }
     if (section === 'startup') return { section, startup }
     if (section === 'mcp') return { section, enabled: mcpEnabled, token: mcpToken, expiryMode: mcpExpiryMode, ttlHours: mcpTtlHours, expiresAt: mcpExpiresAt }
-    return { section: 'general', confirmExit, confirmStopAll, autoFixDiagnostics }
-  }, [autoDomains, autoFixDiagnostics, confirmExit, confirmStopAll, customTld, defaultTld, mcpEnabled, mcpExpiresAt, mcpExpiryMode, mcpTtlHours, mcpToken, projectsDir, section, startup, watchSites])
+    return { section: 'general', confirmExit, confirmStopAll, autoFixDiagnostics, autoTempOnOtherUser }
+  }, [autoDomains, autoFixDiagnostics, autoTempOnOtherUser, confirmExit, confirmStopAll, customTld, defaultTld, mcpEnabled, mcpExpiresAt, mcpExpiryMode, mcpTtlHours, mcpToken, projectsDir, section, startup, watchSites])
   const settingsForm = useDirtyForm<SettingsDraft>({
     formKey: section,
     value: settingsDraft,
@@ -222,6 +224,7 @@ export function SettingsPage() {
         setConfirmExit(draft.confirmExit)
         setConfirmStopAll(draft.confirmStopAll)
         setAutoFixDiagnostics(draft.autoFixDiagnostics)
+        setAutoTempOnOtherUser(draft.autoTempOnOtherUser)
       } else if (draft.section === 'sites') {
         setProjectsDir(draft.projectsDir)
         setAutoDomains(draft.autoDomains)
@@ -276,18 +279,22 @@ export function SettingsPage() {
       runCommand({ type: 'get_setting', key: 'exit.confirmation.enabled' }),
       runCommand({ type: 'get_setting', key: 'tray.stop_all.confirmation.enabled' }),
       runCommand({ type: 'get_setting', key: 'diagnostics.auto_fix' }),
-    ]).then(([exit, stopAll, autoFix]) => {
+      runCommand({ type: 'get_setting', key: 'ports.auto_temp_on_other_user' }),
+    ]).then(([exit, stopAll, autoFix, autoTemp]) => {
       if (getDirtyForms('app').length > 0) return
       const exitVal = exit.type === 'setting' ? exit.value !== false : true
       const stopVal = stopAll.type === 'setting' ? stopAll.value !== false : true
       const fixVal = autoFix.type === 'setting' ? autoFix.value !== false : true
+      const tempVal = autoTemp.type === 'setting' ? Boolean(autoTemp.value) : false
       setConfirmExit(exitVal)
       confirmExitCache.set(exitVal)
       setConfirmStopAll(stopVal)
       confirmStopAllCache.set(stopVal)
       setAutoFixDiagnostics(fixVal)
       autoFixDiagnosticsCache.set(fixVal)
-      settingsForm.syncSaved({ section: 'general', confirmExit: exitVal, confirmStopAll: stopVal, autoFixDiagnostics: fixVal }, 'general')
+      setAutoTempOnOtherUser(tempVal)
+      autoTempOnOtherUserCache.set(tempVal)
+      settingsForm.syncSaved({ section: 'general', confirmExit: exitVal, confirmStopAll: stopVal, autoFixDiagnostics: fixVal, autoTempOnOtherUser: tempVal }, 'general')
     })
   }, [section, settingsForm.syncSaved])
 
@@ -466,10 +473,12 @@ export function SettingsPage() {
       { key: 'exit.confirmation.enabled', value: confirmExit, was: before?.confirmExit },
       { key: 'tray.stop_all.confirmation.enabled', value: confirmStopAll, was: before?.confirmStopAll },
       { key: 'diagnostics.auto_fix', value: autoFixDiagnostics, was: before?.autoFixDiagnostics },
+      { key: 'ports.auto_temp_on_other_user', value: autoTempOnOtherUser, was: before?.autoTempOnOtherUser },
     ]) {
       if (value !== was) await runCommand({ type: 'set_setting', key, value })
     }
     autoFixDiagnosticsCache.set(autoFixDiagnostics)
+    autoTempOnOtherUserCache.set(autoTempOnOtherUser)
     confirmExitCache.set(confirmExit)
     confirmStopAllCache.set(confirmStopAll)
   }
@@ -906,6 +915,20 @@ export function SettingsPage() {
                     onChange={setAutoFixDiagnostics}
                     title="Automatically fix safe problems"
                     hint="Fixes safe problems as soon as they are found: at startup and when projects or runtimes change. Fixes that may replace or remove data always ask first. A fix that did not work is not retried until you restart the app. Saved with the Save button below."
+                  />
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm">Ports & shared accounts</CardTitle>
+                  <CardDescription>Control how OpenLocalServer handles ports held by another Windows account.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <SwitchRow
+                    checked={autoTempOnOtherUser}
+                    onChange={setAutoTempOnOtherUser}
+                    title="Auto-use temporary port if held by another OLS account"
+                    hint="Off by default. Temporarily picks the next free port (for example, 80 → 81 (temp)) until the service stops. Saved with the Save button below."
                   />
                 </CardContent>
               </Card>

@@ -12,8 +12,8 @@ Minor release. Full notes: [`release-notes/v2.16.0.md`](./release-notes/v2.16.0.
 ### Added
 - Administrators can now trust or untrust the local CA for **all Windows accounts** on the PC (standard users keep per-account **Trust CA**).
 - **Site Settings** now shows **Created by** with the OS user account that created the site (older sites fall back to their Windows folder or key owner).
-- Added a **port-conflict dialog** offering **Free port** (always requires Windows administrator approval) or **Use next available port** (temporary).
-- Temporary service ports are shown compactly (for example, `80 → 81 (temp)`), and a **Services** toggle lets OLS automatically use the next free temporary port when another OLS account holds a port.
+- Added a **port-conflict dialog** across Services, Diagnostics, Dashboard, and Web server settings that previews paired ports, offers **Free port** (always requires Windows administrator approval) or **Use next available port** in the background with a 20-second timeout, and includes a shortcut toggle to always switch automatically.
+- Temporary service ports are shown compactly (for example, `80 → 81 (temp)`) on both **Services** and **Dashboard**, site links automatically include active temporary ports, and the auto-switch toggle lives in **Settings → General**.
 - Ports held by another Windows account (whether OLS or another app) cannot be closed from OLS, even by administrators — OLS shows the app and account name if available and offers only **Use next available port**.
 - Leftover OLS processes from a crashed exit under your own Windows account are closed automatically without a prompt.
 
@@ -23,6 +23,8 @@ Minor release. Full notes: [`release-notes/v2.16.0.md`](./release-notes/v2.16.0.
 - Older certificates and site keys locked by a previous version are automatically unlocked on startup for the user who owns them (or an administrator).
 - OLS now checks local CA trust by its exact certificate fingerprint instead of name alone, and reissues site certificates automatically when the local CA changes.
 - Fixed false helper elevation prompts when two Windows accounts talk to the helper service at the same time.
+- Fixed web port-conflict handling so stopped servers hide port errors, shared HTTP/HTTPS conflicts appear once, site configs switch to and from temporary ports cleanly, and stale failed toasts clear automatically on success.
+- Fixed **Fix** for missing `.local` hosts entries so it writes entries directly even when web ports are in conflict, and fixed **Settings** section scrolling so card tops are no longer clipped.
 
 ### Security Note
 - If several Windows accounts share one portable install, limit the shared `data` folder permissions to trusted accounts only (see the User Manual, Section 16, for step-by-step instructions).

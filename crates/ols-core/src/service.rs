@@ -562,7 +562,7 @@ impl ServiceManager {
                     state: self.lifecycle_state(&id, s.running),
                     desired_state: self.desired_state(&id),
                     port: Some(s.http_port),
-                    original_port: None,
+                    original_port: s.original_http_port,
                     port_status: Some(port_status),
                     kind: "web".into(),
                     category: Some("web".into()),
@@ -1066,12 +1066,14 @@ impl ServiceManager {
                 return Err(reason);
             }
         }
-        if id == "mailpit" && !port_is_free(mailpit_smtp_port()) {
-            let smtp_port = mailpit_smtp_port();
-            if !matches!(
-                crate::port::try_reap_own_ols_orphan(smtp_port, &self.paths),
-                Ok(true)
-            ) {
+        if id == "mailpit" {
+            let smtp_port = self.effective_mailpit_smtp_port();
+            if !port_is_free(smtp_port)
+                && !matches!(
+                    crate::port::try_reap_own_ols_orphan(smtp_port, &self.paths),
+                    Ok(true)
+                )
+            {
                 let reason = self.describe_port_conflict(smtp_port, &display_name);
                 return Err(reason);
             }
@@ -1098,11 +1100,30 @@ impl ServiceManager {
         match port {
             Some(p) if primary_port(id) != Some(p) => {
                 map.insert(id.to_string(), p);
+                if id == "mailpit" {
+                    if let Some(smtp) =
+                        crate::port::next_available_port_excluding(mailpit_smtp_port(), &[p])
+                    {
+                        map.insert("mailpit_smtp".to_string(), smtp);
+                    }
+                }
             }
             _ => {
                 map.remove(id);
+                if id == "mailpit" {
+                    map.remove("mailpit_smtp");
+                }
             }
         }
+    }
+
+    pub fn effective_mailpit_smtp_port(&self) -> u16 {
+        self.temp_ports
+            .lock()
+            .unwrap()
+            .get("mailpit_smtp")
+            .copied()
+            .unwrap_or_else(mailpit_smtp_port)
     }
 
     pub fn effective_port(&self, id: &str) -> Option<u16> {
@@ -1122,7 +1143,7 @@ impl ServiceManager {
 
     fn describe_port_conflict(&self, port: u16, display_name: &str) -> String {
         let info = crate::port::inspect_port_conflict(port, &self.paths);
-        if info.held_by_other_ols_user {
+        if info.held_by_other_ols_user || info.held_by_other_user {
             return info.message;
         }
         match info.status {
@@ -1184,6 +1205,14 @@ impl ServiceManager {
                                 .and_then(|p| p.pid)
                             {
                                 crate::port::record_active_port(&self.paths, port, os_pid, id);
+                                if id == "mailpit" {
+                                    crate::port::record_active_port(
+                                        &self.paths,
+                                        self.effective_mailpit_smtp_port(),
+                                        os_pid,
+                                        "mailpit_smtp",
+                                    );
+                                }
                             }
                         }
                         return Ok(process_id);
@@ -1282,7 +1311,11 @@ impl ServiceManager {
         }
         self.last_process.lock().unwrap().remove(id);
         let Some(process_id) = self.running.lock().unwrap().remove(id) else {
-            self.temp_ports.lock().unwrap().remove(id);
+            let mut temp = self.temp_ports.lock().unwrap();
+            temp.remove(id);
+            if id == "mailpit" {
+                temp.remove("mailpit_smtp");
+            }
             return Ok(());
         };
         let active_port = self.effective_port(id);
@@ -1292,7 +1325,20 @@ impl ServiceManager {
             .supervisor
             .wait_for_exit(process_id, Duration::from_secs(10))
         {
-            self.temp_ports.lock().unwrap().remove(id);
+            let mut temp = self.temp_ports.lock().unwrap();
+            temp.remove(id);
+            let old_smtp = if id == "mailpit" {
+                temp.remove("mailpit_smtp")
+            } else {
+                None
+            };
+            drop(temp);
+            if id == "mailpit" {
+                crate::port::clear_active_port(
+                    &self.paths,
+                    old_smtp.unwrap_or_else(mailpit_smtp_port),
+                );
+            }
             if let Some(port) = active_port.or_else(|| {
                 custom_service::is_custom_id(id)
                     .then(|| self.custom.lock().unwrap().get(id).and_then(|d| d.port))
@@ -1319,8 +1365,16 @@ impl ServiceManager {
         self.running.lock().unwrap().remove(id);
         self.last_process.lock().unwrap().remove(id);
         self.temp_ports.lock().unwrap().remove(id);
+        let old_smtp = if id == "mailpit" {
+            self.temp_ports.lock().unwrap().remove("mailpit_smtp")
+        } else {
+            None
+        };
         if let Some(p) = port {
             crate::port::clear_active_port(&self.paths, p);
+        }
+        if id == "mailpit" {
+            crate::port::clear_active_port(&self.paths, old_smtp.unwrap_or_else(mailpit_smtp_port));
         }
     }
 
@@ -1333,9 +1387,21 @@ impl ServiceManager {
         std::fs::create_dir_all(db_file.parent().unwrap()).map_err(|e| e.to_string())?;
 
         let mut args = mailpit_args(&db_file);
-        if let Some(port) = self.temp_ports.lock().unwrap().get("mailpit").copied() {
+        let temp_ports = {
+            let map = self.temp_ports.lock().unwrap();
+            map.get("mailpit").copied().map(|port| {
+                let smtp = map
+                    .get("mailpit_smtp")
+                    .copied()
+                    .unwrap_or_else(mailpit_smtp_port);
+                (port, smtp)
+            })
+        };
+        if let Some((port, smtp_port)) = temp_ports {
             args.push("-l".into());
             args.push(format!("127.0.0.1:{port}"));
+            args.push("-s".into());
+            args.push(format!("127.0.0.1:{smtp_port}"));
         }
         self.start_capped(ProcessSpec {
             name: "Mailpit".into(),
@@ -1408,6 +1474,9 @@ impl ServiceManager {
             let _ = self.supervisor.wait_for_spawn(id, Duration::from_secs(5));
             let started = Instant::now();
             while started.elapsed() < Duration::from_secs(30) {
+                if !self.supervisor.is_alive(id) {
+                    return false;
+                }
                 if !port_is_free(port) && self.run_sql("mariadb", "SELECT 1").is_ok() {
                     return true;
                 }
@@ -1420,6 +1489,26 @@ impl ServiceManager {
         if wait_for_ready(normal_id) {
             // root@127.0.0.1 with no password already works.
             return Ok(normal_id);
+        }
+
+        if !self.supervisor.is_alive(normal_id) {
+            let detail = self.extract_exit_reason(normal_id);
+            let lower = detail.to_ascii_lowercase();
+            let locked_or_denied = lower.contains("can't lock")
+                || lower.contains("unable to lock")
+                || lower.contains("errno: 11")
+                || lower.contains("another mysqld")
+                || lower.contains("already running")
+                || lower.contains("access is denied")
+                || lower.contains("in use");
+            if locked_or_denied {
+                return Err(format!(
+                    "MariaDB cannot start a second instance on the shared data folder while another account's MariaDB is running: {detail}"
+                ));
+            }
+            if !detail.is_empty() {
+                return Err(format!("MariaDB exited before becoming ready: {detail}"));
+            }
         }
 
         // root can't connect passwordless over TCP (e.g. auth_socket or a prior
@@ -1608,8 +1697,8 @@ impl ServiceManager {
     /// The engine's own command-line client and the port it listens on.
     pub fn sql_client(&self, engine: &str) -> Result<(PathBuf, u16), String> {
         let (exe, port) = match engine {
-            "mariadb" => ("mariadb.exe", primary_port("mariadb")),
-            "postgres" => ("psql.exe", primary_port("postgres")),
+            "mariadb" => ("mariadb.exe", self.effective_port("mariadb")),
+            "postgres" => ("psql.exe", self.effective_port("postgres")),
             other => return Err(format!("{other} is not a SQL engine OLS manages")),
         };
         let version = self.runtimes.installed_versions(engine).into_iter().next();
@@ -2540,6 +2629,28 @@ mod mailpit_tests {
     fn mailpit_is_given_its_database_with_the_flag_every_version_accepts() {
         let args = super::mailpit_args(std::path::Path::new("mailpit.db"));
         assert_eq!(args, ["-d", "mailpit.db"]);
+    }
+
+    #[test]
+    fn setting_mailpit_temp_port_also_overrides_and_clears_smtp_port() {
+        let home = crate::test_support::isolated_home();
+        let runtimes = std::sync::Arc::new(crate::runtime::RuntimeManager::new(home.paths.clone()));
+        let sup = std::sync::Arc::new(crate::process::ProcessSupervisor::new());
+        let mgr = super::ServiceManager::new(home.paths.clone(), runtimes, sup);
+
+        let default_smtp = super::mailpit_smtp_port();
+        assert_eq!(mgr.effective_mailpit_smtp_port(), default_smtp);
+
+        mgr.set_temp_port("mailpit", Some(8026));
+        assert_eq!(mgr.effective_port("mailpit"), Some(8026));
+        let temp_smtp = mgr.effective_mailpit_smtp_port();
+        assert_ne!(temp_smtp, default_smtp);
+        assert_ne!(temp_smtp, 8026);
+        assert!(temp_smtp > default_smtp);
+
+        mgr.set_temp_port("mailpit", None);
+        assert_eq!(mgr.effective_port("mailpit"), Some(8025));
+        assert_eq!(mgr.effective_mailpit_smtp_port(), default_smtp);
     }
 }
 

@@ -176,6 +176,14 @@ impl Inner {
                 self.services.clear_start_failure(id);
                 return true;
             }
+            // A port conflict won't clear on its own and retrying races against Resolve….
+            if let Some(reason) = self.services.last_start_failure(canonical_id) {
+                if reason.contains("is already in use")
+                    || reason.contains("in another user's account")
+                {
+                    return true;
+                }
+            }
             tracing::info!(service = %id, "autostart: trying the service again");
             self.try_autostart(&core, id, canonical_id)
         });

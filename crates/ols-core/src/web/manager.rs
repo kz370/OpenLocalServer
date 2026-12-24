@@ -99,9 +99,12 @@ pub struct ServerAvailability {
     /// Enabled sites this server renders. A running server with none of its own opens
     /// no listener at all, so "running" is all that can be true of it.
     pub sites: usize,
-    /// Ports it will actually bind: 80/443 for the default, its own stored pair otherwise.
+    /// Ports it will actually bind: 80/443 for the default, its own stored pair otherwise
+    /// (or a temporary fallback pair when chosen from the port-conflict dialog).
     pub http_port: u16,
     pub https_port: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_http_port: Option<u16>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -143,6 +146,8 @@ struct State {
     dns: Option<DnsServer>,
     /// hostname -> the PHP version its requests go to (from the last apply).
     site_php: HashMap<String, String>,
+    /// Temporary port overrides chosen from the port-conflict dialog (cleared on stop).
+    temp_ports: HashMap<String, Ports>,
 }
 
 /// Which supervised processes do each site's work, for per-site resource usage.
@@ -196,6 +201,47 @@ fn sha_hex(text: &str) -> String {
     let mut h = Sha256::new();
     h.update(text.as_bytes());
     format!("{:x}", h.finalize())
+}
+
+/// Normalizes port numbers on `listen` directives and loopback proxy targets so switching
+/// between normal (`80`/`443`) and temporary (`81`/`444`) ports is never misclassified as
+/// user-edited drift.
+fn normalize_port_numbers(s: &str) -> String {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let re =
+        RE.get_or_init(|| regex::Regex::new(r"((?:listen\s+(?:\S+:)?|127\.0\.0\.1:))\d+").unwrap());
+    re.replace_all(s, "${1}<PORT>").into_owned()
+}
+
+/// Rewrites only `listen ...:<port>` lines matching `configured` (or `80`/`443`) to `target`
+/// so drifted or manual site configs stay reachable on temporary (or restored normal) ports
+/// without clobbering custom directives or LAN listen ports.
+fn rewrite_listen_ports(
+    existing: &str,
+    configured: crate::web::ServerPorts,
+    target: Ports,
+) -> String {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let re = RE.get_or_init(|| {
+        regex::Regex::new(r"(?m)^(\s*listen\s+(?:\S+:)?)(\d+)([^\r\n;]*;)").unwrap()
+    });
+    re.replace_all(existing, |caps: &regex::Captures| {
+        let prefix = &caps[1];
+        let rest = &caps[3];
+        let Ok(cur) = caps[2].parse::<u16>() else {
+            return caps[0].to_string();
+        };
+        let is_ssl = rest.contains("ssl");
+        let is_vhost_bind = prefix.contains("0.0.0.0:") || prefix.contains("[::]:");
+        if is_ssl && (cur == configured.https || cur == 443 || is_vhost_bind) {
+            format!("{prefix}{}{rest}", target.https)
+        } else if !is_ssl && (cur == configured.http || cur == 80 || is_vhost_bind) {
+            format!("{prefix}{}{rest}", target.http)
+        } else {
+            caps[0].to_string()
+        }
+    })
+    .into_owned()
 }
 
 fn now_ms() -> u64 {
@@ -279,6 +325,7 @@ impl WebManager {
                 apps: HashMap::new(),
                 dns: None,
                 site_php: HashMap::new(),
+                temp_ports: HashMap::new(),
             }),
             server_locks: Mutex::new(HashMap::new()),
             in_flight_starts: Mutex::new(HashMap::new()),
@@ -317,12 +364,49 @@ impl WebManager {
         if sites_for_server(cfg, domains, id).is_empty() {
             return true;
         }
-        let ports = cfg.effective_ports(id);
+        let ports = self
+            .state
+            .lock()
+            .unwrap()
+            .temp_ports
+            .get(id)
+            .copied()
+            .unwrap_or_else(|| {
+                let p = cfg.effective_ports(id);
+                Ports {
+                    http: p.http,
+                    https: p.https,
+                }
+            });
         TcpStream::connect_timeout(
             &([127, 0, 0, 1], ports.http).into(),
             Duration::from_millis(300),
         )
         .is_ok()
+    }
+
+    /// Temporarily overrides a web server's listening ports until it is stopped.
+    pub fn set_temp_ports(&self, id: &str, ports: Option<Ports>) {
+        let mut st = self.state.lock().unwrap();
+        match ports {
+            Some(p) => {
+                st.temp_ports.insert(id.to_string(), p);
+            }
+            None => {
+                st.temp_ports.remove(id);
+            }
+        }
+    }
+
+    pub fn effective_ports_for(&self, cfg: &WebConfig, id: &str) -> Ports {
+        if let Some(temp) = self.state.lock().unwrap().temp_ports.get(id).copied() {
+            return temp;
+        }
+        let effective = cfg.effective_ports(id);
+        Ports {
+            http: effective.http,
+            https: effective.https,
+        }
     }
 
     /// The CPU cap from Settings → Resources, applied to the next server start.
@@ -398,23 +482,35 @@ impl WebManager {
 
     pub fn status(&self, cfg: &WebConfig, domains: &[Domain]) -> WebStatus {
         let st = self.state.lock().unwrap();
-        let servers = SERVER_IDS
+        let servers: Vec<ServerAvailability> = SERVER_IDS
             .iter()
             .filter_map(|id| server_by_id(id))
             .map(|s| {
-                let ports = cfg.effective_ports(s.id());
+                let configured = cfg.effective_ports(s.id());
+                let is_running = st
+                    .servers
+                    .get(s.id())
+                    .is_some_and(|r| self.supervisor.is_alive(r.process));
+                let temp = is_running
+                    .then(|| st.temp_ports.get(s.id()).copied())
+                    .flatten();
+                let (http_port, https_port, original_http_port) = match temp {
+                    Some(t) if t.http != configured.http => {
+                        (t.http, t.https, Some(configured.http))
+                    }
+                    Some(t) => (t.http, t.https, None),
+                    None => (configured.http, configured.https, None),
+                };
                 ServerAvailability {
                     id: s.id().to_string(),
                     name: s.name().to_string(),
                     installed: !self.runtimes.installed_versions(s.id()).is_empty(),
                     active: s.id() == cfg.default_server,
-                    running: st
-                        .servers
-                        .get(s.id())
-                        .is_some_and(|r| self.supervisor.is_alive(r.process)),
+                    running: is_running,
                     sites: sites_for_server(cfg, domains, s.id()).len(),
-                    http_port: ports.http,
-                    https_port: ports.https,
+                    http_port,
+                    https_port,
+                    original_http_port,
                 }
             })
             .collect();
@@ -427,25 +523,56 @@ impl WebManager {
         // Two servers pointed at the same port can never both come up: say so before
         // either is asked to start.
         port_conflicts.extend(cfg.port_conflicts());
-        for (label, port) in [("HTTP", cfg.http_port()), ("HTTPS", cfg.https_port())] {
-            // A port the default server is already using isn't a conflict with itself.
-            if st
-                .servers
-                .get(&cfg.default_server)
-                .is_some_and(|r| self.supervisor.is_alive(r.process))
-            {
-                continue;
-            }
-            let info = crate::port::inspect_port_conflict(port, &self.paths);
-            if !matches!(info.status, PortStatus::Free) {
-                port_conflicts.push(if info.held_by_other_ols_user {
-                    info.message
+        let default_running = st
+            .servers
+            .get(&cfg.default_server)
+            .is_some_and(|r| self.supervisor.is_alive(r.process));
+        if !default_running {
+            let http = cfg.http_port();
+            let https = cfg.https_port();
+            let http_info = crate::port::inspect_port_conflict(http, &self.paths);
+            let https_info = crate::port::inspect_port_conflict(https, &self.paths);
+            let http_busy = !matches!(http_info.status, PortStatus::Free);
+            let https_busy = !matches!(https_info.status, PortStatus::Free);
+            let same_holder = http_busy
+                && https_busy
+                && ((http_info.held_by_other_ols_user && https_info.held_by_other_ols_user)
+                    || (http_info.pid.is_some() && http_info.pid == https_info.pid));
+            if same_holder {
+                if http_info.held_by_other_ols_user {
+                    port_conflicts.push(format!(
+                        "HTTP port {http} and HTTPS port {https} are in use by OpenLocalServer in another user's account on this device."
+                    ));
+                } else if http_info.held_by_other_user {
+                    port_conflicts.push(format!(
+                        "HTTP port {http} and HTTPS port {https} are in use by {} in another user's account on this device.",
+                        port_owner(http_info.process_name, http_info.pid)
+                    ));
                 } else {
-                    format!(
-                        "{label} port {port} is in use by {}",
-                        port_owner(info.process_name, info.pid)
-                    )
-                });
+                    port_conflicts.push(format!(
+                        "HTTP port {http} and HTTPS port {https} are in use by {}",
+                        port_owner(http_info.process_name, http_info.pid)
+                    ));
+                }
+            } else {
+                for (label, port, info, busy) in [
+                    ("HTTP", http, http_info, http_busy),
+                    ("HTTPS", https, https_info, https_busy),
+                ] {
+                    if !busy {
+                        continue;
+                    }
+                    port_conflicts.push(
+                        if info.held_by_other_ols_user || info.held_by_other_user {
+                            info.message
+                        } else {
+                            format!(
+                                "{label} port {port} is in use by {}",
+                                port_owner(info.process_name, info.pid)
+                            )
+                        },
+                    );
+                }
             }
         }
         let apps = st
@@ -459,12 +586,18 @@ impl WebManager {
         drop(st);
         let error_log = self.error_log_path(&cfg.default_server);
 
+        let (default_http_port, default_https_port) = servers
+            .iter()
+            .find(|s| s.id == cfg.default_server)
+            .map(|s| (s.http_port, s.https_port))
+            .unwrap_or_else(|| (cfg.http_port(), cfg.https_port()));
+
         WebStatus {
             default_server: cfg.default_server.clone(),
             servers,
             running,
-            http_port: cfg.http_port(),
-            https_port: cfg.https_port(),
+            http_port: default_http_port,
+            https_port: default_https_port,
             port_conflicts,
             php_pools: self.php.status(),
             apps,
@@ -512,7 +645,11 @@ impl WebManager {
     pub fn stop_server(&self, id: &str) {
         let lock = self.server_lock(id);
         let _guard = lock.lock().unwrap();
-        let running = self.state.lock().unwrap().servers.remove(id);
+        let running = {
+            let mut st = self.state.lock().unwrap();
+            st.temp_ports.remove(id);
+            st.servers.remove(id)
+        };
         if let Some(r) = running {
             self.supervisor.stop(r.process);
             let _ = self
@@ -597,8 +734,14 @@ impl WebManager {
         {
             let (slot, cvar) = &*in_flight;
             let mut guard = slot.lock().unwrap();
+            let deadline = Instant::now() + Duration::from_secs(30);
             while guard.is_none() {
-                guard = cvar.wait(guard).unwrap();
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
+                let (next, _) = cvar.wait_timeout(guard, remaining).unwrap();
+                guard = next;
             }
             if let Some(res) = guard.as_ref() {
                 return match res {
@@ -642,6 +785,29 @@ impl WebManager {
             .unwrap()
             .insert(server_id.to_string(), Arc::clone(&in_flight));
 
+        struct InFlightCleanup<'a> {
+            map: &'a Mutex<HashMap<String, InFlightWebStart>>,
+            server_id: &'a str,
+            in_flight: &'a InFlightWebStart,
+            finished: bool,
+        }
+        impl Drop for InFlightCleanup<'_> {
+            fn drop(&mut self) {
+                if !self.finished {
+                    self.map.lock().unwrap().remove(self.server_id);
+                    let (slot, cvar) = &**self.in_flight;
+                    *slot.lock().unwrap() = Some(Err(werr("start did not complete")));
+                    cvar.notify_all();
+                }
+            }
+        }
+        let mut cleanup = InFlightCleanup {
+            map: &self.in_flight_starts,
+            server_id,
+            in_flight: &in_flight,
+            finished: false,
+        };
+
         let server_lock = self.server_lock(server_id);
         let _server_guard = server_lock.lock().unwrap();
 
@@ -671,6 +837,7 @@ impl WebManager {
         };
         *slot.lock().unwrap() = Some(stored);
         cvar.notify_all();
+        cleanup.finished = true;
 
         final_result
     }
@@ -689,11 +856,9 @@ impl WebManager {
         server
             .prepare(&layout)
             .map_err(|e| werr(format!("could not prepare {}: {e}", server.name())))?;
-        let effective = cfg.effective_ports(server.id());
-        let ports = Ports {
-            http: effective.http,
-            https: effective.https,
-        };
+        let configured = cfg.effective_ports(server.id());
+        let ports = self.effective_ports_for(cfg, server.id());
+        let using_temp_ports = ports.http != configured.http || ports.https != configured.https;
         let mut report = ApplyReport {
             server: server.id().to_string(),
             ..Default::default()
@@ -841,27 +1006,47 @@ impl WebManager {
             let known_hash = d.generated_hashes.get(server.id());
 
             let content = match (d.ownership, &on_disk) {
-                // The user owns this file: never rewrite it once it exists.
+                // The user owns this file: preserve all custom directives, updating only
+                // the `listen` port numbers if switching to/from temporary ports.
                 (Ownership::Manual, Some(existing)) => {
-                    report.unchanged.push(d.hostname.clone());
-                    new_hashes.push((d.hostname.clone(), sha_hex(existing)));
+                    let patched = rewrite_listen_ports(existing, configured, ports);
+                    if patched != *existing {
+                        plan.push((path, patched, None));
+                    } else {
+                        report.unchanged.push(d.hostname.clone());
+                    }
+                    if !using_temp_ports {
+                        new_hashes.push((d.hostname.clone(), sha_hex(existing)));
+                    }
                     continue;
                 }
                 _ => text.clone(),
             };
             if let (Some(existing), Some(known)) = (&on_disk, known_hash) {
-                let drifted = sha_hex(existing) != *known;
+                let port_only_diff =
+                    normalize_port_numbers(existing) == normalize_port_numbers(&content);
+                let drifted = sha_hex(existing) != *known && !port_only_diff;
                 if drifted && !ctx.overwrite.contains(&d.hostname) {
+                    // Preserve the user's drifted content, but still update `listen` ports
+                    // so the site remains reachable on temporary (or restored normal) ports.
+                    let patched = rewrite_listen_ports(existing, configured, ports);
+                    if patched != *existing {
+                        plan.push((path, patched, None));
+                    }
                     report.drifted.push(d.hostname.clone());
                     continue;
                 }
             }
             if on_disk.as_deref() == Some(content.as_str()) {
                 report.unchanged.push(d.hostname.clone());
-                new_hashes.push((d.hostname.clone(), sha_hex(&content)));
+                if !using_temp_ports {
+                    new_hashes.push((d.hostname.clone(), sha_hex(&content)));
+                }
                 continue;
             }
-            new_hashes.push((d.hostname.clone(), sha_hex(&content)));
+            if !using_temp_ports {
+                new_hashes.push((d.hostname.clone(), sha_hex(&content)));
+            }
             plan.push((path, content, Some(d.hostname.clone())));
 
             if d.ownership == Ownership::Advanced {
@@ -1036,28 +1221,37 @@ impl WebManager {
             st.servers
                 .get(server.id())
                 .filter(|r| self.supervisor.is_alive(r.process))
-                .map(|r| r.process)
+                .map(|r| (r.process, r.http_port, r.https_port))
         };
 
-        if let Some(process) = alive {
-            if let Some(inv) = server.reload(layout) {
-                let out = self.run_invocation(layout, &inv);
-                if out.success() {
-                    report.reloaded = true;
-                    return Ok(());
+        if let Some((process, running_http, running_https)) = alive {
+            let ports_changed = running_http != ports.http || running_https != ports.https;
+            if !ports_changed {
+                if let Some(inv) = server.reload(layout) {
+                    let out = self.run_invocation(layout, &inv);
+                    if out.success() {
+                        report.reloaded = true;
+                        return Ok(());
+                    }
+                    report.warnings.push(format!(
+                        "Reload failed, restarting instead: {}",
+                        out.combined()
+                    ));
                 }
-                report.warnings.push(format!(
-                    "Reload failed, restarting instead: {}",
-                    out.combined()
-                ));
             }
-            // No graceful reload (Apache in foreground mode) or it failed: restart.
+            // Ports changed (e.g. switching to/from temporary ports), no graceful reload
+            // (Apache in foreground mode), or reload failed: perform a full restart.
             self.supervisor.stop(process);
             self.state.lock().unwrap().servers.remove(server.id());
             let _ = self
                 .supervisor
                 .wait_for_exit(process, Duration::from_secs(5));
-            wait_ports_free(&[ports.http, ports.https], Duration::from_secs(5));
+            crate::port::clear_active_port(&self.paths, running_http);
+            crate::port::clear_active_port(&self.paths, running_https);
+            wait_ports_free(
+                &[running_http, running_https, ports.http, ports.https],
+                Duration::from_secs(5),
+            );
         }
 
         // Ports must be ours to take. If a previous instance is just releasing the port,

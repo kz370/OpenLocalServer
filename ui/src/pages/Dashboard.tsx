@@ -6,7 +6,9 @@ import { DiagnosticsCard } from '@/components/DiagnosticsCard'
 import { SecuritySummaryCard } from '@/components/project/SecurityPanel'
 import { useDashboardSecurity } from '@/lib/dashboardSecurity'
 import { ErrorCard } from '@/components/ErrorCard'
+import { PortConflictDialog } from '@/components/PortConflictDialog'
 import { asDiagnostic } from '@/lib/diagnostic'
+import { type CompanionPortMove, inspectPortConflictWithCompanion } from '@/lib/portConflict'
 import { Spinner } from '@/components/Spinner'
 import { StopIcon } from '@/components/StopIcon'
 import { ServiceMark } from '@/components/TechIcon'
@@ -17,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import {
   type DashboardData,
   type Diagnostic,
+  type PortConflictInfo,
   type ServiceLifecycleState,
   type ServerAvailability,
   type ServiceStatus,
@@ -66,6 +69,7 @@ export function DashboardPage({
   const [accessLines, setAccessLines] = useState<string[]>(accessLinesCache.get)
   const serviceStatuses = useServiceStatuses()
   const [startInfoOpen, setStartInfoOpen] = useState(() => takePendingStartAllInfo())
+  const [portConflict, setPortConflict] = useState<{ service: ServiceStatus; info: PortConflictInfo; companion: CompanionPortMove | null } | null>(null)
   useEffect(() => onOpenStartAllInfo(() => setStartInfoOpen(true)), [])
 
   const action = useAction()
@@ -130,6 +134,17 @@ export function DashboardPage({
         setDiagToken((t) => t + 1)
       } catch (e) {
         const diag = asDiagnostic(e)
+        const isPortBusy =
+          (action === 'start' || action === 'restart' || action === 'reload') &&
+          s.port !== null &&
+          /port\s+\d+.*in use/i.test(`${diag.problem} ${diag.cause}`)
+        if (isPortBusy && s.port !== null) {
+          const state = await inspectPortConflictWithCompanion(s.port, s.id)
+          if (state) {
+            setPortConflict({ service: s, ...state })
+            return
+          }
+        }
         if (action === 'start' || action === 'restart' || action === 'reload') {
           notifyManualStartFailure(s.id, s.name, diag)
         } else {
@@ -444,9 +459,11 @@ export function DashboardPage({
           className="h-7 text-xs font-medium gap-1.5 shrink-0 ml-auto"
           disabled={!web?.running}
           title={web?.running ? 'Open the built-in welcome site' : 'Start the web server first'}
-          onClick={() =>
-            runCommand({ type: 'open_url', url: 'https://openlocalserver.test' }).catch(() => undefined)
-          }
+          onClick={() => {
+            const httpsPort = web?.https_port ?? 443
+            const url = httpsPort === 443 ? 'https://openlocalserver.test' : `https://openlocalserver.test:${httpsPort}`
+            runCommand({ type: 'open_url', url }).catch(() => undefined)
+          }}
         >
           <Home className="size-3.5" /> Open home page
         </Button>
@@ -552,21 +569,50 @@ export function DashboardPage({
             webServers={data?.web?.servers ?? null}
             serviceStatuses={serviceStatuses}
             onAction={onServiceAction}
+            onResolvePort={async (s) => {
+              if (s.port === null) return
+              const state = await inspectPortConflictWithCompanion(s.port, s.id)
+              if (state) setPortConflict({ service: s, ...state })
+              else await refresh()
+            }}
             onNavigate={onNavigate}
             onOpenLogs={onOpenLogs}
           />
         </div>
       </div>
     </div>
+    <PortConflictDialog
+      info={portConflict?.info ?? null}
+      companion={portConflict?.companion ?? null}
+      serviceId={portConflict?.service.id}
+      serviceName={portConflict?.service.name ?? ''}
+      onClose={() => setPortConflict(null)}
+      onFreed={async () => {
+        if (!portConflict) return
+        await onServiceAction(portConflict.service, 'start')
+      }}
+      onUseTempPort={async (tempPort) => {
+        if (!portConflict) return
+        await runCommand({ type: 'start_service_on_port', id: portConflict.service.id, port: tempPort })
+        void refresh()
+        setDiagToken((t) => t + 1)
+      }}
+    />
     </PageLayout>
   )
 }
 
 /** Port column tooltip: web server HTTP port or background service port. */
 function servicePortTitle(s: ServiceStatus, sites?: number): string {
-  if (s.kind !== 'web') return `Port ${s.port}`
-  if (sites === 0) return `HTTP port ${s.port} — no sites assigned to ${s.name} yet`
-  return `HTTP port ${s.port} — ${sites} site${sites === 1 ? '' : 's'} on ${s.name}`
+  const isTemp = s.port !== null && s.original_port != null && s.original_port !== s.port
+  if (s.kind !== 'web') {
+    return isTemp ? `Temporary port ${s.port} (original ${s.original_port})` : `Port ${s.port}`
+  }
+  const portPart = isTemp
+    ? `Temporary HTTP port ${s.port} (original ${s.original_port})`
+    : `HTTP port ${s.port}`
+  if (sites === 0) return `${portPart} — no sites assigned to ${s.name} yet`
+  return `${portPart} — ${sites} site${sites === 1 ? '' : 's'} on ${s.name}`
 }
 
 const COLLAPSED_STORAGE_KEY = 'ols:dashboard:services:collapsed'
@@ -591,6 +637,7 @@ function ServicesWidget({
   webServers,
   serviceStatuses,
   onAction,
+  onResolvePort,
   onNavigate,
   onOpenLogs,
 }: {
@@ -598,10 +645,12 @@ function ServicesWidget({
   webServers: ServerAvailability[] | null
   serviceStatuses: ReadonlyMap<string, ServiceLifecycleState>
   onAction: (s: ServiceStatus, action: WidgetAction) => Promise<void>
+  onResolvePort: (s: ServiceStatus) => Promise<void>
   onNavigate: (p: Page) => void
   onOpenLogs: (source: string) => void
 }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(getInitialCollapsed)
+  const [resolvingId, setResolvingId] = useState<string | null>(null)
 
   useEffect(() => {
     void runCommand({ type: 'get_setting', key: SETTING_KEY })
@@ -727,7 +776,7 @@ function ServicesWidget({
                     return (
                       <div
                         key={s.id}
-                        className="grid grid-cols-[1fr_64px_138px] items-center gap-2 px-3 h-10 border-t border-border/60 transition-colors hover:bg-muted/25 min-w-0 select-none"
+                        className="grid grid-cols-[1fr_auto_minmax(64px,auto)_138px] items-center gap-2 px-3 h-10 border-t border-border/60 transition-colors hover:bg-muted/25 min-w-0 select-none"
                       >
                         {/* Col 1: Icon + Name */}
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -746,12 +795,39 @@ function ServicesWidget({
                           {s.sleeping && <Moon className="size-3 shrink-0 text-muted-foreground" aria-label="Sleeping" />}
                         </div>
 
-                        {/* Col 2: Port: fixed ~64px, right-aligned, monospace */}
+                        {/* Col 2: Port conflict badge */}
+                        <div className="flex items-center justify-end shrink-0">
+                          {!isRunning && !isPending && s.installed && s.port !== null && s.port_status === 'in_use' && (
+                            <button
+                              type="button"
+                              disabled={resolvingId === s.id}
+                              onClick={() => {
+                                setResolvingId(s.id)
+                                void onResolvePort(s).finally(() => setResolvingId(null))
+                              }}
+                              title={`Port ${s.port} is in use — click to resolve`}
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-medium leading-none text-amber-400 transition-colors hover:bg-amber-500/25 disabled:cursor-wait disabled:opacity-70"
+                            >
+                              {resolvingId === s.id && <Spinner className="size-2.5" />}
+                              {resolvingId === s.id ? 'checking…' : 'port in use'}
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Col 3: Port */}
                         <span
-                          className="font-mono text-xs tabular-nums text-muted-foreground/80 text-right truncate"
+                          className="font-mono text-xs tabular-nums text-muted-foreground/80 text-right whitespace-nowrap"
                           title={servicePortTitle(s, webSites.get(s.id))}
                         >
-                          {s.port === null ? '—' : s.port}
+                          {s.port === null ? (
+                            '—'
+                          ) : s.original_port != null && s.original_port !== s.port ? (
+                            <span className="font-medium text-amber-600 dark:text-amber-400">
+                              {s.original_port} → {s.port} (temp)
+                            </span>
+                          ) : (
+                            s.port
+                          )}
                         </span>
 
                         {/* Col 3: 4 action slots (fixed 30px each, 6px gap = 138px) */}

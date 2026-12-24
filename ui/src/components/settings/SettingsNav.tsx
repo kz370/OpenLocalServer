@@ -409,7 +409,11 @@ export function OnThisPage({ root, labels }: { root: RefObject<HTMLElement | nul
           aria-current={active === i ? 'true' : undefined}
           onClick={() => {
             setActive(i)
-            headingElements(root)[i]?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+            const heading = headingElements(root)[i]
+            if (!heading) return
+            const target = heading.closest<HTMLElement>('[data-slot="card"], section, article') ?? heading.parentElement?.parentElement ?? heading
+            target.style.scrollMarginTop = '12px'
+            target.scrollIntoView({ block: 'start', behavior: 'smooth' })
           }}
           className={cn(
             'max-w-[14rem] truncate rounded-lg px-2.5 py-1 text-xs font-medium transition-colors',

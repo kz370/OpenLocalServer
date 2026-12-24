@@ -1600,7 +1600,7 @@ export function SitesPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
                       </div>
                     </TableCell>
                     <TableCell className="hidden h-[88px] whitespace-nowrap py-1.5 @3xl:table-cell">
-                      <div className="max-h-[72px] overflow-y-auto overflow-x-hidden">
+                      <div className="flex max-h-[72px] flex-col items-start gap-1 overflow-y-auto overflow-x-hidden">
                       <StatusDot site={d} running={!!status?.running} />
                       {d?.ssl_provider === 'lets_encrypt' && (
                         <div className="mt-0.5 text-[11px] font-medium text-emerald-500" title="Secured with Let's Encrypt">
