@@ -61,7 +61,8 @@ export function DiagnosticsCard({
   const { busy, run } = useAction()
 
   async function resolvePortFromFinding(f: Finding) {
-    const m = `${f.cause} ${f.details.join(' ')}`.match(/\bport\s+(\d+)\b/i)
+    const text = `${f.cause} ${f.details.join(' ')}`
+    const m = text.match(/\bHTTP port\s+(\d+)\b/i) ?? text.match(/\bport\s+(\d+)\b/i)
     if (!m) {
       onNavigate?.('services')
       return

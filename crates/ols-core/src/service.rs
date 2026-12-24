@@ -1374,10 +1374,7 @@ impl ServiceManager {
             crate::port::clear_active_port(&self.paths, p);
         }
         if id == "mailpit" {
-            crate::port::clear_active_port(
-                &self.paths,
-                old_smtp.unwrap_or_else(mailpit_smtp_port),
-            );
+            crate::port::clear_active_port(&self.paths, old_smtp.unwrap_or_else(mailpit_smtp_port));
         }
     }
 

@@ -1886,8 +1886,9 @@ export function buildDiagnosticsBarFindings(
   const conflictPorts = new Set<string>()
   for (const f of diagnosticsFindings) {
     if (f.id.startsWith('port_conflict:')) {
-      const m = f.cause.match(/\bport\s+(\d+)\b/i)
-      if (m) conflictPorts.add(m[1])
+      for (const m of f.cause.matchAll(/\bport\s+(\d+)\b/gi)) {
+        conflictPorts.add(m[1])
+      }
     }
   }
 

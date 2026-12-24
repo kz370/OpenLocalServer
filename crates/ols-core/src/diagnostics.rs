@@ -200,13 +200,13 @@ impl Inner {
             let other_account = conflict.contains("in another user's account");
             let (title, fix) = if other_account {
                 (
-                    "A web port is in use by another Windows account",
-                    "Open Services and choose Use next available port, or ask that user to stop their server.",
+                    "Web server ports are in use by another Windows account",
+                    "Use Resolve… to pick the next free temporary ports, or ask that user to stop their server.",
                 )
             } else {
                 (
-                    "A web port is already used by another program",
-                    "Open Services to resolve the conflict, or choose other ports in Web server settings.",
+                    "Web server ports are already used by another program",
+                    "Use Resolve… to resolve the conflict, or choose other ports in Web server settings.",
                 )
             };
             b.add(

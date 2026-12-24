@@ -446,7 +446,13 @@ impl WebManager {
             .filter_map(|id| server_by_id(id))
             .map(|s| {
                 let configured = cfg.effective_ports(s.id());
-                let temp = st.temp_ports.get(s.id()).copied();
+                let is_running = st
+                    .servers
+                    .get(s.id())
+                    .is_some_and(|r| self.supervisor.is_alive(r.process));
+                let temp = is_running
+                    .then(|| st.temp_ports.get(s.id()).copied())
+                    .flatten();
                 let (http_port, https_port, original_http_port) = match temp {
                     Some(t) if t.http != configured.http => {
                         (t.http, t.https, Some(configured.http))
@@ -459,10 +465,7 @@ impl WebManager {
                     name: s.name().to_string(),
                     installed: !self.runtimes.installed_versions(s.id()).is_empty(),
                     active: s.id() == cfg.default_server,
-                    running: st
-                        .servers
-                        .get(s.id())
-                        .is_some_and(|r| self.supervisor.is_alive(r.process)),
+                    running: is_running,
                     sites: sites_for_server(cfg, domains, s.id()).len(),
                     http_port,
                     https_port,
@@ -479,25 +482,56 @@ impl WebManager {
         // Two servers pointed at the same port can never both come up: say so before
         // either is asked to start.
         port_conflicts.extend(cfg.port_conflicts());
-        for (label, port) in [("HTTP", cfg.http_port()), ("HTTPS", cfg.https_port())] {
-            // A port the default server is already using isn't a conflict with itself.
-            if st
-                .servers
-                .get(&cfg.default_server)
-                .is_some_and(|r| self.supervisor.is_alive(r.process))
-            {
-                continue;
-            }
-            let info = crate::port::inspect_port_conflict(port, &self.paths);
-            if !matches!(info.status, PortStatus::Free) {
-                port_conflicts.push(if info.held_by_other_ols_user || info.held_by_other_user {
-                    info.message
+        let default_running = st
+            .servers
+            .get(&cfg.default_server)
+            .is_some_and(|r| self.supervisor.is_alive(r.process));
+        if !default_running {
+            let http = cfg.http_port();
+            let https = cfg.https_port();
+            let http_info = crate::port::inspect_port_conflict(http, &self.paths);
+            let https_info = crate::port::inspect_port_conflict(https, &self.paths);
+            let http_busy = !matches!(http_info.status, PortStatus::Free);
+            let https_busy = !matches!(https_info.status, PortStatus::Free);
+            let same_holder = http_busy
+                && https_busy
+                && ((http_info.held_by_other_ols_user && https_info.held_by_other_ols_user)
+                    || (http_info.pid.is_some() && http_info.pid == https_info.pid));
+            if same_holder {
+                if http_info.held_by_other_ols_user {
+                    port_conflicts.push(format!(
+                        "HTTP port {http} and HTTPS port {https} are in use by OpenLocalServer in another user's account on this device."
+                    ));
+                } else if http_info.held_by_other_user {
+                    port_conflicts.push(format!(
+                        "HTTP port {http} and HTTPS port {https} are in use by {} in another user's account on this device.",
+                        port_owner(http_info.process_name, http_info.pid)
+                    ));
                 } else {
-                    format!(
-                        "{label} port {port} is in use by {}",
-                        port_owner(info.process_name, info.pid)
-                    )
-                });
+                    port_conflicts.push(format!(
+                        "HTTP port {http} and HTTPS port {https} are in use by {}",
+                        port_owner(http_info.process_name, http_info.pid)
+                    ));
+                }
+            } else {
+                for (label, port, info, busy) in [
+                    ("HTTP", http, http_info, http_busy),
+                    ("HTTPS", https, https_info, https_busy),
+                ] {
+                    if !busy {
+                        continue;
+                    }
+                    port_conflicts.push(
+                        if info.held_by_other_ols_user || info.held_by_other_user {
+                            info.message
+                        } else {
+                            format!(
+                                "{label} port {port} is in use by {}",
+                                port_owner(info.process_name, info.pid)
+                            )
+                        },
+                    );
+                }
             }
         }
         let apps = st
