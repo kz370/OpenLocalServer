@@ -31,6 +31,8 @@ pub struct PortConflictInfo {
     pub owner_user: Option<String>,
     pub held_by_other_ols_user: bool,
     #[serde(default)]
+    pub held_by_other_user: bool,
+    #[serde(default)]
     pub held_by_own_ols_orphan: bool,
     pub can_free_port: bool,
     pub message: String,
@@ -173,6 +175,7 @@ pub fn inspect_port_conflict(port: u16, paths: &AppPaths) -> PortConflictInfo {
             process_name: None,
             owner_user: None,
             held_by_other_ols_user: false,
+            held_by_other_user: false,
             held_by_own_ols_orphan: false,
             can_free_port: false,
             message: format!("Port {port} is free."),
@@ -210,23 +213,33 @@ pub fn inspect_port_conflict(port: u16, paths: &AppPaths) -> PortConflictInfo {
         (Some(owner), Some(me)) => owner.eq_ignore_ascii_case(me),
         _ => false,
     };
+    let held_by_other_user = held_by_other_ols_user || owned_by_other_user;
     let held_by_own_ols_orphan = exe_is_ols
-        && !held_by_other_ols_user
+        && !held_by_other_user
         && owned_by_same_user
         && !is_protected_ols_process(process_name.as_deref())
         && pid.is_some_and(|p| p > 4 && p != std::process::id());
 
+    let holder = match (&process_name, pid) {
+        (Some(name), Some(p)) => format!("{name} (PID {p})"),
+        (Some(name), None) => name.clone(),
+        (None, Some(p)) => format!("PID {p}"),
+        (None, None) => "another program".to_string(),
+    };
+
     let (can_free_port, message) = if held_by_other_ols_user {
         (false, other_ols_user_message(port))
+    } else if held_by_other_user {
+        (
+            false,
+            format!("Port {port} is in use by {holder} in another user's account on this device."),
+        )
     } else {
-        let can_kill =
-            pid.is_some_and(|p| p > 4) && !is_protected_ols_process(process_name.as_deref());
-        let holder = match (&process_name, pid) {
-            (Some(name), Some(p)) => format!("{name} (PID {p})"),
-            (Some(name), None) => name.clone(),
-            (None, Some(p)) => format!("PID {p}"),
-            (None, None) => "another program".to_string(),
-        };
+        // Fail closed: only allow Free port when we positively know the process belongs to
+        // the current Windows user account (never allow closing another user's or unknown/SYSTEM app).
+        let can_kill = owned_by_same_user
+            && pid.is_some_and(|p| p > 4)
+            && !is_protected_ols_process(process_name.as_deref());
         (can_kill, format!("Port {port} is in use by {holder}."))
     };
 
@@ -237,6 +250,7 @@ pub fn inspect_port_conflict(port: u16, paths: &AppPaths) -> PortConflictInfo {
         process_name,
         owner_user,
         held_by_other_ols_user,
+        held_by_other_user,
         held_by_own_ols_orphan,
         can_free_port,
         message,
@@ -306,6 +320,9 @@ pub fn free_port(port: u16, paths: &AppPaths) -> Result<(), String> {
     }
     if info.held_by_other_ols_user {
         return Err(other_ols_user_message(port));
+    }
+    if info.held_by_other_user {
+        return Err(info.message);
     }
     if !info.can_free_port {
         return Err(format!(
@@ -776,6 +793,7 @@ mod tests {
 
         let info = inspect_port_conflict(port, &home.paths);
         assert!(info.held_by_other_ols_user);
+        assert!(info.held_by_other_user);
         assert!(!info.can_free_port);
         assert_eq!(
             info.message,

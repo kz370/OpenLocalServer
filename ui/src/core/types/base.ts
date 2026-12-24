@@ -59,6 +59,7 @@ export interface PortConflictInfo {
   process_name: string | null
   owner_user: string | null
   held_by_other_ols_user: boolean
+  held_by_other_user?: boolean
   held_by_own_ols_orphan?: boolean
   can_free_port: boolean
   message: string
