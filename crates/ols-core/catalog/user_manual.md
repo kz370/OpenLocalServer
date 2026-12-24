@@ -1,6 +1,6 @@
 # OpenLocalServer (OLS) — Comprehensive User Manual & Operations Guide
 
-> **Version:** 2.15.0
+> **Version:** 2.15.1
 > **Platform:** Windows 10 / Windows 11 (64-bit)  
 > **License:** GPL-3.0-only  
 > **CLI Binary:** `olsc`  
@@ -26,7 +26,7 @@
 14. [AI Assistant & Model Context Protocol (MCP)](#14-ai-assistant--model-context-protocol-mcp)
 15. [Command Line Interface (CLI — `olsc`)](#15-command-line-interface-cli--olsc)
 16. [Keyboard Shortcuts, Settings, Themes & Documentation](#16-keyboard-shortcuts-settings-themes--documentation)
-17. [Version 2.15.0 Specific Notes & What's New](#17-version-2150-specific-notes--whats-new)
+17. [Version 2.15.1 Specific Notes & What's New](#17-version-2151-specific-notes--whats-new)
 
 ---
 
@@ -427,7 +427,13 @@ Windows Defender scans every file that `npm install` and `composer install` writ
 
 ---
 
-## 17. Version 2.15.0 Specific Notes & What's New
+## 17. Version 2.15.1 Specific Notes & What's New
+
+### What's New in v2.15.1
+- **Fixed:** Fixed Apache failing to start with an access denied error when another Windows account created an HTTPS site on a shared install.
+- **Fixed:** New local CA files and site private keys now inherit the certificates folder's permissions instead of being locked to one user.
+- **Fixed:** Older certificates and site keys locked by a previous version are automatically unlocked on startup for the user who owns them (or an administrator).
+- **Security Note:** If several Windows accounts share one portable install, limit the shared `data` folder permissions to trusted accounts only.
 
 ### What's New in v2.15.0
 - **Added:** **Version Manager** now shows which PHP version Composer is using.

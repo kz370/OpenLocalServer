@@ -234,7 +234,7 @@ impl CertificateManager {
         let dir = self.dir_for(&domain.hostname);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         std::fs::write(&paths.cert, issued.cert_pem).map_err(|e| e.to_string())?;
-        crate::ca::write_key_restricted(&paths.key, issued.key_pem.as_bytes())?;
+        crate::ca::write_key_inherited(&paths.key, issued.key_pem.as_bytes())?;
 
         let now = unix_now();
         let meta = CertMeta {
@@ -267,7 +267,7 @@ impl CertificateManager {
 
                 let paths = self.paths_for(&domain.hostname);
                 std::fs::write(&paths.cert, issued.cert_pem).map_err(|e| e.to_string())?;
-                crate::ca::write_key_restricted(&paths.key, issued.key_pem.as_bytes())?;
+                crate::ca::write_key_inherited(&paths.key, issued.key_pem.as_bytes())?;
 
                 let now = unix_now();
                 let meta = CertMeta {

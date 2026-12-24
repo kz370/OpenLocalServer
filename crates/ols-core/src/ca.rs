@@ -94,7 +94,8 @@ impl LocalCa {
     }
 
     /// Generates the root CA if it doesn't already exist. Idempotent — safe to call on
-    /// every startup. The private key is written with owner-only permissions (§142).
+    /// every startup. Files inherit the `certificates` folder ACL so both per-user data
+    /// directories and shared portable installs work across Windows accounts.
     pub fn ensure_created(&self) -> Result<(), String> {
         if self.exists() {
             return Ok(());
@@ -106,8 +107,8 @@ impl LocalCa {
             .self_signed(&key_pair)
             .map_err(|e| e.to_string())?;
 
-        write_restricted(&self.ca_cert_path(), cert.pem().as_bytes())?;
-        write_restricted(&self.ca_key_path(), key_pair.serialize_pem().as_bytes())?;
+        write_with_inherited_acl(&self.ca_cert_path(), cert.pem().as_bytes())?;
+        write_with_inherited_acl(&self.ca_key_path(), key_pair.serialize_pem().as_bytes())?;
         Ok(())
     }
 
@@ -246,36 +247,118 @@ impl LocalCa {
     }
 }
 
-/// Writes a private key with owner-only permissions (§142).
-pub fn write_key_restricted(path: &Path, data: &[u8]) -> Result<(), String> {
-    write_restricted(path, data)
+/// Writes a certificate or private key so it inherits the parent folder's ACL.
+///
+/// In a per-user data directory that folder is already scoped to the current user.
+/// In a shared portable install, other Windows accounts sharing the install need read
+/// access so Apache/Nginx/Caddy can start and issue certificates without OS error 5.
+/// On Windows, `icacls /reset` also clears protected owner-only ACLs left behind by
+/// older versions when the owner (or an administrator) rewrites the file.
+pub fn write_key_inherited(path: &Path, data: &[u8]) -> Result<(), String> {
+    write_with_inherited_acl(path, data)
 }
 
 #[cfg(windows)]
-fn write_restricted(path: &Path, data: &[u8]) -> Result<(), String> {
+fn write_with_inherited_acl(path: &Path, data: &[u8]) -> Result<(), String> {
     std::fs::write(path, data).map_err(|e| e.to_string())?;
-    // icacls: strip inherited permissions, grant only the current user. Best-effort —
-    // the CA private key not existing at all is worse than it existing with default
-    // (still user-profile-scoped) ACLs, so a failure here doesn't abort cert generation.
+    // Best-effort: overwriting an existing file on NTFS keeps a previously protected ACL.
+    // Resetting restores inheritance from the parent `certificates` directory. If the caller
+    // lacks WRITE_DAC (e.g. Modify-only access on a shared folder), don't abort cert generation.
     let mut icacls = std::process::Command::new("icacls");
-    icacls.args([
-        &path.display().to_string(),
-        "/inheritance:r",
-        "/grant:r",
-        &format!("{}:F", whoami()),
-    ]);
+    icacls.arg(path.as_os_str()).arg("/reset");
     crate::exec::hide_window(&mut icacls);
     let _ = icacls.output();
     Ok(())
 }
 
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct LegacyAclReport {
+    /// Files that had protected owner-only ACLs from an older OLS version and were reset
+    /// to inherit the parent `certificates` directory ACL.
+    pub unlocked: Vec<PathBuf>,
+    /// Files that could not be inspected or reset by the current user (for example,
+    /// locked to another Windows account on a shared install).
+    pub blocked: Vec<PathBuf>,
+}
+
+/// Best-effort startup pass that resets protected owner-only ACLs left behind by older
+/// OLS versions on `ca.pem`, `ca-key.pem`, and `certificates/sites/*/key.pem`.
+///
+/// Only files owned by the current user (or accessible to an administrator) can be reset;
+/// files locked to another Windows account are returned in `LegacyAclReport::blocked` so
+/// the caller can log actionable guidance.
 #[cfg(windows)]
-fn whoami() -> String {
-    std::env::var("USERNAME").unwrap_or_else(|_| "%USERNAME%".to_string())
+pub fn unlock_legacy_cert_acls(paths: &AppPaths) -> LegacyAclReport {
+    let mut report = LegacyAclReport::default();
+    let mut candidates = Vec::new();
+
+    let certs_dir = paths.certs_dir();
+    for name in ["ca.pem", "ca-key.pem"] {
+        let p = certs_dir.join(name);
+        if p.is_file() {
+            candidates.push(p);
+        }
+    }
+
+    let sites_dir = certs_dir.join("sites");
+    if let Ok(entries) = std::fs::read_dir(&sites_dir) {
+        for entry in entries.flatten() {
+            let key = entry.path().join("key.pem");
+            if key.is_file() {
+                candidates.push(key);
+            }
+        }
+    }
+
+    for path in candidates {
+        match reset_acl_if_protected(&path) {
+            AclCheck::Inherited => {}
+            AclCheck::Reset => report.unlocked.push(path),
+            AclCheck::Blocked => report.blocked.push(path),
+        }
+    }
+    report
 }
 
 #[cfg(not(windows))]
-fn write_restricted(path: &Path, data: &[u8]) -> Result<(), String> {
+pub fn unlock_legacy_cert_acls(_paths: &AppPaths) -> LegacyAclReport {
+    LegacyAclReport::default()
+}
+
+#[cfg(windows)]
+enum AclCheck {
+    Inherited,
+    Reset,
+    Blocked,
+}
+
+#[cfg(windows)]
+fn reset_acl_if_protected(path: &Path) -> AclCheck {
+    let mut inspect = std::process::Command::new("icacls");
+    inspect.arg(path.as_os_str());
+    crate::exec::hide_window(&mut inspect);
+    let Ok(output) = inspect.output() else {
+        return AclCheck::Blocked;
+    };
+    if !output.status.success() {
+        return AclCheck::Blocked;
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    // `(I)` is icacls's non-localized marker for an inherited access control entry.
+    if stdout.contains("(I)") {
+        return AclCheck::Inherited;
+    }
+    let mut reset = std::process::Command::new("icacls");
+    reset.arg(path.as_os_str()).arg("/reset");
+    crate::exec::hide_window(&mut reset);
+    match reset.output() {
+        Ok(res) if res.status.success() => AclCheck::Reset,
+        _ => AclCheck::Blocked,
+    }
+}
+
+#[cfg(not(windows))]
+fn write_with_inherited_acl(path: &Path, data: &[u8]) -> Result<(), String> {
     std::fs::write(path, data).map_err(|e| e.to_string())
 }
 
@@ -388,5 +471,126 @@ mod tests {
         );
 
         server_thread.join().unwrap();
+    }
+
+    #[cfg(windows)]
+    fn icacls_output(path: &Path) -> String {
+        let output = std::process::Command::new("icacls")
+            .arg(path.as_os_str())
+            .output()
+            .expect("icacls should run");
+        assert!(
+            output.status.success(),
+            "icacls failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn ca_files_inherit_parent_folder_acl() {
+        let (ca, _home) = test_ca();
+        ca.ensure_created().unwrap();
+
+        for path in [ca.ca_cert_path(), ca.ca_key_path()] {
+            let acl = icacls_output(&path);
+            assert!(
+                acl.contains("(I)"),
+                "expected inherited ACL entry for {}, got:\n{acl}",
+                path.display()
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn write_key_inherited_resets_previously_locked_acl() {
+        let home = crate::test_support::isolated_home();
+        let key_path = home
+            .paths
+            .certs_dir()
+            .join("sites")
+            .join("a.test")
+            .join("key.pem");
+        std::fs::create_dir_all(key_path.parent().unwrap()).unwrap();
+        std::fs::write(&key_path, b"old").unwrap();
+
+        let user = std::env::var("USERNAME").expect("USERNAME set on Windows");
+        let lock_status = std::process::Command::new("icacls")
+            .arg(key_path.as_os_str())
+            .args(["/inheritance:r", "/grant:r", &format!("{user}:F")])
+            .status()
+            .expect("icacls lock should run");
+        assert!(lock_status.success(), "failed to lock test key");
+        let locked_acl = icacls_output(&key_path);
+        assert!(
+            !locked_acl.contains("(I)"),
+            "test setup failed: key still has inherited ACL:\n{locked_acl}"
+        );
+
+        write_key_inherited(&key_path, b"new-key-bytes").unwrap();
+
+        assert_eq!(std::fs::read(&key_path).unwrap(), b"new-key-bytes");
+        let reset_acl = icacls_output(&key_path);
+        assert!(
+            reset_acl.contains("(I)"),
+            "expected inherited ACL after rewrite, got:\n{reset_acl}"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn unlock_legacy_cert_acls_unlocks_locked_ca_and_site_keys() {
+        let home = crate::test_support::isolated_home();
+        let certs_dir = home.paths.certs_dir();
+        let ca_cert = certs_dir.join("ca.pem");
+        let ca_key = certs_dir.join("ca-key.pem");
+        let site_a_key = certs_dir.join("sites").join("a.test").join("key.pem");
+        let site_b_key = certs_dir.join("sites").join("b.test").join("key.pem");
+
+        for path in [&ca_cert, &ca_key, &site_a_key, &site_b_key] {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"pem-data").unwrap();
+        }
+
+        let user = std::env::var("USERNAME").expect("USERNAME set on Windows");
+        for path in [&ca_cert, &ca_key, &site_a_key] {
+            let status = std::process::Command::new("icacls")
+                .arg(path.as_os_str())
+                .args(["/inheritance:r", "/grant:r", &format!("{user}:F")])
+                .status()
+                .expect("icacls lock should run");
+            assert!(status.success(), "failed to lock {}", path.display());
+            assert!(!icacls_output(path).contains("(I)"));
+        }
+
+        let report = unlock_legacy_cert_acls(&home.paths);
+        assert!(
+            report.blocked.is_empty(),
+            "unexpected blocked: {:?}",
+            report.blocked
+        );
+        for path in [&ca_cert, &ca_key, &site_a_key] {
+            assert!(
+                report.unlocked.contains(path),
+                "expected {} in unlocked: {:?}",
+                path.display(),
+                report.unlocked
+            );
+            assert!(
+                icacls_output(path).contains("(I)"),
+                "expected inherited ACL on {}",
+                path.display()
+            );
+        }
+        assert!(
+            !report.unlocked.contains(&site_b_key),
+            "already-inherited key must not be rewritten"
+        );
+
+        let second = unlock_legacy_cert_acls(&home.paths);
+        assert!(second.unlocked.is_empty());
+        assert!(second.blocked.is_empty());
     }
 }
