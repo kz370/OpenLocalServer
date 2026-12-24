@@ -545,12 +545,18 @@ impl WebManager {
         drop(st);
         let error_log = self.error_log_path(&cfg.default_server);
 
+        let (default_http_port, default_https_port) = servers
+            .iter()
+            .find(|s| s.id == cfg.default_server)
+            .map(|s| (s.http_port, s.https_port))
+            .unwrap_or_else(|| (cfg.http_port(), cfg.https_port()));
+
         WebStatus {
             default_server: cfg.default_server.clone(),
             servers,
             running,
-            http_port: cfg.http_port(),
-            https_port: cfg.https_port(),
+            http_port: default_http_port,
+            https_port: default_https_port,
             port_conflicts,
             php_pools: self.php.status(),
             apps,

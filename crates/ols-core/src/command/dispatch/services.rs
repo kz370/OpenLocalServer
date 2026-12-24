@@ -170,6 +170,8 @@ impl Core {
                                 used_auto_temp = true;
                             }
                         }
+                        i.services
+                            .set_desired_state(&id, crate::service::DesiredState::Running);
                         match i.ensure_web_server_started(&id) {
                             Ok(_) => {
                                 i.services.clear_start_failure(&id);
@@ -254,10 +256,19 @@ impl Core {
                         };
                         i.web
                             .set_temp_ports(&id, Some(crate::web::Ports { http, https }));
+                        i.services
+                            .set_desired_state(&id, crate::service::DesiredState::Running);
                         if let Err(e) = i.ensure_web_server_started(&id) {
                             i.web.set_temp_ports(&id, None);
                             i.services.record_start_failure(&id, e.to_string());
                             return Err(e);
+                        }
+                        if !i.web.is_running_id(&id) {
+                            i.web.set_temp_ports(&id, None);
+                            let msg =
+                                format!("{id} did not start on temporary ports {http} / {https}.");
+                            i.services.record_start_failure(&id, msg.clone());
+                            return Err(CoreError::ServiceError(msg));
                         }
                         i.services.clear_start_failure(&id);
                         crate::lan::restore_always(i);
