@@ -5,6 +5,9 @@ import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { type Diagnostic, type PortConflictInfo, runCommand } from '@/core'
+import { notify } from '@/lib/notify'
+
+const TEMP_PORT_START_TIMEOUT_MS = 20_000
 
 export function PortConflictDialog({
   info,
@@ -20,7 +23,7 @@ export function PortConflictDialog({
   onFreed: (port: number) => Promise<void> | void
   onUseTempPort: (port: number) => Promise<void> | void
 }) {
-  const [busy, setBusy] = useState<'free' | 'temp' | null>(null)
+  const [busy, setBusy] = useState<'free' | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
@@ -46,46 +49,89 @@ export function PortConflictDialog({
   const canUseTemp = info.next_available_port !== null
   const tempPort = info.next_available_port
 
+  function handleClose() {
+    setError(null)
+    setBusy(null)
+    onClose()
+  }
+
   async function handleFreePort() {
     if (!info || !canFree) return
+    const port = info.port
+    const name = serviceName
     setBusy('free')
     setError(null)
+    const handle = notify.progress(`Freeing port ${port}`, 'Waiting for Windows administrator approval (UAC)…')
     try {
-      await runCommand({ type: 'free_port', port: info.port })
-      await onFreed(info.port)
+      await runCommand({ type: 'free_port', port })
+      handle.update({ statusText: `Restarting ${name} on port ${port}…` })
+      await onFreed(port)
+      handle.success(`${name} started on port ${port}.`)
       onClose()
     } catch (err) {
       const diag = err as Partial<Diagnostic>
-      setError(diag?.cause || diag?.problem || (err instanceof Error ? err.message : String(err)))
+      const msg = diag?.cause || diag?.problem || (err instanceof Error ? err.message : String(err))
+      handle.error(`Could not free port ${port}.`, { details: msg })
+      setError(msg)
     } finally {
       setBusy(null)
     }
   }
 
-  async function handleTempPort() {
+  function handleTempPort() {
     if (!info || tempPort === null) return
-    setBusy('temp')
-    setError(null)
-    try {
-      await onUseTempPort(tempPort)
-      onClose()
-    } catch (err) {
-      const diag = err as Partial<Diagnostic>
-      setError(diag?.cause || diag?.problem || (err instanceof Error ? err.message : String(err)))
-    } finally {
-      setBusy(null)
-    }
+    const originalPort = info.port
+    const nextPort = tempPort
+    const name = serviceName
+    const timeoutSec = Math.round(TEMP_PORT_START_TIMEOUT_MS / 1000)
+
+    // Close immediately so the dialog never blocks the app; track progress in notifications.
+    handleClose()
+
+    const handle = notify.progress(
+      `Starting ${name} on temporary port ${nextPort}`,
+      `Original port ${originalPort} is in use. Starting in the background (timeout ${timeoutSec}s)…`,
+    )
+    let seconds = 0
+    const tick = window.setInterval(() => {
+      seconds += 1
+      handle.update({
+        statusText: `Waiting for ${name} on port ${nextPort}… (${seconds}s / ${timeoutSec}s)`,
+      })
+    }, 1000)
+
+    let timeoutId: number | undefined
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = window.setTimeout(() => {
+        reject(
+          new Error(
+            `${name} did not finish starting on port ${nextPort} within ${timeoutSec}s. Check the service logs or stop the conflicting process in the other Windows account.`,
+          ),
+        )
+      }, TEMP_PORT_START_TIMEOUT_MS)
+    })
+
+    void Promise.race([Promise.resolve(onUseTempPort(nextPort)), timeoutPromise])
+      .then(() => {
+        handle.success(`${name} started on ${originalPort} → ${nextPort} (temp).`)
+      })
+      .catch((err) => {
+        const diag = err as Partial<Diagnostic>
+        const msg = diag?.cause || diag?.problem || (err instanceof Error ? err.message : String(err))
+        handle.error(`${name} failed to start on temporary port ${nextPort}.`, {
+          details: msg,
+        })
+      })
+      .finally(() => {
+        window.clearInterval(tick)
+        if (timeoutId !== undefined) window.clearTimeout(timeoutId)
+      })
   }
 
   return (
     <Dialog
       open
-      onClose={() => {
-        if (!busy) {
-          setError(null)
-          onClose()
-        }
-      }}
+      onClose={handleClose}
       title={`Port ${info.port} is in use`}
     >
       <div className="space-y-4">
@@ -106,13 +152,11 @@ export function PortConflictDialog({
           </div>
         </div>
 
-        {busy && (
+        {busy === 'free' && (
           <div className="flex items-center gap-2.5 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
             <Spinner className="size-3.5 shrink-0" />
             <span>
-              {busy === 'temp'
-                ? `Starting ${serviceName} on temporary port ${tempPort}…${elapsed > 0 ? ` (${elapsed}s)` : ''}`
-                : `Waiting for Windows administrator approval (UAC) to close port ${info.port}…${elapsed > 0 ? ` (${elapsed}s)` : ''}`}
+              {`Waiting for Windows administrator approval (UAC) to close port ${info.port}…${elapsed > 0 ? ` (${elapsed}s)` : ''}`}
             </span>
           </div>
         )}
@@ -124,7 +168,7 @@ export function PortConflictDialog({
         )}
 
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button variant="ghost" size="sm" disabled={busy !== null} onClick={onClose}>
+          <Button variant="ghost" size="sm" onClick={handleClose}>
             Cancel
           </Button>
           {canUseTemp && tempPort !== null && (
@@ -134,8 +178,7 @@ export function PortConflictDialog({
               disabled={busy !== null}
               onClick={handleTempPort}
             >
-              {busy === 'temp' && <Spinner className="size-3.5" />}
-              {busy === 'temp' ? 'Starting…' : `Use next available port (${tempPort})`}
+              {`Use next available port (${tempPort})`}
             </Button>
           )}
           {canFree && (

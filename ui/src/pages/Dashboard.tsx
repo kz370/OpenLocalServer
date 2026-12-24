@@ -593,9 +593,15 @@ export function DashboardPage({
 
 /** Port column tooltip: web server HTTP port or background service port. */
 function servicePortTitle(s: ServiceStatus, sites?: number): string {
-  if (s.kind !== 'web') return `Port ${s.port}`
-  if (sites === 0) return `HTTP port ${s.port} — no sites assigned to ${s.name} yet`
-  return `HTTP port ${s.port} — ${sites} site${sites === 1 ? '' : 's'} on ${s.name}`
+  const isTemp = s.port !== null && s.original_port != null && s.original_port !== s.port
+  if (s.kind !== 'web') {
+    return isTemp ? `Temporary port ${s.port} (original ${s.original_port})` : `Port ${s.port}`
+  }
+  const portPart = isTemp
+    ? `Temporary HTTP port ${s.port} (original ${s.original_port})`
+    : `HTTP port ${s.port}`
+  if (sites === 0) return `${portPart} — no sites assigned to ${s.name} yet`
+  return `${portPart} — ${sites} site${sites === 1 ? '' : 's'} on ${s.name}`
 }
 
 const COLLAPSED_STORAGE_KEY = 'ols:dashboard:services:collapsed'
@@ -756,7 +762,7 @@ function ServicesWidget({
                     return (
                       <div
                         key={s.id}
-                        className="grid grid-cols-[1fr_64px_138px] items-center gap-2 px-3 h-10 border-t border-border/60 transition-colors hover:bg-muted/25 min-w-0 select-none"
+                        className="grid grid-cols-[1fr_minmax(64px,auto)_138px] items-center gap-2 px-3 h-10 border-t border-border/60 transition-colors hover:bg-muted/25 min-w-0 select-none"
                       >
                         {/* Col 1: Icon + Name */}
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -775,12 +781,20 @@ function ServicesWidget({
                           {s.sleeping && <Moon className="size-3 shrink-0 text-muted-foreground" aria-label="Sleeping" />}
                         </div>
 
-                        {/* Col 2: Port: fixed ~64px, right-aligned, monospace */}
+                        {/* Col 2: Port */}
                         <span
-                          className="font-mono text-xs tabular-nums text-muted-foreground/80 text-right truncate"
+                          className="font-mono text-xs tabular-nums text-muted-foreground/80 text-right whitespace-nowrap"
                           title={servicePortTitle(s, webSites.get(s.id))}
                         >
-                          {s.port === null ? '—' : s.port}
+                          {s.port === null ? (
+                            '—'
+                          ) : s.original_port != null && s.original_port !== s.port ? (
+                            <span className="font-medium text-amber-600 dark:text-amber-400">
+                              {s.original_port} → {s.port} (temp)
+                            </span>
+                          ) : (
+                            s.port
+                          )}
                         </span>
 
                         {/* Col 3: 4 action slots (fixed 30px each, 6px gap = 138px) */}

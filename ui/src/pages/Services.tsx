@@ -1,10 +1,11 @@
-import { ExternalLink, FileText, Moon, Play, RefreshCw, RotateCw } from 'lucide-react'
+import { ExternalLink, FileText, Moon, Play, RefreshCw, RotateCw, Wrench } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { PageLayout } from '@/components/PageLayout'
 import { CustomServices } from '@/components/CustomServices'
 import { ErrorCard } from '@/components/ErrorCard'
 import { PortConflictDialog } from '@/components/PortConflictDialog'
+import { Spinner } from '@/components/Spinner'
 import { asDiagnostic } from '@/lib/diagnostic'
 import { ServiceIconAction } from '@/components/ServiceIconAction'
 import { StopIcon } from '@/components/StopIcon'
@@ -222,7 +223,7 @@ function ServiceTable({
   onError: (e: Diagnostic) => void
   /** Opens "Sleep when unused" for a service that supports it. */
   onIdle?: (s: ServiceStatus) => void
-  onResolvePort: (s: ServiceStatus, port: number) => void
+  onResolvePort: (s: ServiceStatus, port: number) => Promise<void> | void
   portLabel?: (s: ServiceStatus) => string
 }) {
   return (
@@ -291,7 +292,6 @@ function ServiceTable({
                 <span className="flex flex-wrap items-center gap-1.5">
                   <Badge variant="success">● Running</Badge>
                   {s.healthy === false && <Badge variant="warning">not answering</Badge>}
-                  {s.port_status === 'in_use' && <Badge variant="warning">port in use</Badge>}
                   {s.kind === 'web' && (s.sites ?? 0) === 0 && <Badge variant="outline">no sites</Badge>}
                 </span>
               ) : state === 'error' ? (
@@ -398,8 +398,9 @@ function ServiceTable({
 }
 
 /** Who holds this port (best-effort via netstat). Propose, never kill blindly. */
-function PortHolder({ port, onResolve }: { port: number; onResolve: () => void }) {
+function PortHolder({ port, onResolve }: { port: number; onResolve: () => Promise<void> | void }) {
   const [holder, setHolder] = useState<PortStatus | null>(null)
+  const [resolving, setResolving] = useState(false)
   useEffect(() => {
     let alive = true
     const tick = () => {
@@ -433,10 +434,15 @@ function PortHolder({ port, onResolve }: { port: number; onResolve: () => void }
       </span>
       <button
         type="button"
-        onClick={onResolve}
-        className="cursor-pointer font-medium text-primary hover:underline"
+        disabled={resolving}
+        onClick={() => {
+          setResolving(true)
+          void Promise.resolve(onResolve()).finally(() => setResolving(false))
+        }}
+        className="inline-flex cursor-pointer items-center gap-1 font-medium text-primary hover:underline disabled:cursor-wait disabled:opacity-70"
       >
-        Resolve…
+        {resolving ? <Spinner className="size-3" /> : <Wrench className="size-3" />}
+        {resolving ? 'Checking…' : 'Resolve…'}
       </button>
     </span>
   )

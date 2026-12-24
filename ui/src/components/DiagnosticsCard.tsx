@@ -57,6 +57,7 @@ export function DiagnosticsCard({
   const [now, setNow] = useState<number>(() => Date.now())
   const [expanded, setExpanded] = useState(false)
   const [portConflict, setPortConflict] = useState<{ serviceId: string; serviceName: string; info: PortConflictInfo } | null>(null)
+  const [resolvingId, setResolvingId] = useState<string | null>(null)
   const { busy, run } = useAction()
 
   async function resolvePortFromFinding(f: Finding) {
@@ -66,6 +67,7 @@ export function DiagnosticsCard({
       return
     }
     const port = Number(m[1])
+    setResolvingId(f.id)
     try {
       const [infoRes, dashRes] = await Promise.all([
         runCommand({ type: 'inspect_port_conflict', port }),
@@ -80,6 +82,8 @@ export function DiagnosticsCard({
       }
     } catch {
       onNavigate?.('services')
+    } finally {
+      setResolvingId(null)
     }
   }
   const startingServices = useStartingServices()
@@ -430,10 +434,12 @@ export function DiagnosticsCard({
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-6 px-2 text-[11px] shrink-0"
+                  disabled={resolvingId === f.id}
+                  className="h-6 gap-1 px-2 text-[11px] shrink-0"
                   onClick={() => void resolvePortFromFinding(f)}
                 >
-                  Resolve…
+                  {resolvingId === f.id ? <Spinner className="size-3" /> : <Wrench className="size-3" />}
+                  {resolvingId === f.id ? 'Checking…' : 'Resolve…'}
                 </Button>
               )}
             </span>

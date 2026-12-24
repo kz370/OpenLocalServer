@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Lock, Play, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react'
+import { AlertTriangle, Check, Lock, Play, RefreshCw, RotateCcw, ShieldCheck, Trash2, Wrench } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
 import { PageLayout } from '@/components/PageLayout'
@@ -158,18 +158,24 @@ export function WebServerPage({
   const [certDetail, setCertDetail] = useState<CertInfo | null>(null)
   const [savedWhileStopped, setSavedWhileStopped] = useState(false)
   const [portConflict, setPortConflict] = useState<{ serviceId: string; serviceName: string; info: PortConflictInfo } | null>(null)
+  const [resolvingConflict, setResolvingConflict] = useState<string | null>(null)
 
   async function resolveConflict(conflictText: string) {
     const m = conflictText.match(/\bport\s+(\d+)\b/i)
     if (!m || !status) return
     const port = Number(m[1])
-    const res = await runCommand({ type: 'inspect_port_conflict', port }).catch(() => null)
-    if (res?.type === 'port_conflict' && res.info.status.status === 'in_use') {
-      const serverId = status.default_server || 'nginx'
-      const serverName = status.servers.find((s) => s.id === serverId)?.name ?? serverId
-      setPortConflict({ serviceId: serverId, serviceName: serverName, info: res.info })
-    } else {
-      await refresh()
+    setResolvingConflict(conflictText)
+    try {
+      const res = await runCommand({ type: 'inspect_port_conflict', port }).catch(() => null)
+      if (res?.type === 'port_conflict' && res.info.status.status === 'in_use') {
+        const serverId = status.default_server || 'nginx'
+        const serverName = status.servers.find((s) => s.id === serverId)?.name ?? serverId
+        setPortConflict({ serviceId: serverId, serviceName: serverName, info: res.info })
+      } else {
+        await refresh()
+      }
+    } finally {
+      setResolvingConflict(null)
     }
   }
 
@@ -406,8 +412,15 @@ export function WebServerPage({
                     ? c
                     : `${c}. Resolve the conflict or pick other ports below.`}
                 </span>
-                <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs shrink-0" onClick={() => void resolveConflict(c)}>
-                  Resolve…
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={resolvingConflict === c}
+                  className="h-7 gap-1 px-2.5 text-xs shrink-0"
+                  onClick={() => void resolveConflict(c)}
+                >
+                  {resolvingConflict === c ? <Spinner className="size-3" /> : <Wrench className="size-3" />}
+                  {resolvingConflict === c ? 'Checking…' : 'Resolve…'}
                 </Button>
               </div>
             ))}
