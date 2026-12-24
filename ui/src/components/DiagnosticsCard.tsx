@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { asDiagnostic } from '@/lib/diagnostic'
 import { type Diagnostic, type Finding, type HealthItem, type PortConflictInfo, runCommand, runCommandWithin } from '@/core'
+import { type CompanionPortMove, inspectPortConflictWithCompanion } from '@/lib/portConflict'
 import {
   DIAGNOSTICS_POLL_INTERVAL_MS,
   buildDiagnosticsBarFindings,
@@ -56,7 +57,7 @@ export function DiagnosticsCard({
   const [lastChecked, setLastChecked] = useState<number | null>(null)
   const [now, setNow] = useState<number>(() => Date.now())
   const [expanded, setExpanded] = useState(false)
-  const [portConflict, setPortConflict] = useState<{ serviceId: string; serviceName: string; info: PortConflictInfo } | null>(null)
+  const [portConflict, setPortConflict] = useState<{ serviceId: string; serviceName: string; info: PortConflictInfo; companion: CompanionPortMove | null } | null>(null)
   const [resolvingId, setResolvingId] = useState<string | null>(null)
   const { busy, run } = useAction()
 
@@ -70,14 +71,12 @@ export function DiagnosticsCard({
     const port = Number(m[1])
     setResolvingId(f.id)
     try {
-      const [infoRes, dashRes] = await Promise.all([
-        runCommand({ type: 'inspect_port_conflict', port }),
-        runCommand({ type: 'get_dashboard' }).catch(() => null),
-      ])
-      if (infoRes.type === 'port_conflict' && infoRes.info.status.status === 'in_use') {
-        const defaultWeb = dashRes?.type === 'dashboard' ? dashRes.data.web.default_server : 'nginx'
+      const dashRes = await runCommand({ type: 'get_dashboard' }).catch(() => null)
+      const defaultWeb = dashRes?.type === 'dashboard' ? dashRes.data.web.default_server : 'nginx'
+      const state = await inspectPortConflictWithCompanion(port, defaultWeb)
+      if (state) {
         const webName = defaultWeb.charAt(0).toUpperCase() + defaultWeb.slice(1)
-        setPortConflict({ serviceId: defaultWeb, serviceName: webName, info: infoRes.info })
+        setPortConflict({ serviceId: defaultWeb, serviceName: webName, ...state })
       } else {
         await scan()
       }
@@ -455,6 +454,7 @@ export function DiagnosticsCard({
     )}
     <PortConflictDialog
       info={portConflict?.info ?? null}
+      companion={portConflict?.companion ?? null}
       serviceId={portConflict?.serviceId}
       serviceName={portConflict?.serviceName ?? 'Web server'}
       onClose={() => setPortConflict(null)}

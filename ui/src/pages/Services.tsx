@@ -27,6 +27,7 @@ import {
   type ServiceStatus,
   runCommand,
 } from '@/core'
+import { type CompanionPortMove, inspectPortConflictWithCompanion } from '@/lib/portConflict'
 import { createPersistentCache } from '@/lib/cache'
 import {
   notifyManualStartFailure,
@@ -43,14 +44,14 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
   const [services, setServices] = useState<ServiceStatus[]>(servicesListCache.get)
   const [error, setError] = useState<Diagnostic | null>(null)
   const [idleFor, setIdleFor] = useState<ServiceStatus | null>(null)
-  const [conflict, setConflict] = useState<{ service: ServiceStatus; info: PortConflictInfo } | null>(null)
+  const [conflict, setConflict] = useState<{ service: ServiceStatus; info: PortConflictInfo; companion: CompanionPortMove | null } | null>(null)
   const serviceStatuses = useServiceStatuses()
 
   async function openConflict(service: ServiceStatus, port: number) {
     try {
-      const r = await runCommand({ type: 'inspect_port_conflict', port })
-      if (r.type === 'port_conflict' && r.info.status.status === 'in_use') {
-        setConflict({ service, info: r.info })
+      const state = await inspectPortConflictWithCompanion(port, service.id)
+      if (state) {
+        setConflict({ service, ...state })
       }
     } catch (err) {
       setError(asDiagnostic(err))
@@ -187,6 +188,7 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
       <IdleDialog service={idleFor} onClose={() => setIdleFor(null)} onError={setError} />
       <PortConflictDialog
         info={conflict?.info ?? null}
+        companion={conflict?.companion ?? null}
         serviceId={conflict?.service.id}
         serviceName={conflict?.service.name ?? ''}
         serviceKind={conflict?.service.kind ?? ''}

@@ -6,27 +6,20 @@ import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { type Diagnostic, type PortConflictInfo, runCommand } from '@/core'
 import { notify } from '@/lib/notify'
+import type { CompanionPortMove } from '@/lib/portConflict'
 
 const TEMP_PORT_START_TIMEOUT_MS = 20_000
-const WEB_SERVER_IDS = new Set(['nginx', 'apache', 'caddy'])
-
-interface CompanionPortMove {
-  primaryLabel: string
-  secondaryLabel: string
-  port: number
-  nextPort: number
-  alsoInUse: boolean
-}
 
 export function PortConflictDialog({
   info,
-  serviceId,
+  companion = null,
   serviceName,
   onClose,
   onFreed,
   onUseTempPort,
 }: {
   info: PortConflictInfo | null
+  companion?: CompanionPortMove | null
   serviceId?: string
   serviceName: string
   serviceKind?: string
@@ -37,55 +30,11 @@ export function PortConflictDialog({
   const [busy, setBusy] = useState<'free' | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const [companion, setCompanion] = useState<CompanionPortMove | null>(null)
 
   useEffect(() => {
     setError(null)
     setElapsed(0)
-    setCompanion(null)
-    if (!info || !serviceId) return
-    let alive = true
-    const primaryNext = info.next_available_port
-    const loadCompanion = async () => {
-      if (WEB_SERVER_IDS.has(serviceId)) {
-        const dash = await runCommand({ type: 'get_dashboard' }).catch(() => null)
-        if (!alive || dash?.type !== 'dashboard') return
-        const srv = dash.data.web.servers.find((s) => s.id === serviceId)
-        const httpsPort = srv?.https_port ?? dash.data.web.https_port
-        if (!httpsPort || httpsPort === info.port) return
-        const res = await runCommand({ type: 'inspect_port_conflict', port: httpsPort }).catch(() => null)
-        if (!alive || res?.type !== 'port_conflict') return
-        const alsoInUse = res.info.status.status === 'in_use'
-        if (alsoInUse || httpsPort === primaryNext) {
-          const nextPort = res.info.next_available_port ?? httpsPort + 1
-          setCompanion({
-            primaryLabel: 'HTTP',
-            secondaryLabel: 'HTTPS',
-            port: httpsPort,
-            nextPort,
-            alsoInUse,
-          })
-        }
-      } else if (serviceId === 'mailpit') {
-        const smtpPort = 1025
-        const res = await runCommand({ type: 'inspect_port_conflict', port: smtpPort }).catch(() => null)
-        if (!alive || res?.type !== 'port_conflict') return
-        const alsoInUse = res.info.status.status === 'in_use'
-        const nextPort = res.info.next_available_port ?? smtpPort + 1
-        setCompanion({
-          primaryLabel: 'UI',
-          secondaryLabel: 'SMTP',
-          port: smtpPort,
-          nextPort,
-          alsoInUse,
-        })
-      }
-    }
-    void loadCompanion()
-    return () => {
-      alive = false
-    }
-  }, [info, serviceId])
+  }, [info?.port])
 
   useEffect(() => {
     if (!busy) {

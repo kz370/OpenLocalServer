@@ -17,6 +17,7 @@ import { NumberInput } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { type CertInfo, type DomainSummary, type PortConflictInfo, type ServerPorts, type WebConfig, type WebStatus, runCommand } from '@/core'
 import { confirmAction, confirmThen } from '@/lib/confirm'
+import { type CompanionPortMove, inspectPortConflictWithCompanion } from '@/lib/portConflict'
 import { useWeb } from '@/lib/web'
 import { waitForWebStopped } from '@/lib/wait'
 import { ConfigPage } from '@/pages/Config'
@@ -157,7 +158,7 @@ export function WebServerPage({
   const [tab, setTab] = useState<'server' | 'config' | 'certs'>(initialTab)
   const [certDetail, setCertDetail] = useState<CertInfo | null>(null)
   const [savedWhileStopped, setSavedWhileStopped] = useState(false)
-  const [portConflict, setPortConflict] = useState<{ serviceId: string; serviceName: string; info: PortConflictInfo } | null>(null)
+  const [portConflict, setPortConflict] = useState<{ serviceId: string; serviceName: string; info: PortConflictInfo; companion: CompanionPortMove | null } | null>(null)
   const [resolvingConflict, setResolvingConflict] = useState<string | null>(null)
 
   async function resolveConflict(conflictText: string) {
@@ -166,11 +167,11 @@ export function WebServerPage({
     const port = Number(m[1])
     setResolvingConflict(conflictText)
     try {
-      const res = await runCommand({ type: 'inspect_port_conflict', port }).catch(() => null)
-      if (res?.type === 'port_conflict' && res.info.status.status === 'in_use') {
-        const serverId = status.default_server || 'nginx'
+      const serverId = status.default_server || 'nginx'
+      const state = await inspectPortConflictWithCompanion(port, serverId)
+      if (state) {
         const serverName = status.servers.find((s) => s.id === serverId)?.name ?? serverId
-        setPortConflict({ serviceId: serverId, serviceName: serverName, info: res.info })
+        setPortConflict({ serviceId: serverId, serviceName: serverName, ...state })
       } else {
         await refresh()
       }
@@ -615,6 +616,7 @@ export function WebServerPage({
 
       <PortConflictDialog
         info={portConflict?.info ?? null}
+        companion={portConflict?.companion ?? null}
         serviceId={portConflict?.serviceId}
         serviceName={portConflict?.serviceName ?? 'Web server'}
         onClose={() => setPortConflict(null)}

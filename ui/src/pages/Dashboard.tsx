@@ -8,6 +8,7 @@ import { useDashboardSecurity } from '@/lib/dashboardSecurity'
 import { ErrorCard } from '@/components/ErrorCard'
 import { PortConflictDialog } from '@/components/PortConflictDialog'
 import { asDiagnostic } from '@/lib/diagnostic'
+import { type CompanionPortMove, inspectPortConflictWithCompanion } from '@/lib/portConflict'
 import { Spinner } from '@/components/Spinner'
 import { StopIcon } from '@/components/StopIcon'
 import { ServiceMark } from '@/components/TechIcon'
@@ -68,7 +69,7 @@ export function DashboardPage({
   const [accessLines, setAccessLines] = useState<string[]>(accessLinesCache.get)
   const serviceStatuses = useServiceStatuses()
   const [startInfoOpen, setStartInfoOpen] = useState(() => takePendingStartAllInfo())
-  const [portConflict, setPortConflict] = useState<{ service: ServiceStatus; info: PortConflictInfo } | null>(null)
+  const [portConflict, setPortConflict] = useState<{ service: ServiceStatus; info: PortConflictInfo; companion: CompanionPortMove | null } | null>(null)
   useEffect(() => onOpenStartAllInfo(() => setStartInfoOpen(true)), [])
 
   const action = useAction()
@@ -138,9 +139,9 @@ export function DashboardPage({
           s.port !== null &&
           /port\s+\d+.*in use/i.test(`${diag.problem} ${diag.cause}`)
         if (isPortBusy && s.port !== null) {
-          const r = await runCommand({ type: 'inspect_port_conflict', port: s.port }).catch(() => null)
-          if (r?.type === 'port_conflict' && r.info.status.status === 'in_use') {
-            setPortConflict({ service: s, info: r.info })
+          const state = await inspectPortConflictWithCompanion(s.port, s.id)
+          if (state) {
+            setPortConflict({ service: s, ...state })
             return
           }
         }
@@ -574,6 +575,7 @@ export function DashboardPage({
     </div>
     <PortConflictDialog
       info={portConflict?.info ?? null}
+      companion={portConflict?.companion ?? null}
       serviceId={portConflict?.service.id}
       serviceName={portConflict?.service.name ?? ''}
       onClose={() => setPortConflict(null)}
