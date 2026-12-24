@@ -213,6 +213,36 @@ fn normalize_port_numbers(s: &str) -> String {
     re.replace_all(s, "${1}<PORT>").into_owned()
 }
 
+/// Rewrites only `listen ...:<port>` lines matching `configured` (or `80`/`443`) to `target`
+/// so drifted or manual site configs stay reachable on temporary (or restored normal) ports
+/// without clobbering custom directives or LAN listen ports.
+fn rewrite_listen_ports(
+    existing: &str,
+    configured: crate::web::ServerPorts,
+    target: Ports,
+) -> String {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let re = RE.get_or_init(|| {
+        regex::Regex::new(r"(?m)^(\s*listen\s+(?:\S+:)?)(\d+)([^\r\n;]*;)").unwrap()
+    });
+    re.replace_all(existing, |caps: &regex::Captures| {
+        let prefix = &caps[1];
+        let rest = &caps[3];
+        let Ok(cur) = caps[2].parse::<u16>() else {
+            return caps[0].to_string();
+        };
+        let is_ssl = rest.contains("ssl");
+        if is_ssl && (cur == configured.https || cur == 443) {
+            format!("{prefix}{}{rest}", target.https)
+        } else if !is_ssl && (cur == configured.http || cur == 80) {
+            format!("{prefix}{}{rest}", target.http)
+        } else {
+            caps[0].to_string()
+        }
+    })
+    .into_owned()
+}
+
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -975,9 +1005,15 @@ impl WebManager {
             let known_hash = d.generated_hashes.get(server.id());
 
             let content = match (d.ownership, &on_disk) {
-                // The user owns this file: never rewrite it once it exists.
+                // The user owns this file: preserve all custom directives, updating only
+                // the `listen` port numbers if switching to/from temporary ports.
                 (Ownership::Manual, Some(existing)) => {
-                    report.unchanged.push(d.hostname.clone());
+                    let patched = rewrite_listen_ports(existing, configured, ports);
+                    if patched != *existing {
+                        plan.push((path, patched, None));
+                    } else {
+                        report.unchanged.push(d.hostname.clone());
+                    }
                     if !using_temp_ports {
                         new_hashes.push((d.hostname.clone(), sha_hex(existing)));
                     }
@@ -990,6 +1026,12 @@ impl WebManager {
                     normalize_port_numbers(existing) == normalize_port_numbers(&content);
                 let drifted = sha_hex(existing) != *known && !port_only_diff;
                 if drifted && !ctx.overwrite.contains(&d.hostname) {
+                    // Preserve the user's drifted content, but still update `listen` ports
+                    // so the site remains reachable on temporary (or restored normal) ports.
+                    let patched = rewrite_listen_ports(existing, configured, ports);
+                    if patched != *existing {
+                        plan.push((path, patched, None));
+                    }
                     report.drifted.push(d.hostname.clone());
                     continue;
                 }
