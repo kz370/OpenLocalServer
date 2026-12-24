@@ -232,9 +232,10 @@ fn rewrite_listen_ports(
             return caps[0].to_string();
         };
         let is_ssl = rest.contains("ssl");
-        if is_ssl && (cur == configured.https || cur == 443) {
+        let is_vhost_bind = prefix.contains("0.0.0.0:") || prefix.contains("[::]:");
+        if is_ssl && (cur == configured.https || cur == 443 || is_vhost_bind) {
             format!("{prefix}{}{rest}", target.https)
-        } else if !is_ssl && (cur == configured.http || cur == 80) {
+        } else if !is_ssl && (cur == configured.http || cur == 80 || is_vhost_bind) {
             format!("{prefix}{}{rest}", target.http)
         } else {
             caps[0].to_string()
