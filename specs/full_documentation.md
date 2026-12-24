@@ -22,7 +22,7 @@ State: `Arc<Inner>` shared across threads; lock order domains-first. ProcessSupe
 
 Privilege model: main app never elevated. `ols-helper` closed set (hosts-apply/remove, nrpt-add/remove, install-service) via UAC (direct Win32 `ShellExecuteExW` with `runas`) or LocalSystem pipe service with SDDL lock. Elevation runs natively without invoking PowerShell, eliminating process overhead, argument quoting discrepancies, and PATH lookup failures. System binaries (powershell.exe, cmd.exe, netstat, tasklist, taskkill, netsh) resolve directly via `GetSystemDirectoryW` (%SystemRoot%\System32).
 
-Helper pipe calls are bounded: a request waits at most 10s for the service's reply, then falls back to running the change un-elevated/elevated. A wedged or killed `ols-helper` must never block the caller indefinitely — `apply_web` waits on the helper, and an unbounded wait there froze the web state lock and with it every command in the app.
+Helper pipe calls are bounded: opening the single-instance pipe retries on Windows `ERROR_PIPE_BUSY` (`231`) for up to 3s (50ms intervals) and distinguishes busy from missing (`ERROR_FILE_NOT_FOUND`, `2`), so concurrent OLS instances across two Windows accounts never trigger a false `install-service` UAC prompt; a request then waits at most 10s for the service's reply. A wedged or killed `ols-helper` must never block the caller indefinitely — `apply_web` waits on the helper, and an unbounded wait there froze the web state lock and with it every command in the app.
 
 ## 3. Modules
 ### 3.1 System core
