@@ -57,6 +57,12 @@ pub struct CertInfo {
 pub struct CaInfo {
     pub exists: bool,
     pub trusted: bool,
+    #[serde(default)]
+    pub trusted_current_user: bool,
+    #[serde(default)]
+    pub trusted_all_users: bool,
+    #[serde(default)]
+    pub can_trust_all_users: bool,
     pub common_name: String,
     pub cert_path: String,
 }
@@ -105,9 +111,18 @@ impl CertificateManager {
     }
 
     pub fn ca_info(&self) -> CaInfo {
+        let exists = self.ca.exists();
+        let trust = if exists {
+            self.ca.trust_state()
+        } else {
+            crate::ca::CaTrustState::default()
+        };
         CaInfo {
-            exists: self.ca.exists(),
-            trusted: self.ca.exists() && self.ca.is_trusted(),
+            exists,
+            trusted: trust.any(),
+            trusted_current_user: trust.current_user,
+            trusted_all_users: trust.all_users,
+            can_trust_all_users: crate::ca::is_admin_account(),
             common_name: CA_COMMON_NAME.to_string(),
             cert_path: self.ca.ca_cert_pem_path().display().to_string(),
         }

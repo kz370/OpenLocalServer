@@ -155,6 +155,8 @@ export type CoreCommand =
   | { type: 'get_ca_info' }
   | { type: 'trust_ca' }
   | { type: 'untrust_ca' }
+  | { type: 'trust_ca_all_users' }
+  | { type: 'untrust_ca_all_users' }
   | { type: 'list_certificates' }
   | { type: 'regenerate_certificate'; hostname: string }
   | { type: 'revoke_certificate'; hostname: string }

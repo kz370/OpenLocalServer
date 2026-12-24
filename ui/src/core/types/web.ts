@@ -50,6 +50,8 @@ export interface Domain {
   ddns_last_synced_at?: number | null
   /** §166: the Docker container this proxy site points at. */
   docker?: DockerLink | null
+  /** OS username that created this site (when recorded, v2.16.0+). */
+  created_by?: string | null
 }
 
 export interface DdnsSyncResult {
@@ -99,6 +101,8 @@ export interface DomainSummary {
   broadcast_url?: string | null
   /** Additional domain aliases pointing to this site. */
   aliases?: string[]
+  /** OS username that created this site (when recorded, v2.16.0+). */
+  created_by?: string | null
   /** §178: shared on the local network (Open on my phone). */
   lan?: boolean
   /** Dynamic DNS provider: cloudflare, duckdns, or custom. */
@@ -166,6 +170,9 @@ export interface ApplyReport {
 export interface CaInfo {
   exists: boolean
   trusted: boolean
+  trusted_current_user?: boolean
+  trusted_all_users?: boolean
+  can_trust_all_users?: boolean
   common_name: string
   cert_path: string
 }

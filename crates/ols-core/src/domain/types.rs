@@ -250,6 +250,9 @@ pub struct Domain {
     /// `upstream_port` in step with the container's published port.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub docker: Option<DockerLink>,
+    /// OS username that created this site (informational; absent on sites created before v2.16.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_by: Option<String>,
 }
 
 /// §166: which container (and which of its ports) a site serves.
@@ -323,6 +326,7 @@ impl Default for Domain {
             ddns_last_ip: None,
             ddns_last_synced_at: None,
             docker: None,
+            created_by: None,
         }
     }
 }

@@ -12,9 +12,22 @@ use rcgen::{
 
 use crate::paths::AppPaths;
 
+/// Trust state across Windows certificate stores.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CaTrustState {
+    pub current_user: bool,
+    pub all_users: bool,
+}
+
+impl CaTrustState {
+    pub fn any(self) -> bool {
+        self.current_user || self.all_users
+    }
+}
+
 /// Last answer of the trust-store probe (Windows) so status polling doesn't spawn certutil each time.
 #[cfg(windows)]
-static TRUST_CACHE: std::sync::Mutex<Option<(std::time::Instant, bool)>> =
+static TRUST_CACHE: std::sync::Mutex<Option<(std::time::Instant, CaTrustState)>> =
     std::sync::Mutex::new(None);
 
 pub struct LocalCa {
@@ -181,7 +194,7 @@ impl LocalCa {
         }
         *TRUST_CACHE.lock().unwrap() = None;
         self.ensure_created()?;
-        let mut cmd = std::process::Command::new("certutil");
+        let mut cmd = std::process::Command::new(certutil_path());
         cmd.args([
             "-user",
             "-addstore",
@@ -196,24 +209,103 @@ impl LocalCa {
             Err(String::from_utf8_lossy(&output.stderr).to_string())
         }
     }
+
+    /// Trusts the CA in the LocalMachine Root store so every Windows account trusts it.
+    /// Restricted to administrator accounts; standard users can use `trust_current_user`.
+    #[cfg(windows)]
+    pub fn trust_local_machine(&self) -> Result<(), String> {
+        if cfg!(test) {
+            return Err("trusting the CA is disabled while running tests".into());
+        }
+        if !is_admin_account() {
+            return Err(
+                "Administrator rights are required to trust the CA for all users. Use Trust CA for your own account instead."
+                    .into(),
+            );
+        }
+        *TRUST_CACHE.lock().unwrap() = None;
+        self.ensure_created()?;
+        let certutil = certutil_path();
+        let cert = self.ca_cert_path().display().to_string();
+        let args = vec!["-addstore".to_string(), "Root".to_string(), cert];
+        if crate::pathmgr::is_elevated() {
+            let mut cmd = std::process::Command::new(&certutil);
+            cmd.args(&args);
+            crate::exec::hide_window(&mut cmd);
+            let output = cmd.output().map_err(|e| e.to_string())?;
+            if !output.status.success() {
+                return Err(String::from_utf8_lossy(&output.stderr).to_string());
+            }
+        } else {
+            crate::elevate::run_elevated_command(&certutil, &args)?;
+        }
+        *TRUST_CACHE.lock().unwrap() = None;
+        if !probe_machine_store() {
+            return Err(
+                "The CA could not be verified in the Local Machine root store after elevation."
+                    .into(),
+            );
+        }
+        Ok(())
+    }
+
+    /// Removes the CA from the LocalMachine Root store. Restricted to administrators.
+    #[cfg(windows)]
+    pub fn untrust_local_machine(&self) -> Result<(), String> {
+        if cfg!(test) {
+            return Err("untrusting the CA is disabled while running tests".into());
+        }
+        if !is_admin_account() {
+            return Err(
+                "Administrator rights are required to remove the CA for all users. Use Untrust for your own account instead."
+                    .into(),
+            );
+        }
+        *TRUST_CACHE.lock().unwrap() = None;
+        let certutil = certutil_path();
+        let args = vec![
+            "-delstore".to_string(),
+            "Root".to_string(),
+            CA_COMMON_NAME.to_string(),
+        ];
+        if crate::pathmgr::is_elevated() {
+            let mut cmd = std::process::Command::new(&certutil);
+            cmd.args(&args);
+            crate::exec::hide_window(&mut cmd);
+            let output = cmd.output().map_err(|e| e.to_string())?;
+            if !output.status.success() {
+                return Err(String::from_utf8_lossy(&output.stdout).to_string());
+            }
+        } else {
+            crate::elevate::run_elevated_command(&certutil, &args)?;
+        }
+        *TRUST_CACHE.lock().unwrap() = None;
+        Ok(())
+    }
 }
 
 impl LocalCa {
-    /// Is the CA currently in the CurrentUser Root store? (§51 trust check)
+    /// Returns whether the CA is trusted in CurrentUser\Root and/or LocalMachine\Root.
     #[cfg(windows)]
-    pub fn is_trusted(&self) -> bool {
+    pub fn trust_state(&self) -> CaTrustState {
         // certutil takes ~100ms and the UI polls this; trust only changes through us, which resets the cache.
-        if let Some((at, trusted)) = *TRUST_CACHE.lock().unwrap() {
+        if let Some((at, state)) = *TRUST_CACHE.lock().unwrap() {
             if at.elapsed() < std::time::Duration::from_secs(30) {
-                return trusted;
+                return state;
             }
         }
-        let mut cmd = std::process::Command::new("certutil");
-        cmd.args(["-user", "-store", "Root", CA_COMMON_NAME]);
-        crate::exec::hide_window(&mut cmd);
-        let trusted = cmd.output().map(|o| o.status.success()).unwrap_or(false);
-        *TRUST_CACHE.lock().unwrap() = Some((std::time::Instant::now(), trusted));
-        trusted
+        let state = CaTrustState {
+            current_user: probe_user_store(),
+            all_users: probe_machine_store(),
+        };
+        *TRUST_CACHE.lock().unwrap() = Some((std::time::Instant::now(), state));
+        state
+    }
+
+    /// Is the CA currently trusted (either CurrentUser\Root or LocalMachine\Root)?
+    #[cfg(windows)]
+    pub fn is_trusted(&self) -> bool {
+        self.trust_state().any()
     }
 
     #[cfg(windows)]
@@ -222,7 +314,7 @@ impl LocalCa {
             return Err("untrusting the CA is disabled while running tests".into());
         }
         *TRUST_CACHE.lock().unwrap() = None;
-        let mut cmd = std::process::Command::new("certutil");
+        let mut cmd = std::process::Command::new(certutil_path());
         cmd.args(["-user", "-delstore", "Root", CA_COMMON_NAME]);
         crate::exec::hide_window(&mut cmd);
         let output = cmd.output().map_err(|e| e.to_string())?;
@@ -233,6 +325,10 @@ impl LocalCa {
         }
     }
 
+    #[cfg(not(windows))]
+    pub fn trust_state(&self) -> CaTrustState {
+        CaTrustState::default()
+    }
     #[cfg(not(windows))]
     pub fn is_trusted(&self) -> bool {
         false
@@ -245,6 +341,72 @@ impl LocalCa {
     pub fn untrust_current_user(&self) -> Result<(), String> {
         Err("trusting the CA is only implemented on Windows so far".into())
     }
+    #[cfg(not(windows))]
+    pub fn trust_local_machine(&self) -> Result<(), String> {
+        Err("machine-wide CA trust is only implemented on Windows so far".into())
+    }
+    #[cfg(not(windows))]
+    pub fn untrust_local_machine(&self) -> Result<(), String> {
+        Err("machine-wide CA trust is only implemented on Windows so far".into())
+    }
+}
+
+#[cfg(windows)]
+fn certutil_path() -> PathBuf {
+    crate::exec::windows_system_dir().join("certutil.exe")
+}
+
+#[cfg(windows)]
+fn probe_user_store() -> bool {
+    let mut cmd = std::process::Command::new(certutil_path());
+    cmd.args(["-user", "-store", "Root", CA_COMMON_NAME]);
+    crate::exec::hide_window(&mut cmd);
+    cmd.output().map(|o| o.status.success()).unwrap_or(false)
+}
+
+#[cfg(windows)]
+fn probe_machine_store() -> bool {
+    let mut cmd = std::process::Command::new(certutil_path());
+    cmd.args(["-store", "Root", CA_COMMON_NAME]);
+    crate::exec::hide_window(&mut cmd);
+    cmd.output().map(|o| o.status.success()).unwrap_or(false)
+}
+
+/// True when the current Windows session is elevated OR belongs to an Administrators account
+/// (a UAC split token with `TokenElevationTypeLimited`). Standard non-admin accounts return false.
+#[cfg(windows)]
+pub fn is_admin_account() -> bool {
+    if crate::pathmgr::is_elevated() {
+        return true;
+    }
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Security::{
+        GetTokenInformation, TokenElevationType, TokenElevationTypeFull, TokenElevationTypeLimited,
+        TOKEN_ELEVATION_TYPE, TOKEN_QUERY,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    unsafe {
+        let mut token: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return false;
+        }
+        let mut elev_type: TOKEN_ELEVATION_TYPE = 0;
+        let mut len: u32 = 0;
+        let ok = GetTokenInformation(
+            token,
+            TokenElevationType,
+            (&mut elev_type as *mut TOKEN_ELEVATION_TYPE).cast(),
+            std::mem::size_of::<TOKEN_ELEVATION_TYPE>() as u32,
+            &mut len,
+        );
+        CloseHandle(token);
+        ok != 0 && (elev_type == TokenElevationTypeLimited || elev_type == TokenElevationTypeFull)
+    }
+}
+
+#[cfg(not(windows))]
+pub fn is_admin_account() -> bool {
+    false
 }
 
 /// Writes a certificate or private key so it inherits the parent folder's ACL.

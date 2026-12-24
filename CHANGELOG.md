@@ -5,12 +5,16 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [2.15.1] — 2026-12-24
+## [2.16.0] — 2026-12-24
 
-Patch release. Full notes: [`release-notes/v2.15.1.md`](./release-notes/v2.15.1.md).
+Minor release. Full notes: [`release-notes/v2.16.0.md`](./release-notes/v2.16.0.md).
+
+### Added
+- Administrators can now trust or untrust the local CA for **all Windows accounts** on the PC (standard users keep per-account **Trust CA**).
+- **Site Settings** now shows **Created by** with the OS user account that created the site.
 
 ### Fixed
-- Fixed Apache failing to start with an access denied error when another Windows account created an HTTPS site on a shared install.
+- Fixed Apache, Nginx, and Caddy failing to start with an access denied error when another Windows account created an HTTPS site on a shared install.
 - New local CA files and site private keys now inherit the certificates folder's permissions instead of being locked to one user.
 - Older certificates and site keys locked by a previous version are automatically unlocked on startup for the user who owns them (or an administrator).
 

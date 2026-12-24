@@ -503,6 +503,8 @@ pub enum CoreCommand {
     GetCaInfo,
     TrustCa,
     UntrustCa,
+    TrustCaAllUsers,
+    UntrustCaAllUsers,
     ListCertificates,
     RegenerateCertificate {
         hostname: String,

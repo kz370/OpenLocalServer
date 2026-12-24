@@ -80,6 +80,25 @@ impl Core {
                         info: i.certs.ca_info(),
                     })
                 }
+                C::TrustCaAllUsers => {
+                    i.certs.ca().ensure_created().map_err(CoreError::WebError)?;
+                    i.certs
+                        .ca()
+                        .trust_local_machine()
+                        .map_err(CoreError::WebError)?;
+                    Ok(R::CaInfo {
+                        info: i.certs.ca_info(),
+                    })
+                }
+                C::UntrustCaAllUsers => {
+                    i.certs
+                        .ca()
+                        .untrust_local_machine()
+                        .map_err(CoreError::WebError)?;
+                    Ok(R::CaInfo {
+                        info: i.certs.ca_info(),
+                    })
+                }
                 C::ListCertificates => Ok(R::Certificates {
                     certs: i.certs.list(),
                 }),

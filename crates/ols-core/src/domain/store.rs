@@ -121,6 +121,13 @@ impl DomainStore {
             return Err(CoreError::DomainError(reason));
         }
         validate_kind(&domain.kind)?;
+        if domain
+            .created_by
+            .as_deref()
+            .is_none_or(|s| s.trim().is_empty())
+        {
+            domain.created_by = current_os_user();
+        }
         self.domains.push(domain.clone());
         self.persist()?;
         Ok(domain)
@@ -154,6 +161,8 @@ impl DomainStore {
             .ok_or_else(|| {
                 CoreError::DomainError(format!("{} is not a known domain", domain.hostname))
             })?;
+        // Preserve the original creator across edits so UI updates never clear or rewrite it.
+        domain.created_by = self.domains[idx].created_by.clone().or(domain.created_by);
         self.domains[idx] = domain.clone();
         self.persist()?;
         Ok(domain)
@@ -593,4 +602,13 @@ pub fn reserved_app_port_label(port: u16) -> Option<&'static str> {
         27017 => Some("MongoDB"),
         _ => None,
     }
+}
+
+/// Returns the current OS username for informational `Domain::created_by` tracking.
+pub(crate) fn current_os_user() -> Option<String> {
+    std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
 }

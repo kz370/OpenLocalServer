@@ -1455,6 +1455,11 @@ export function DomainSettings({
             })}
           </div>
         </Field>
+        {!isNew && (
+          <Field label="Created by" hint="OS user account that created this site.">
+            <Input value={d.created_by || 'Unknown'} readOnly disabled className="max-w-xs" />
+          </Field>
+        )}
       </FormSection>
 
 
