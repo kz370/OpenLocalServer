@@ -1,13 +1,3 @@
-import {
-  autoUpdate,
-  flip,
-  FloatingPortal,
-  offset,
-  shift,
-  useDismiss,
-  useFloating,
-  useInteractions,
-} from '@floating-ui/react'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs'
 import {
@@ -15,6 +5,8 @@ import {
   Archive,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileUp,
   FolderOpen,
   FolderSearch,
@@ -130,16 +122,6 @@ export function DatabasesPage() {
   const [defaultTools, setDefaultTools] = useState<Record<string, string>>(defaultToolsCache.get)
   const [adminerStatus, setAdminerStatus] = useState<AdminerStatus | null>(null)
   const { error, setError } = useAction()
-
-  const { refs, floatingStyles, context } = useFloating({
-    open: tabMenuOpen,
-    onOpenChange: setTabMenuOpen,
-    placement: 'bottom-end',
-    whileElementsMounted: autoUpdate,
-    middleware: [offset(6), flip(), shift({ padding: 8 })],
-  })
-  const dismiss = useDismiss(context)
-  const { getReferenceProps, getFloatingProps } = useInteractions([dismiss])
 
   async function refreshAdminer() {
     const r = await runCommand({ type: 'adminer_status' })
@@ -272,14 +254,11 @@ export function DatabasesPage() {
         />
         <div className="shrink-0 pb-1.5">
           <Button
-            ref={refs.setReference}
             size="sm"
             variant="ghost"
             className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
             title="Show or hide database tabs"
-            {...getReferenceProps({
-              onClick: () => setTabMenuOpen((open) => !open),
-            })}
+            onClick={() => setTabMenuOpen(true)}
           >
             <SlidersHorizontal className="size-3.5" />
             <span>Tabs</span>
@@ -289,51 +268,57 @@ export function DatabasesPage() {
               </Badge>
             )}
           </Button>
-          {tabMenuOpen && (
-            <FloatingPortal>
-              <div
-                ref={refs.setFloating}
-                style={floatingStyles}
-                {...getFloatingProps()}
-                className="z-50 w-56 rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-lg"
-              >
-                <div className="mb-1.5 flex items-center justify-between px-1">
-                  <span className="text-xs font-semibold">Visible tabs</span>
-                  {hiddenTabs.length > 0 && (
-                    <button
-                      type="button"
-                      className="text-[11px] font-medium text-primary hover:underline"
-                      onClick={() => void updateHiddenTabs([])}
-                    >
-                      Show all
-                    </button>
-                  )}
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  {ALL_DATABASE_TABS.filter((t): t is { id: HideableTab; label: string } => HIDEABLE_TAB_IDS.has(t.id as HideableTab)).map((t) => {
-                    const checked = !hiddenTabSet.has(t.id)
-                    return (
-                      <label
-                        key={t.id}
-                        className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-xs hover:bg-accent"
-                      >
-                        <Checkbox
-                          checked={checked}
-                          onChange={(next) => toggleTabVisibility(t.id, next)}
-                        />
-                        <TechIcon id={t.id} className="size-3.5 shrink-0" />
-                        <span className="flex-1 truncate">{t.label}</span>
-                      </label>
-                    )
-                  })}
-                </div>
-              </div>
-            </FloatingPortal>
-          )}
         </div>
       </div>
       }
     >
+      <Dialog
+        open={tabMenuOpen}
+        onClose={() => setTabMenuOpen(false)}
+        title="Visible database tabs"
+        description="Hide databases you do not use. External tools always stays visible."
+        footer={
+          <>
+            {hiddenTabs.length > 0 && (
+              <Button variant="ghost" onClick={() => void updateHiddenTabs([])}>
+                Show all
+              </Button>
+            )}
+            <Button onClick={() => setTabMenuOpen(false)}>Done</Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-1.5">
+          {ALL_DATABASE_TABS.filter((t): t is { id: HideableTab; label: string } => HIDEABLE_TAB_IDS.has(t.id as HideableTab)).map((t) => {
+            const visible = !hiddenTabSet.has(t.id)
+            return (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={visible}
+                title={visible ? `Hide ${t.label} tab` : `Show ${t.label} tab`}
+                onClick={() => toggleTabVisibility(t.id, !visible)}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-border/70 bg-card/60 px-3 py-2 text-left text-sm transition-colors hover:bg-accent/60"
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <TechIcon id={t.id} className="size-4 shrink-0" />
+                  <span className={visible ? 'font-medium text-foreground' : 'text-muted-foreground line-through'}>
+                    {t.label}
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                  <span>{visible ? 'Shown' : 'Hidden'}</span>
+                  {visible ? (
+                    <Eye className="size-4 text-primary" />
+                  ) : (
+                    <EyeOff className="size-4 text-muted-foreground" />
+                  )}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </Dialog>
       <MigrateDialog open={migrating} onClose={() => setMigrating(false)} />
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
       <div className="flex flex-col gap-6">
