@@ -50,7 +50,7 @@ export function PageLayout({ header, toolbar, footer, mode = 'scroll', resetKey,
           contentClassName,
         )}
       >
-        {children}
+        {mode === 'scroll' ? <div className="flex flex-col gap-5">{children}</div> : children}
       </div>
       {footer && <div className="shrink-0">{footer}</div>}
     </div>

@@ -188,7 +188,7 @@ export function TunnelsPage() {
       </div>
       }
     >
-      <div className="flex flex-col gap-3 p-1">
+      <div className="flex flex-col gap-5 p-1">
 
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
 
@@ -201,7 +201,7 @@ export function TunnelsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3">
           {tunnels.map((t) => (
             <TunnelCard
               key={t.config.id}
