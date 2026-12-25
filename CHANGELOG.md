@@ -516,7 +516,7 @@ First public release. Full notes: [`release-notes/v1.0.0.md`](./release-notes/v1
 - Profiles (eight built in, plus your own with import and export) and project modes.
 - Queue workers and a scheduler with cron expressions.
 - Project snapshots, settings backups, environment export / import, and environment cloning.
-- Public tunnels through Cloudflare, ngrok, LocalTunnel or Tailscale Funnel, with a first-exposure confirmation,
+- Public tunnels through Cloudflare, ngrok, or LocalTunnel, with a first-exposure confirmation,
   an optional password, a traffic inspector (secrets redacted), replay and a webhook tester.
 - Command palette and global search (Ctrl+Shift+P / Ctrl+K), a doctor, project repair, a Git repository manager,
   and resource limits for databases, Node and workers.
