@@ -294,6 +294,30 @@ impl Core {
                     }
                     Ok(R::Ok)
                 }
+                C::SetServicePort { id, port } => {
+                    tracing::info!(command = "set_service_port", id = %id, port = ?port);
+                    i.services
+                        .validate_custom_port(&id, port)
+                        .map_err(CoreError::ServiceError)?;
+                    let was_running = i.services.is_running(&id);
+                    if was_running {
+                        i.services.stop(&id).map_err(CoreError::ServiceError)?;
+                    }
+                    i.services
+                        .set_custom_port(&id, port)
+                        .map_err(CoreError::ServiceError)?;
+                    {
+                        let mut settings = i.settings.lock().unwrap();
+                        let val = port
+                            .map(|p| serde_json::json!(p))
+                            .unwrap_or(serde_json::Value::Null);
+                        settings.set(format!("services.{id}.port"), val)?;
+                    }
+                    if was_running {
+                        i.services.start(&id).map_err(CoreError::ServiceError)?;
+                    }
+                    Ok(R::Ok)
+                }
                 C::StopService { id } => {
                     if crate::web::SERVER_IDS.contains(&id.as_str()) {
                         i.web.stop_server(&id);

@@ -36,6 +36,7 @@ import { PageLayout } from '@/components/PageLayout'
 import { Spinner } from '@/components/Spinner'
 import { ErrorCard } from '@/components/ErrorCard'
 import { MigrateDialog } from '@/components/MigrateDialog'
+import { ServicePortDialog } from '@/components/ServicePortDialog'
 import { ServiceMark, TechIcon } from '@/components/TechIcon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -62,7 +63,7 @@ import {
 } from '@/core'
 import { formatBytes, useAction, usePoll } from '@/lib/hooks'
 import { createPersistentCache } from '@/lib/cache'
-import { getServiceLifecycleState, useServiceStatuses } from '@/lib/serviceStatus'
+import { DEFAULT_SERVICE_PORTS, getServiceLifecycleState, useServiceStatuses } from '@/lib/serviceStatus'
 import { waitForService } from '@/lib/wait'
 import { confirmAction, confirmThen } from '@/lib/confirm'
 import { notify } from '@/lib/notify'
@@ -199,13 +200,15 @@ export function DatabasesPage() {
     await runCommand({ type: 'set_setting', key: `database.default_tool.${engine}`, value: id })
   }
 
-  usePoll(async () => {
+  const refreshServices = async () => {
     const r = await runCommand({ type: 'list_services' })
     if (r.type === 'services') {
       setServices(r.services)
       dbServicesCache.set(r.services)
     }
-  }, 4000)
+  }
+
+  usePoll(refreshServices, 4000)
 
   const hiddenTabSet = new Set<Tab>(hiddenTabs)
   const visibleTabs = ALL_DATABASE_TABS
@@ -334,10 +337,10 @@ export function DatabasesPage() {
       <MigrateDialog open={migrating} onClose={() => setMigrating(false)} />
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
       <div className="flex flex-col gap-6">
-      {(tab === 'mariadb' || tab === 'mysql' || tab === 'postgres') && <SqlEngine key={tab} engine={tab} service={services.find((s) => s.id === tab)} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />}
-      {tab === 'mongodb' && <Mongo service={services.find((s) => s.id === 'mongodb')} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />}
-      {tab === 'redis' && <Redis service={services.find((s) => s.id === 'redis')} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />}
-      {tab === 'memcached' && <Memcached service={services.find((s) => s.id === 'memcached')} />}
+      {(tab === 'mariadb' || tab === 'mysql' || tab === 'postgres') && <SqlEngine key={tab} engine={tab} service={services.find((s) => s.id === tab)} onRefreshServices={refreshServices} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />}
+      {tab === 'mongodb' && <Mongo service={services.find((s) => s.id === 'mongodb')} onRefreshServices={refreshServices} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />}
+      {tab === 'redis' && <Redis service={services.find((s) => s.id === 'redis')} onRefreshServices={refreshServices} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />}
+      {tab === 'memcached' && <Memcached service={services.find((s) => s.id === 'memcached')} onRefreshServices={refreshServices} />}
       {tab === 'sqlite' && <Sqlite dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />}
       {tab === 'tools' && (
         <Tools
@@ -357,8 +360,9 @@ export function DatabasesPage() {
   )
 }
 
-function ServiceBanner({ service, name }: { service?: ServiceStatus; name: string }) {
+function ServiceBanner({ service, name, onRefreshServices }: { service?: ServiceStatus; name: string; onRefreshServices: () => Promise<void> }) {
   const { error, setError, run } = useAction()
+  const [editingPort, setEditingPort] = useState(false)
   const serviceStatuses = useServiceStatuses()
   if (!service) return null
   const state = getServiceLifecycleState(service, serviceStatuses)
@@ -366,9 +370,11 @@ function ServiceBanner({ service, name }: { service?: ServiceStatus; name: strin
   const isStopping = state === 'stopping'
   const isPending = isStarting || isStopping
   const isRunning = state === 'running' || (isStopping && service.running)
+  const configurablePort = service.id in DEFAULT_SERVICE_PORTS
   return (
     <>
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
+      <ServicePortDialog service={editingPort ? service : null} onClose={() => setEditingPort(false)} onSaved={onRefreshServices} />
       <Card>
         {/* flex-wrap + min-w-0 + shrink-0 on the badge: a squeezed flex row used to
             wrap "● Running on port 3306" out of its pill and push the connection URI
@@ -407,6 +413,18 @@ function ServiceBanner({ service, name }: { service?: ServiceStatus; name: strin
                 <Badge variant="destructive" className="shrink-0 whitespace-nowrap">Error</Badge>
               ) : (
                 <Badge variant="secondary" className="shrink-0 whitespace-nowrap">Stopped</Badge>
+              )}
+              {service.installed && configurablePort && service.port !== null && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 gap-1 px-1.5 font-mono text-xs text-muted-foreground hover:text-foreground"
+                  title={`Change ${name} port`}
+                  onClick={() => setEditingPort(true)}
+                >
+                  <Pencil className="size-3" />
+                  Port {service.original_port ?? service.port}
+                </Button>
               )}
             </div>
             {service.connection && <div className="mt-1 min-w-0 break-all font-mono text-xs text-muted-foreground">{service.connection}</div>}
@@ -674,7 +692,7 @@ function ConnectionDetails({ engine, database, path = null }: { engine: string; 
 
 const ENGINE_NAMES = { mariadb: 'MariaDB', mysql: 'MySQL', postgres: 'PostgreSQL' } as const
 
-function SqlEngine({ engine, service, ...toolProps }: { engine: 'mariadb' | 'mysql' | 'postgres'; service?: ServiceStatus } & DatabaseToolProps) {
+function SqlEngine({ engine, service, onRefreshServices, ...toolProps }: { engine: 'mariadb' | 'mysql' | 'postgres'; service?: ServiceStatus; onRefreshServices: () => Promise<void> } & DatabaseToolProps) {
   const [dbs, setDbs] = useState<string[]>(() => sqlDbsCache.get()[engine] ?? [])
   const [users, setUsers] = useState<DbUser[]>(() => sqlUsersCache.get()[engine] ?? [])
   const [newDb, setNewDb] = useState('')
@@ -717,7 +735,7 @@ function SqlEngine({ engine, service, ...toolProps }: { engine: 'mariadb' | 'mys
 
   return (
     <div className="flex flex-col gap-4">
-      <ServiceBanner service={service} name={ENGINE_NAMES[engine]} />
+      <ServiceBanner service={service} name={ENGINE_NAMES[engine]} onRefreshServices={onRefreshServices} />
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
       {running && (
         <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -984,10 +1002,10 @@ function SqlEngine({ engine, service, ...toolProps }: { engine: 'mariadb' | 'mys
   )
 }
 
-function Mongo({ service, ...toolProps }: { service?: ServiceStatus } & DatabaseToolProps) {
+function Mongo({ service, onRefreshServices, ...toolProps }: { service?: ServiceStatus; onRefreshServices: () => Promise<void> } & DatabaseToolProps) {
   return (
     <div className="flex flex-col gap-4">
-      <ServiceBanner service={service} name="MongoDB" />
+      <ServiceBanner service={service} name="MongoDB" onRefreshServices={onRefreshServices} />
       <Card>
         <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-4 text-sm">
           <div className="min-w-0">
@@ -1001,7 +1019,7 @@ function Mongo({ service, ...toolProps }: { service?: ServiceStatus } & Database
   )
 }
 
-function Redis({ service, ...toolProps }: { service?: ServiceStatus } & DatabaseToolProps) {
+function Redis({ service, onRefreshServices, ...toolProps }: { service?: ServiceStatus; onRefreshServices: () => Promise<void> } & DatabaseToolProps) {
   const [info, setInfo] = useState<ConnectionInfo | null>(null)
   const { error, setError } = useAction()
   useEffect(() => {
@@ -1009,10 +1027,10 @@ function Redis({ service, ...toolProps }: { service?: ServiceStatus } & Database
       .then((r) => r.type === 'connection' && setInfo(r.info))
       .catch((e) => setError(e))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [service?.port])
   return (
     <div className="flex flex-col gap-4">
-      <ServiceBanner service={service} name="Redis" />
+      <ServiceBanner service={service} name="Redis" onRefreshServices={onRefreshServices} />
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
       <Card>
         <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-4 text-sm">
@@ -1036,7 +1054,7 @@ function Redis({ service, ...toolProps }: { service?: ServiceStatus } & Database
 }
 
 /** A key/value cache: no GUI tool ships for it, so the panel is status + connection only. */
-function Memcached({ service }: { service?: ServiceStatus }) {
+function Memcached({ service, onRefreshServices }: { service?: ServiceStatus; onRefreshServices: () => Promise<void> }) {
   const [info, setInfo] = useState<ConnectionInfo | null>(null)
   const { error, setError } = useAction()
   useEffect(() => {
@@ -1044,10 +1062,10 @@ function Memcached({ service }: { service?: ServiceStatus }) {
       .then((r) => r.type === 'connection' && setInfo(r.info))
       .catch((e) => setError(e))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [service?.port])
   return (
     <div className="flex flex-col gap-4">
-      <ServiceBanner service={service} name="Memcached" />
+      <ServiceBanner service={service} name="Memcached" onRefreshServices={onRefreshServices} />
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
       <Card>
         <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-4 text-sm">

@@ -249,8 +249,10 @@ pub struct ServiceManager {
     /// Desired running/stopped state per service ID, changing only through explicit start/stop commands.
     desired_states: Mutex<HashMap<String, DesiredState>>,
     /// Per-service temporary port overrides chosen from the port-conflict dialog.
-    /// Cleared on stop so the next start uses the original port again.
+    /// Cleared on stop so the next start uses the configured port again.
     temp_ports: Mutex<HashMap<String, u16>>,
+    /// User-configured custom ports persisted under `services.<id>.port` in settings.
+    custom_ports: Mutex<HashMap<String, u16>>,
     /// Services that are autostarting and settling during app launch, suppressing stopped-service findings.
     startup_settling: Mutex<HashMap<String, Instant>>,
 }
@@ -325,6 +327,7 @@ impl ServiceManager {
             in_flight_starts: Mutex::new(HashMap::new()),
             desired_states: Mutex::new(HashMap::new()),
             temp_ports: Mutex::new(HashMap::new()),
+            custom_ports: Mutex::new(HashMap::new()),
             startup_settling: Mutex::new(HashMap::new()),
         }
     }
@@ -884,7 +887,9 @@ impl ServiceManager {
             }),
             kind: kind_of(id).to_string(),
             category: category_of(id).map(str::to_string),
-            connection: installed.then(|| connection_string(id)).flatten(),
+            connection: installed
+                .then(|| connection_string_for(id, port, self.effective_mailpit_smtp_port()))
+                .flatten(),
             healthy: running.then(|| {
                 port.is_some_and(|p| {
                     TcpStream::connect_timeout(
@@ -1097,9 +1102,10 @@ impl ServiceManager {
 
     /// Temporarily overrides the listening port for `id` until it is stopped.
     pub fn set_temp_port(&self, id: &str, port: Option<u16>) {
+        let configured = self.configured_port(id);
         let mut map = self.temp_ports.lock().unwrap();
         match port {
-            Some(p) if primary_port(id) != Some(p) => {
+            Some(p) if configured != Some(p) => {
                 map.insert(id.to_string(), p);
                 if id == "mailpit" {
                     if let Some(smtp) =
@@ -1118,6 +1124,55 @@ impl ServiceManager {
         }
     }
 
+    pub fn sync_custom_ports(&self, ports: HashMap<String, u16>) {
+        let mut map = self.custom_ports.lock().unwrap();
+        *map = ports
+            .into_iter()
+            .filter(|(id, p)| *p >= 1 && primary_port(id).is_some() && primary_port(id) != Some(*p))
+            .collect();
+    }
+
+    pub fn validate_custom_port(&self, id: &str, port: Option<u16>) -> Result<u16, String> {
+        let default = primary_port(id)
+            .ok_or_else(|| format!("Custom ports are not supported for service '{id}'."))?;
+        if let Some(p) = port {
+            if p == 0 {
+                return Err("Port must be between 1 and 65535.".into());
+            }
+            for &other in KNOWN_SERVICES {
+                if other != id && self.configured_port(other) == Some(p) {
+                    return Err(format!(
+                        "Port {p} is already assigned to {other}. Choose another port."
+                    ));
+                }
+            }
+        }
+        Ok(default)
+    }
+
+    pub fn set_custom_port(&self, id: &str, port: Option<u16>) -> Result<(), String> {
+        let default = self.validate_custom_port(id, port)?;
+        match port {
+            Some(p) if p != default => {
+                self.custom_ports.lock().unwrap().insert(id.to_string(), p);
+            }
+            _ => {
+                self.custom_ports.lock().unwrap().remove(id);
+            }
+        }
+        self.temp_ports.lock().unwrap().remove(id);
+        Ok(())
+    }
+
+    pub fn configured_port(&self, id: &str) -> Option<u16> {
+        self.custom_ports
+            .lock()
+            .unwrap()
+            .get(id)
+            .copied()
+            .or_else(|| primary_port(id))
+    }
+
     pub fn effective_mailpit_smtp_port(&self) -> u16 {
         self.temp_ports
             .lock()
@@ -1133,12 +1188,12 @@ impl ServiceManager {
             .unwrap()
             .get(id)
             .copied()
-            .or_else(|| primary_port(id))
+            .or_else(|| self.configured_port(id))
     }
 
     fn original_port_if_temp(&self, id: &str) -> Option<u16> {
         let temp = self.temp_ports.lock().unwrap().get(id).copied()?;
-        let original = primary_port(id)?;
+        let original = self.configured_port(id)?;
         (temp != original).then_some(original)
     }
 
@@ -2249,7 +2304,23 @@ impl ServiceManager {
         } else if out.exit_code.is_none() && !out.timed_out {
             Err(out.stderr)
         } else {
-            Err(format!("{engine} client failed: {}", out.combined()))
+            let combined = out.combined();
+            let lower = combined.to_ascii_lowercase();
+            if lower.contains("(10061)")
+                || lower.contains("can't connect to server")
+                || lower.contains("could not connect to server")
+            {
+                let display = match engine {
+                    "mariadb" => "MariaDB",
+                    "mysql" => "MySQL",
+                    "postgres" | "postgresql" | "pgsql" => "PostgreSQL",
+                    _ => engine,
+                };
+                return Err(format!(
+                    "Cannot connect to {display} on 127.0.0.1:{port} (connection refused / error 10061). Make sure {display} is running and configured for port {port}, then try again."
+                ));
+            }
+            Err(format!("{engine} client failed: {combined}"))
         }
     }
 
@@ -2575,7 +2646,7 @@ impl ServiceManager {
     ) -> Result<ConnectionInfo, String> {
         match engine {
             "mariadb" | "mysql" => {
-                let port = primary_port(engine).unwrap();
+                let port = self.effective_port(engine).unwrap();
                 Ok(ConnectionInfo {
                     engine: engine.into(),
                     host: "127.0.0.1".into(),
@@ -2587,7 +2658,7 @@ impl ServiceManager {
                 })
             }
             "postgres" => {
-                let port = primary_port("postgres").unwrap();
+                let port = self.effective_port("postgres").unwrap();
                 Ok(ConnectionInfo {
                     engine: "postgres".into(),
                     host: "127.0.0.1".into(),
@@ -2602,7 +2673,7 @@ impl ServiceManager {
                 })
             }
             engine @ ("redis" | "memcached") => {
-                let port = primary_port(engine).unwrap();
+                let port = self.effective_port(engine).unwrap();
                 Ok(ConnectionInfo {
                     engine: engine.into(),
                     host: "127.0.0.1".into(),
@@ -2613,15 +2684,18 @@ impl ServiceManager {
                     uri: format!("{engine}://127.0.0.1:{port}"),
                 })
             }
-            "mongodb" => Ok(ConnectionInfo {
-                engine: "mongodb".into(),
-                host: "127.0.0.1".into(),
-                port: primary_port("mongodb"),
-                user: None,
-                database: database.map(str::to_string),
-                path: None,
-                uri: format!("mongodb://127.0.0.1:{}", primary_port("mongodb").unwrap()),
-            }),
+            "mongodb" => {
+                let port = self.effective_port("mongodb").unwrap();
+                Ok(ConnectionInfo {
+                    engine: "mongodb".into(),
+                    host: "127.0.0.1".into(),
+                    port: Some(port),
+                    user: None,
+                    database: database.map(str::to_string),
+                    path: None,
+                    uri: format!("mongodb://127.0.0.1:{port}"),
+                })
+            }
             "sqlite" => {
                 let path = sqlite_path.ok_or("a database file path is required")?;
                 Ok(ConnectionInfo {
@@ -2691,18 +2765,17 @@ pub fn known_port(id: &str) -> Option<u16> {
     primary_port(id)
 }
 
-fn connection_string(id: &str) -> Option<String> {
+fn connection_string_for(id: &str, port: Option<u16>, smtp_port: u16) -> Option<String> {
+    let port = port.or_else(|| primary_port(id))?;
     match id {
         "mailpit" => Some(format!(
-            "SMTP 127.0.0.1:{} · UI http://127.0.0.1:8025",
-            mailpit_smtp_port()
+            "SMTP 127.0.0.1:{smtp_port} · UI http://127.0.0.1:{port}"
         )),
-        "mariadb" => Some("mysql://root@127.0.0.1:3306".into()),
-        "mysql" => Some("mysql://root@127.0.0.1:3307".into()),
-        "mongodb" => Some("mongodb://127.0.0.1:27017".into()),
-        "postgres" => Some("postgresql://postgres@127.0.0.1:5432".into()),
-        "redis" => Some("redis://127.0.0.1:6379".into()),
-        "memcached" => Some("memcached://127.0.0.1:11211".into()),
+        "mariadb" | "mysql" => Some(format!("mysql://root@127.0.0.1:{port}")),
+        "mongodb" => Some(format!("mongodb://127.0.0.1:{port}")),
+        "postgres" => Some(format!("postgresql://postgres@127.0.0.1:{port}")),
+        "redis" => Some(format!("redis://127.0.0.1:{port}")),
+        "memcached" => Some(format!("memcached://127.0.0.1:{port}")),
         _ => None,
     }
 }
@@ -3078,6 +3151,18 @@ mod tests {
             "redis://127.0.0.1:6379"
         );
         assert!(mgr.connection_info("oracle", None, None).is_err());
+
+        mgr.set_custom_port("mariadb", Some(3308)).unwrap();
+        assert_eq!(mgr.effective_port("mariadb"), Some(3308));
+        assert_eq!(
+            mgr.connection_info("mariadb", Some("shop"), None)
+                .unwrap()
+                .uri,
+            "mysql://root@127.0.0.1:3308/shop"
+        );
+        assert!(mgr.set_custom_port("mysql", Some(3308)).is_err());
+        mgr.set_custom_port("mariadb", None).unwrap();
+        assert_eq!(mgr.effective_port("mariadb"), Some(3306));
     }
 
     /// The dashboard polls `GetDashboard` every 3s. When a web status was computed per

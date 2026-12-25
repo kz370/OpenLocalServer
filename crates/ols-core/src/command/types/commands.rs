@@ -51,6 +51,10 @@ pub enum CoreCommand {
         id: String,
         port: u16,
     },
+    SetServicePort {
+        id: String,
+        port: Option<u16>,
+    },
     ListRuntimeCatalog,
     RefreshRuntimeCatalog {
         id: String,

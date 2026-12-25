@@ -365,6 +365,20 @@ impl Inner {
         crate::remote_db::cleanup_leftovers(&core.paths.cache_dir());
         core.ensure_branch_watcher();
         core.services.set_limits(core.resource_limits());
+        {
+            let snap = core.settings.lock().unwrap().snapshot();
+            let mut ports = HashMap::new();
+            for (k, v) in snap {
+                if let Some(rest) = k.strip_prefix("services.") {
+                    if let Some(id) = rest.strip_suffix(".port") {
+                        if let Some(p) = v.as_u64().and_then(|n| u16::try_from(n).ok()) {
+                            ports.insert(id.to_string(), p);
+                        }
+                    }
+                }
+            }
+            core.services.sync_custom_ports(ports);
+        }
         core.web.set_limits(core.resource_limits());
         {
             let services = Arc::clone(&core.services);

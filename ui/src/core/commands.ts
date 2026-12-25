@@ -23,6 +23,7 @@ export type CoreCommand =
   | { type: 'inspect_port_conflict'; port: number }
   | { type: 'free_port'; port: number }
   | { type: 'start_service_on_port'; id: string; port: number }
+  | { type: 'set_service_port'; id: string; port: number | null }
   | { type: 'list_runtime_catalog' }
   | { type: 'refresh_runtime_catalog'; id: string }
   | { type: 'install_runtime'; id: string; version: string }
