@@ -49,7 +49,7 @@ const SITES_KEY: &str = "auto_backup.sites";
 /// The label every automatic snapshot carries, so it is obvious in the list.
 const LABEL: &str = "auto";
 /// The SQL servers a dump can be taken from. MongoDB has no dump tool here.
-const SQL_ENGINES: &[&str] = &["mariadb", "postgres"];
+const SQL_ENGINES: &[&str] = &["mariadb", "mysql", "postgres"];
 /// A run already going must never be doubled by the clock or by the button.
 static RUNNING: AtomicBool = AtomicBool::new(false);
 

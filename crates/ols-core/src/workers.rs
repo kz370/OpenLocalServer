@@ -71,6 +71,11 @@ pub fn presets() -> Vec<WorkerPreset> {
     [
         ("laravel", "Laravel queue", "php artisan queue:work"),
         (
+            "reverb",
+            "Laravel Reverb",
+            "php artisan reverb:start --host=127.0.0.1 --port=8080",
+        ),
+        (
             "symfony",
             "Symfony Messenger",
             "php bin/console messenger:consume async",

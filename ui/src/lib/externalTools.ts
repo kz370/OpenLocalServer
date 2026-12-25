@@ -1,6 +1,6 @@
 import type { ExternalTool, ToolArgs } from '../core/types/web.ts'
 
-export const KNOWN_ENGINES = ['mariadb', 'postgres', 'mongodb', 'redis', 'memcached', 'sqlite'] as const
+export const KNOWN_ENGINES = ['mariadb', 'mysql', 'postgres', 'mongodb', 'redis', 'memcached', 'sqlite'] as const
 export type KnownEngine = (typeof KNOWN_ENGINES)[number]
 
 export const ALLOWED_PLACEHOLDERS = ['{uri}', '{path}', '{host}', '{port}', '{user}', '{database}'] as const

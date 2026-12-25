@@ -84,7 +84,7 @@ pub fn validate(r: &RemoteDb) -> Result<(), CoreError> {
             "Use user@host or a name from your SSH config: letters, digits and . _ - only, not starting with -.",
         ));
     }
-    if !matches!(r.engine.as_str(), "mariadb" | "postgres") {
+    if !matches!(r.engine.as_str(), "mariadb" | "mysql" | "postgres") {
         return Err(bad("database type", "Use MariaDB/MySQL or PostgreSQL."));
     }
     if !is_safe_identifier(&r.database) || r.database.starts_with(['.', '-']) {

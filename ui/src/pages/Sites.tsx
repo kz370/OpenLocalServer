@@ -1663,6 +1663,11 @@ export function SitesPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
                           Public
                         </div>
                       )}
+                      {d?.live_reload && (
+                        <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-500" title="Live reload active on file changes">
+                          <RefreshCw className="size-3" /> Live reload
+                        </div>
+                      )}
                       {d?.path_prefix && (
                         <div className="mt-0.5 font-mono text-[11px] text-muted-foreground" title={`Also served at ${localhostUrl(d)}`}>
                           /{d.path_prefix}

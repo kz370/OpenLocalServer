@@ -340,6 +340,18 @@ fn render_body(site: &SiteSpec) -> String {
         ));
         out.push_str("    }\n");
     }
+    if site.live_reload {
+        if let Some(lr_port) = site.live_reload_port {
+            out.push_str("    location /.ols-livereload/ {\n");
+            out.push_str(&format!("        proxy_pass http://127.0.0.1:{lr_port};\n"));
+            out.push_str("        proxy_http_version 1.1;\n");
+            out.push_str("        proxy_set_header Host $host;\n");
+            out.push_str("        proxy_buffering off;\n");
+            out.push_str("        proxy_cache off;\n");
+            out.push_str("        proxy_read_timeout 3600;\n");
+            out.push_str("    }\n");
+        }
+    }
 
     match &site.backend {
         Backend::Php { pool, .. } => {
@@ -366,7 +378,23 @@ fn render_body(site: &SiteSpec) -> String {
             out.push_str("    }\n");
         }
         Backend::Static => {
-            out.push_str("    location / {\n        try_files $uri $uri/ =404;\n        expires -1;\n    }\n");
+            if site.live_reload {
+                if let Some(lr_port) = site.live_reload_port {
+                    out.push_str("    location / {\n");
+                    out.push_str(&format!("        proxy_pass http://127.0.0.1:{lr_port};\n"));
+                    out.push_str("        proxy_http_version 1.1;\n");
+                    out.push_str("        proxy_set_header Host $host;\n");
+                    out.push_str(&format!(
+                        "        proxy_set_header X-OLS-LR-Site \"{}\";\n",
+                        site.hostname
+                    ));
+                    out.push_str("    }\n");
+                } else {
+                    out.push_str("    location / {\n        try_files $uri $uri/ =404;\n        expires -1;\n    }\n");
+                }
+            } else {
+                out.push_str("    location / {\n        try_files $uri $uri/ =404;\n        expires -1;\n    }\n");
+            }
         }
     }
     out
@@ -436,6 +464,8 @@ mod tests {
             aliases: Vec::new(),
             missing_folder: false,
             lan: None,
+            live_reload: false,
+            live_reload_port: None,
         }
     }
 
@@ -447,6 +477,18 @@ mod tests {
         assert!(out.contains("return 503"));
         assert!(out.contains("Project Folder Not Found"));
         assert!(!out.contains("root \""));
+    }
+
+    #[test]
+    fn live_reload_adds_sse_proxy_and_static_injector() {
+        let mut s = site(Backend::Static, false, false);
+        s.live_reload = true;
+        s.live_reload_port = Some(41234);
+        let out = Nginx.render_site(&s, PORTS);
+        assert!(out.contains("location /.ols-livereload/"));
+        assert!(out.contains("proxy_pass http://127.0.0.1:41234;"));
+        assert!(out.contains("proxy_buffering off;"));
+        assert!(out.contains("X-OLS-LR-Site \"shop.test\""));
     }
 
     const PORTS: Ports = Ports {

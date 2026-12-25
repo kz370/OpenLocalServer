@@ -672,6 +672,7 @@ fn known_port_hint(port: u16) -> Option<String> {
         80 => Some("HTTP Web Server (port 80)".to_string()),
         443 => Some("HTTPS Web Server (port 443)".to_string()),
         3306 => Some("MySQL / MariaDB (standard port 3306)".to_string()),
+        3307 => Some("MySQL (OLS default port 3307)".to_string()),
         5432 => Some("PostgreSQL (standard port 5432)".to_string()),
         6379 => Some("Redis (standard port 6379)".to_string()),
         8025 => Some("Mailpit Web UI (port 8025)".to_string()),

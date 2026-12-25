@@ -195,6 +195,7 @@ pub struct WebManager {
     /// has to happen here at spawn time rather than being another command-line flag.
     limits: Mutex<crate::resources::ResourceLimits>,
     desired_state_fn: Mutex<Option<DesiredStateFn>>,
+    live_reload_port: Mutex<Option<u16>>,
 }
 
 fn sha_hex(text: &str) -> String {
@@ -331,7 +332,12 @@ impl WebManager {
             in_flight_starts: Mutex::new(HashMap::new()),
             limits: Mutex::new(Default::default()),
             desired_state_fn: Mutex::new(None),
+            live_reload_port: Mutex::new(None),
         }
+    }
+
+    pub fn set_live_reload_port(&self, port: Option<u16>) {
+        *self.live_reload_port.lock().unwrap() = port;
     }
 
     pub fn attach_desired_state(&self, f: DesiredStateFn) {
@@ -958,6 +964,8 @@ impl WebManager {
                     }),
                     _ => None,
                 },
+                live_reload: d.live_reload,
+                live_reload_port: *self.live_reload_port.lock().unwrap(),
             };
             path_specs.push(spec.clone());
             rendered.push((d.clone(), server.render_site(&spec, ports)));

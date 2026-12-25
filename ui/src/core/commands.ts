@@ -501,4 +501,14 @@ export type CoreCommand =
   | { type: 'check_runtime_usage'; tool: string; version: string }
   | { type: 'replace_runtime_patch'; tool: string; old_version: string; new_version: string; stop_running?: boolean }
   | { type: 'restart_runtime_users'; tool: string; version: string }
+  | { type: 'list_mcp_clients' }
+  | { type: 'preview_mcp_client_setup'; client_id: string; include_token?: boolean }
+  | { type: 'apply_mcp_client_setup'; client_id: string; include_token?: boolean }
+  | { type: 'remove_mcp_client_setup'; client_id: string }
+  | { type: 'adminer_status' }
+  | { type: 'open_adminer'; engine: string; database?: string | null; path?: string | null }
+  | { type: 'get_reverb_status'; project_id: string }
+  | { type: 'setup_reverb'; project_id: string; port?: number | null; install_package?: boolean }
+  | { type: 'remove_reverb'; project_id: string }
+  | { type: 'set_site_live_reload'; hostname: string; enabled: boolean }
 // @@ts-commands-end

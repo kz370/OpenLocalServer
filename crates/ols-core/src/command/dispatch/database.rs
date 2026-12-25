@@ -328,6 +328,7 @@ impl Core {
                         engine: sample_engine.to_string(),
                         host: "127.0.0.1".into(),
                         port: match sample_engine {
+                            "mysql" => Some(3307),
                             "postgres" => Some(5432),
                             "redis" => Some(6379),
                             "mongodb" => Some(27017),
@@ -343,6 +344,7 @@ impl Core {
                         database: Some("test_db".into()),
                         path: Some("C:\\test_database.sqlite".into()),
                         uri: match sample_engine {
+                            "mysql" => "mysql://root@127.0.0.1:3307/test_db".into(),
                             "postgres" => "postgresql://postgres@127.0.0.1:5432/test_db".into(),
                             "redis" => "redis://127.0.0.1:6379".into(),
                             "mongodb" => "mongodb://127.0.0.1:27017/test_db".into(),

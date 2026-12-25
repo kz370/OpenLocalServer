@@ -139,7 +139,7 @@ impl ResourceLimits {
     /// Extra command-line arguments for a service, from these limits.
     pub fn service_args(&self, id: &str) -> Vec<String> {
         match id {
-            "mariadb" => self
+            "mariadb" | "mysql" => self
                 .mariadb_buffer_pool_mb
                 .map(|m| vec![format!("--innodb-buffer-pool-size={m}M")])
                 .unwrap_or_default(),

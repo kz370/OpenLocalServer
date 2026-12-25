@@ -8,6 +8,12 @@ types:
   - id: wordpress
     name: WordPress
     icon: wordpress
+  - id: bedrock
+    name: Bedrock
+    icon: wordpress
+  - id: codeigniter
+    name: CodeIgniter
+    icon: codeigniter
   - id: php
     name: PHP
     icon: php

@@ -409,6 +409,18 @@ impl Core {
                     crate::dbtools::launch(&path, &[], false).map_err(CoreError::ServiceError)?;
                     Ok(R::Ok)
                 }
+                C::AdminerStatus => Ok(R::AdminerStatus {
+                    status: i.adminer_status(),
+                }),
+                C::OpenAdminer {
+                    engine,
+                    database,
+                    path,
+                } => {
+                    tracing::info!(command = "open_adminer", engine = %engine);
+                    let url = i.open_adminer(&engine, database.as_deref(), path.as_deref())?;
+                    Ok(R::Text { text: url })
+                }
 
                 C::SetCustomInstall { id, label, path } => {
                     i.custom_installs.lock().unwrap().set(&id, &label, &path)?;

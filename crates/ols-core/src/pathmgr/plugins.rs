@@ -51,6 +51,7 @@ pub const OLS_CLI_TOOLS: &[(&str, &str, &str)] = &[
     ("caddy", "Caddy", "Caddy web server CLI (caddy.exe)."),
     ("nginx", "Nginx", "Nginx web server CLI (nginx.exe)."),
     ("mariadb", "MariaDB", "MariaDB database server & CLI."),
+    ("mysql", "MySQL", "MySQL database server & CLI."),
     (
         "postgres",
         "PostgreSQL",

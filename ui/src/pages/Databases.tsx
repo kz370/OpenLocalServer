@@ -36,6 +36,7 @@ import { Input } from '@/components/ui/input'
 import { ToolArgsEditor } from '@/components/ToolArgsEditor'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
+  type AdminerStatus,
   type ConnectionInfo,
   type DbBackup,
   type DbTool,
@@ -66,12 +67,14 @@ import {
   type ToolDefinition,
 } from '@/lib/externalTools'
 
-type Tab = 'mariadb' | 'postgres' | 'mongodb' | 'redis' | 'memcached' | 'sqlite' | 'tools'
+type Tab = 'mariadb' | 'mysql' | 'postgres' | 'mongodb' | 'redis' | 'memcached' | 'sqlite' | 'tools'
 type DatabaseToolProps = {
   dbTools: DbTool[]
   externalTools: ExternalTool[]
   defaultTools: Record<string, string>
   setDefaultTool: (engine: string, id: string) => Promise<void>
+  adminerStatus: AdminerStatus | null
+  refreshAdminer: () => Promise<void>
 }
 
 /** §31–39, §102: SQL databases and users, MongoDB connection info, SQLite files, and external tools. */
@@ -90,13 +93,20 @@ export function DatabasesPage() {
   const [dbTools, setDbTools] = useState<DbTool[]>(dbToolsCache.get)
   const [externalTools, setExternalTools] = useState<ExternalTool[]>(externalToolsCache.get)
   const [defaultTools, setDefaultTools] = useState<Record<string, string>>(defaultToolsCache.get)
+  const [adminerStatus, setAdminerStatus] = useState<AdminerStatus | null>(null)
   const { error, setError } = useAction()
 
+  async function refreshAdminer() {
+    const r = await runCommand({ type: 'adminer_status' })
+    if (r.type === 'adminer_status') setAdminerStatus(r.status)
+  }
+
   useEffect(() => {
+    void refreshAdminer().catch(() => {})
     Promise.all([
       runCommand({ type: 'list_db_tools' }),
       runCommand({ type: 'list_external_tools' }),
-      ...['mariadb', 'postgres', 'mongodb', 'redis', 'sqlite'].map((engine) => runCommand({ type: 'get_setting', key: `database.default_tool.${engine}` })),
+      ...['mariadb', 'mysql', 'postgres', 'mongodb', 'redis', 'sqlite'].map((engine) => runCommand({ type: 'get_setting', key: `database.default_tool.${engine}` })),
     ]).then(([detected, external, ...settings]) => {
       if (detected.type === 'db_tools') {
         setDbTools(detected.tools)
@@ -109,7 +119,7 @@ export function DatabasesPage() {
       const defaults: Record<string, string> = {}
       const configured = new Set<string>()
       settings.forEach((setting, index) => {
-        const engine = ['mariadb', 'postgres', 'mongodb', 'redis', 'sqlite'][index]
+        const engine = ['mariadb', 'mysql', 'postgres', 'mongodb', 'redis', 'sqlite'][index]
         if (setting.type === 'setting' && typeof setting.value === 'string') {
           defaults[engine] = setting.value
           configured.add(engine)
@@ -117,7 +127,7 @@ export function DatabasesPage() {
       })
       const builtinTools = detected.type === 'db_tools' ? detected.tools : []
       const registeredTools = external.type === 'external_tools' ? external.tools : []
-      for (const [engine, preferred] of Object.entries({ mariadb: 'heidisql', postgres: 'heidisql', mongodb: 'nosqlbooster', redis: 'tinyrdm', sqlite: 'dbbrowser' })) {
+      for (const [engine, preferred] of Object.entries({ mariadb: 'heidisql', mysql: 'heidisql', postgres: 'heidisql', mongodb: 'nosqlbooster', redis: 'tinyrdm', sqlite: 'dbbrowser' })) {
         if (configured.has(engine)) continue
         const available = builtinTools.some((tool) => tool.id === preferred && tool.found_path) || registeredTools.some((tool) => tool.id === preferred && tool.engines.includes(engine))
         if (available) defaults[engine] = preferred
@@ -166,6 +176,7 @@ export function DatabasesPage() {
       <Tabs
         tabs={[
           { id: 'mariadb', label: 'MariaDB', icon: <TechIcon id="mariadb" /> },
+          { id: 'mysql', label: 'MySQL', icon: <TechIcon id="mysql" /> },
           { id: 'postgres', label: 'PostgreSQL', icon: <TechIcon id="postgres" /> },
           { id: 'mongodb', label: 'MongoDB', icon: <TechIcon id="mongodb" /> },
           { id: 'redis', label: 'Redis', icon: <TechIcon id="redis" /> },
@@ -181,11 +192,11 @@ export function DatabasesPage() {
       <MigrateDialog open={migrating} onClose={() => setMigrating(false)} />
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
       <div className="flex flex-col gap-6">
-      {(tab === 'mariadb' || tab === 'postgres') && <SqlEngine key={tab} engine={tab} service={services.find((s) => s.id === tab)} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} />}
-      {tab === 'mongodb' && <Mongo service={services.find((s) => s.id === 'mongodb')} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} />}
-      {tab === 'redis' && <Redis service={services.find((s) => s.id === 'redis')} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} />}
+      {(tab === 'mariadb' || tab === 'mysql' || tab === 'postgres') && <SqlEngine key={tab} engine={tab} service={services.find((s) => s.id === tab)} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />}
+      {tab === 'mongodb' && <Mongo service={services.find((s) => s.id === 'mongodb')} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />}
+      {tab === 'redis' && <Redis service={services.find((s) => s.id === 'redis')} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />}
       {tab === 'memcached' && <Memcached service={services.find((s) => s.id === 'memcached')} />}
-      {tab === 'sqlite' && <Sqlite dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} />}
+      {tab === 'sqlite' && <Sqlite dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />}
       {tab === 'tools' && (
         <Tools
           dbTools={dbTools}
@@ -313,7 +324,62 @@ function toolChoices(engine: string, dbTools: DbTool[], externalTools: ExternalT
     }
   }
 
+  if (['mariadb', 'mysql', 'postgres', 'sqlite'].includes(engine)) {
+    map.set('adminer', {
+      id: 'adminer',
+      name: 'Adminer (Web UI)',
+      found_path: 'adminer.php',
+      engines: ['mariadb', 'mysql', 'postgres', 'sqlite'],
+      available: true,
+      launchMode: 'args',
+    })
+  }
+
   return Array.from(map.values())
+}
+
+function AdminerButton({
+  engine,
+  database = null,
+  path = null,
+  adminerStatus,
+  refreshAdminer,
+}: {
+  engine: string
+  database?: string | null
+  path?: string | null
+  adminerStatus: AdminerStatus | null
+  refreshAdminer: () => Promise<void>
+}) {
+  const { busy, error, setError, run } = useAction()
+  const label = adminerStatus?.installed ? 'Adminer' : 'Get Adminer'
+  const title = !adminerStatus?.php_available
+    ? 'Install PHP from the Runtimes page to run Adminer'
+    : adminerStatus?.installed
+      ? `Open ${database ?? engine} in Adminer (Web UI)`
+      : `Download Adminer ${adminerStatus?.available_version ?? ''} and open in browser`
+
+  return (
+    <>
+      <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-7 px-2 text-xs shrink-0"
+        title={title}
+        disabled={busy !== null}
+        onClick={() =>
+          run('adminer', async () => {
+            await runCommand({ type: 'open_adminer', engine, database, path })
+            await refreshAdminer()
+          })
+        }
+      >
+        {busy === 'adminer' ? <Spinner /> : adminerStatus?.installed ? <ExternalLink className="size-3.5" /> : <Download className="size-3.5" />}
+        {busy === 'adminer' ? (adminerStatus?.installed ? 'Opening…' : 'Downloading…') : label}
+      </Button>
+    </>
+  )
 }
 
 function OpenDatabaseButton({ engine, database = null, path = null, dbTools, externalTools, defaultTools, setDefaultTool, showToolSelect = true }: DatabaseToolProps & { engine: string; database?: string | null; path?: string | null; showToolSelect?: boolean }) {
@@ -461,9 +527,9 @@ function ConnectionDetails({ engine, database, path = null }: { engine: string; 
   )
 }
 
-const ENGINE_NAMES = { mariadb: 'MariaDB', postgres: 'PostgreSQL' } as const
+const ENGINE_NAMES = { mariadb: 'MariaDB', mysql: 'MySQL', postgres: 'PostgreSQL' } as const
 
-function SqlEngine({ engine, service, ...toolProps }: { engine: 'mariadb' | 'postgres'; service?: ServiceStatus } & DatabaseToolProps) {
+function SqlEngine({ engine, service, ...toolProps }: { engine: 'mariadb' | 'mysql' | 'postgres'; service?: ServiceStatus } & DatabaseToolProps) {
   const [dbs, setDbs] = useState<string[]>(() => sqlDbsCache.get()[engine] ?? [])
   const [users, setUsers] = useState<DbUser[]>(() => sqlUsersCache.get()[engine] ?? [])
   const [newDb, setNewDb] = useState('')
@@ -513,23 +579,26 @@ function SqlEngine({ engine, service, ...toolProps }: { engine: 'mariadb' | 'pos
           <Card>
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-5">
               <CardTitle className="text-sm">Databases</CardTitle>
-              {dbChoices.length > 0 && (
-                <span className="inline-flex shrink-0 items-center gap-1.5">
-                  <span className="text-xs text-muted-foreground">Open with</span>
-                  <Select
-                    aria-label={`Open ${ENGINE_NAMES[engine]} databases with`}
-                    title={`Open ${ENGINE_NAMES[engine]} databases with`}
-                    className="h-7 w-44 sm:w-48 shrink-0 text-xs"
-                    value={toolProps.defaultTools[engine] ?? ''}
-                    onChange={(event) => void toolProps.setDefaultTool(engine, event.target.value).catch((e) => setError(e as Diagnostic))}
-                  >
-                    <option value="">Automatic tool</option>
-                    {dbChoices.map((tool) => (
-                      <option key={tool.id} value={tool.id}>{tool.name}</option>
-                    ))}
-                  </Select>
-                </span>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <AdminerButton engine={engine} adminerStatus={toolProps.adminerStatus} refreshAdminer={toolProps.refreshAdminer} />
+                {dbChoices.length > 0 && (
+                  <span className="inline-flex shrink-0 items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground">Open with</span>
+                    <Select
+                      aria-label={`Open ${ENGINE_NAMES[engine]} databases with`}
+                      title={`Open ${ENGINE_NAMES[engine]} databases with`}
+                      className="h-7 w-44 sm:w-48 shrink-0 text-xs"
+                      value={toolProps.defaultTools[engine] ?? ''}
+                      onChange={(event) => void toolProps.setDefaultTool(engine, event.target.value).catch((e) => setError(e as Diagnostic))}
+                    >
+                      <option value="">Automatic tool</option>
+                      {dbChoices.map((tool) => (
+                        <option key={tool.id} value={tool.id}>{tool.name}</option>
+                      ))}
+                    </Select>
+                  </span>
+                )}
+              </div>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               <div className="flex gap-2">
@@ -891,6 +960,7 @@ function Sqlite(toolProps: DatabaseToolProps) {
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-5">
           <CardTitle className="text-sm">SQLite databases</CardTitle>
           <div className="flex flex-wrap items-center gap-2">
+            <AdminerButton engine="sqlite" adminerStatus={toolProps.adminerStatus} refreshAdminer={toolProps.refreshAdminer} />
             <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-48">
               <option value="">— project —</option>
               {projects.map((p) => (
@@ -939,6 +1009,7 @@ function Sqlite(toolProps: DatabaseToolProps) {
 /** Every engine a registered tool may claim — mirrors `KNOWN_ENGINES` in `dbtools.rs`. */
 const TOOL_ENGINES = [
   { id: 'mariadb', label: 'MariaDB' },
+  { id: 'mysql', label: 'MySQL' },
   { id: 'postgres', label: 'PostgreSQL' },
   { id: 'mongodb', label: 'MongoDB' },
   { id: 'redis', label: 'Redis' },

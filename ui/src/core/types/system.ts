@@ -248,6 +248,34 @@ export interface LoadProfile {
   thresholds: { p95_ms: number | null; p99_ms: number | null; error_rate_pct: number | null }
 }
 
+export interface McpClientStatus {
+  id: string
+  name: string
+  config_path: string
+  detected: boolean
+  configured: boolean
+  needs_update: boolean
+  parse_error?: string | null
+}
+
+export interface McpClientPreview {
+  client_id: string
+  client_name: string
+  config_path: string
+  before_json: string
+  after_json: string
+  includes_secret: boolean
+  warning?: string | null
+}
+
+export interface AdminerStatus {
+  installed: boolean
+  version: string | null
+  available_version: string | null
+  running_url: string | null
+  php_available: boolean
+}
+
 export interface LoadMetrics {
   requests: number
   failed: number

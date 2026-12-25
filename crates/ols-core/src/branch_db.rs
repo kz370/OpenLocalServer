@@ -318,7 +318,7 @@ pub fn set(
         ));
     };
     let engine = match inner.project_database(project_id).map(|d| d.engine) {
-        Some(e) if matches!(e.as_str(), "mariadb" | "postgres" | "sqlite") => e,
+        Some(e) if matches!(e.as_str(), "mariadb" | "mysql" | "postgres" | "sqlite") => e,
         _ => {
             return Err(refuse(
                 "Database per branch does not support this database.",

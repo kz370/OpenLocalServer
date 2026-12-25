@@ -373,7 +373,7 @@ $doc_root = htmlspecialchars(__DIR__);
       <div class="step-item">
         <div class="num">03</div>
         <h4>Databases &amp; Tools</h4>
-        <p>Create MySQL, MariaDB, PostgreSQL or SQLite databases in OLS and open them with HeidiSQL or phpMyAdmin.</p>
+        <p>Create MySQL, MariaDB, PostgreSQL or SQLite databases in OLS and open them with Adminer or HeidiSQL.</p>
       </div>
     </div>
   </section>

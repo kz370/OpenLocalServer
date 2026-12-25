@@ -101,7 +101,13 @@ impl Core {
                         }
                         if matches!(
                             id,
-                            "mariadb" | "postgres" | "mongodb" | "redis" | "memcached" | "mailpit"
+                            "mariadb"
+                                | "mysql"
+                                | "postgres"
+                                | "mongodb"
+                                | "redis"
+                                | "memcached"
+                                | "mailpit"
                         ) && i.services.is_running(id)
                         {
                             return Err(CoreError::ServiceError(format!(
@@ -630,6 +636,37 @@ impl Core {
                 C::WpCoreRepair { project_id } => Ok(R::WpCoreRepair {
                     result: i.wp_core_repair(&project_id)?,
                 }),
+                C::ListMcpClients => {
+                    let (binary_path, clients) = i.list_mcp_clients();
+                    Ok(R::McpClients {
+                        binary_path,
+                        clients,
+                    })
+                }
+                C::PreviewMcpClientSetup {
+                    client_id,
+                    include_token,
+                } => Ok(R::McpClientPreview {
+                    preview: i.preview_mcp_client_setup(&client_id, include_token)?,
+                }),
+                C::ApplyMcpClientSetup {
+                    client_id,
+                    include_token,
+                } => {
+                    let (binary_path, clients) =
+                        i.apply_mcp_client_setup(&client_id, include_token)?;
+                    Ok(R::McpClients {
+                        binary_path,
+                        clients,
+                    })
+                }
+                C::RemoveMcpClientSetup { client_id } => {
+                    let (binary_path, clients) = i.remove_mcp_client_setup(&client_id)?;
+                    Ok(R::McpClients {
+                        binary_path,
+                        clients,
+                    })
+                }
                 other => {
                     unhandled = Some(other);
                     return Ok(R::Ok);

@@ -27,7 +27,7 @@ variables:
   - name: database
     label: Database
     type: select
-    options: [mariadb, none]
+    options: [mariadb, mysql, none]
     default: mariadb
   - name: db_name
     label: Database name
@@ -61,7 +61,7 @@ commands:
     cwd: "{{ project_path }}"
 
 env_vars:
-  - { key: DATABASE_URL, value: "mysql://root@127.0.0.1:3306/{{ db_name }}?serverVersion=11.4.9-MariaDB&charset=utf8mb4", if: "database != none" }
+  - { key: DATABASE_URL, value: "mysql://root@127.0.0.1:{{ '3307' if database == 'mysql' else '3306' }}/{{ db_name }}?serverVersion={{ '8.4.13-MySQL' if database == 'mysql' else '11.4.9-MariaDB' }}&charset=utf8mb4", if: "database != none" }
   - { key: MAILER_DSN, value: "smtp://127.0.0.1:1025", if: mailpit }
   - { key: APP_ENV, value: "dev" }
 

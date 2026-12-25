@@ -24,7 +24,7 @@ pub struct DbBackup {
 
 fn check_engine(engine: &str) -> Result<(), String> {
     match engine {
-        "mariadb" | "postgres" => Ok(()),
+        "mariadb" | "mysql" | "postgres" => Ok(()),
         other => Err(format!(
             "{other} has no backup support here (SQL servers only)"
         )),
@@ -39,6 +39,7 @@ pub fn backups_dir(paths: &AppPaths, engine: &str) -> PathBuf {
 fn dump_tool(client: &Path, engine: &str) -> PathBuf {
     client.with_file_name(match engine {
         "mariadb" => "mariadb-dump.exe",
+        "mysql" => "mysqldump.exe",
         _ => "pg_dump.exe",
     })
 }

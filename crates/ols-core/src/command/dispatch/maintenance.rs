@@ -463,6 +463,19 @@ impl Core {
                 C::StartProjectWorkers { project_id } => Ok(R::Count {
                     count: i.start_project_workers(&project_id)?,
                 }),
+                C::GetReverbStatus { project_id } => Ok(R::ReverbStatus {
+                    status: i.reverb_status(&project_id)?,
+                }),
+                C::SetupReverb {
+                    project_id,
+                    port,
+                    install_package,
+                } => Ok(R::ReverbStatus {
+                    status: i.setup_reverb(&project_id, port, install_package)?,
+                }),
+                C::RemoveReverb { project_id } => Ok(R::ReverbStatus {
+                    status: i.remove_reverb(&project_id)?,
+                }),
                 other => {
                     unhandled = Some(other);
                     return Ok(R::Ok);

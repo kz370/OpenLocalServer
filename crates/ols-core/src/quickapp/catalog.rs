@@ -31,6 +31,14 @@ const BUILTIN: &[(&str, &str)] = &[
         include_str!("../../catalog/quick-apps/wordpress.yaml"),
     ),
     (
+        "bedrock",
+        include_str!("../../catalog/quick-apps/bedrock.yaml"),
+    ),
+    (
+        "codeigniter",
+        include_str!("../../catalog/quick-apps/codeigniter.yaml"),
+    ),
+    (
         "react-vite",
         include_str!("../../catalog/quick-apps/react-vite.yaml"),
     ),
@@ -511,6 +519,8 @@ mod tests {
             "laravel",
             "symfony",
             "wordpress",
+            "bedrock",
+            "codeigniter",
             "react-vite",
             "vue-vite",
             "nextjs",
@@ -524,7 +534,7 @@ mod tests {
         ] {
             assert!(ids.contains(&want), "missing built-in {want}: {ids:?}");
         }
-        assert_eq!(list.len(), 13);
+        assert_eq!(list.len(), 15);
         assert!(list
             .iter()
             .all(|e| e.trusted && e.source == EntrySource::Builtin));
@@ -625,6 +635,48 @@ mod tests {
         // The database is created before migrations run against it.
         let pos = |n: &str| names.iter().position(|x| *x == n).unwrap();
         assert!(pos("Create the database") < pos("Run migrations"));
+    }
+
+    #[test]
+    fn bedrock_and_codeigniter_recipes_build_valid_plans() {
+        use super::super::plan::{build_plan, resolve_values, PlanCtx, StepBody};
+        let (cat, _h) = catalog();
+        let ctx = PlanCtx {
+            projects_dir: "C:\\Sites".into(),
+            web_server: "nginx".into(),
+            http_port: 80,
+            https_port: 443,
+        };
+
+        let bedrock = cat.get("bedrock").unwrap().app;
+        let b_provided = BTreeMap::from([("project_name".to_string(), "my-wp".to_string())]);
+        let b_plan = build_plan(
+            &bedrock,
+            resolve_values(&bedrock, &b_provided, &ctx).unwrap(),
+            &ctx,
+        )
+        .unwrap();
+        assert_eq!(b_plan.hostname.as_deref(), Some("my-wp.test"));
+        assert!(b_plan
+            .steps
+            .iter()
+            .any(|s| s.name == "Create the Bedrock project"));
+        assert!(b_plan.steps.iter().any(|s| {
+            matches!(&s.body, StepBody::Action { action, with } if action == "create_domain" && with.get("root").map(String::as_str) == Some("C:\\Sites\\my-wp/web"))
+        }));
+
+        let ci = cat.get("codeigniter").unwrap().app;
+        let c_provided = BTreeMap::from([("project_name".to_string(), "ci-app".to_string())]);
+        let c_plan =
+            build_plan(&ci, resolve_values(&ci, &c_provided, &ctx).unwrap(), &ctx).unwrap();
+        assert_eq!(c_plan.hostname.as_deref(), Some("ci-app.test"));
+        assert!(c_plan
+            .steps
+            .iter()
+            .any(|s| s.name == "Create the CodeIgniter 4 project"));
+        assert!(c_plan.steps.iter().any(|s| {
+            matches!(&s.body, StepBody::Action { action, with } if action == "create_domain" && with.get("root").map(String::as_str) == Some("C:\\Sites\\ci-app/public"))
+        }));
     }
 
     #[test]

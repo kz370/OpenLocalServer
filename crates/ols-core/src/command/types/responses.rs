@@ -721,5 +721,18 @@ pub enum CoreResponse {
     AppCacheCleaned {
         report: crate::pathmgr::cache::CacheCleanReport,
     },
+    McpClients {
+        binary_path: Option<String>,
+        clients: Vec<crate::mcp_setup::McpClientStatus>,
+    },
+    McpClientPreview {
+        preview: crate::mcp_setup::McpClientPreview,
+    },
+    AdminerStatus {
+        status: crate::adminer::AdminerStatus,
+    },
+    ReverbStatus {
+        status: crate::reverb::ReverbStatus,
+    },
     // @@responses-end
 }

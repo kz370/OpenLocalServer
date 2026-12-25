@@ -543,8 +543,8 @@ export function RuntimesPage() {
     guarded(async () => {
       await runCommand({ type: 'set_setting', key: `runtime.${entry.id}.global`, value: entry.version })
       await refresh()
-      const msg = entry.id === 'mariadb'
-        ? `MariaDB ${entry.version} is now the default. Older series keep their own data; use Databases → Import databases to migrate it.`
+      const msg = entry.id === 'mariadb' || entry.id === 'mysql'
+        ? `${entry.name} ${entry.version} is now the default. Older series keep their own data; use Databases → Import databases to migrate it.`
         : ['nginx', 'apache', 'caddy'].includes(entry.id)
           ? `${entry.name} ${entry.version} will be used when you next start the web server.`
           : entry.id === 'php'
@@ -557,12 +557,12 @@ export function RuntimesPage() {
 
   const removeRuntime = (entry: CatalogEntry) =>
     guarded(async () => {
-      const migrationNote = entry.id === 'mariadb'
-        ? ' If you plan to migrate its databases to another MariaDB series, do that first; removing this runtime also removes the binaries needed to read its data.'
+      const migrationNote = entry.id === 'mariadb' || entry.id === 'mysql'
+        ? ` If you plan to migrate its databases to another ${entry.name} series, do that first; removing this runtime also removes the binaries needed to read its data.`
         : ''
       const using = await runCommand({ type: 'list_runtime_processes', id: entry.id, version: entry.version })
       const running = using.type === 'processes' ? using.processes.map((p) => `• ${p.name}`) : []
-      const consequences = `Projects or sites pinned to this version will need another version selected or this version reinstalled. Project files and MariaDB data stay in place.${migrationNote}`
+      const consequences = `Projects or sites pinned to this version will need another version selected or this version reinstalled. Project files and database data stay in place.${migrationNote}`
       const confirmed = running.length > 0
         ? await confirmAction(`${entry.name} ${entry.version} is running:\n${running.join('\n')}\n\nStop it and remove this version? It stays stopped, and sites that depend on it stop working until you pick another version. ${consequences}`, 'Stop and remove', 'Stop and remove')
         : await confirmAction(`Remove the managed ${entry.name} ${entry.version} files? ${consequences}`, 'Remove version', 'Remove version')

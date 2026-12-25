@@ -452,7 +452,7 @@ function PortHolder({ port, onResolve }: { port: number; onResolve: () => Promis
 }
 
 /** The services that can sleep when unused (§179). */
-const IDLE_SERVICES = ['mariadb', 'postgres', 'redis', 'mongodb', 'memcached']
+const IDLE_SERVICES = ['mariadb', 'mysql', 'postgres', 'redis', 'mongodb', 'memcached']
 
 /**
  * §179 Sleep when unused: stops a service after N minutes without connections and starts it

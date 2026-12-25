@@ -366,3 +366,9 @@ version_manager (src-tauri/src/version_manager.rs) | Standalone `--version-manag
 olsc version / olsc run (crates/ols-cli/src/commands/version.rs) | CLI wrappers for PATH versions, aliases, and one-shot `olsc run <alias|tool@version> <cmd>`
 VersionManagerWindow (ui/src/version-manager/{VersionManagerWindow,ToolPage,useVmTheme,api}.ts(x), components/*, __tests__/api.test.ts) | Standalone `#version-manager` window (Python/Node/PHP side nav, live theme sync from SQLite `appearance`, default switching, install progress, custom command-name aliases, system priority UAC dialog, MCP write toggle)
 ols-version-manager (crates/ols-version-manager/{Cargo.toml,src/main.rs,icon.ico,icon.png}) | Standalone Windows GUI launcher executable (`ols-vm.exe`) with its own circular icon, shipping alongside `olsc.exe`, `ols-helper.exe`, and `ols-mcp.exe`
+mcp_setup (crates/ols-core/src/mcp_setup.rs) | Detects Claude Desktop, Cursor, VS Code, Windsurf, and Claude Code configs; locates `ols-mcp.exe`; previews, merges with `.bak.<ts>` backups, and removes `"ols"` entries
+McpClientsCard (ui/src/components/settings/McpClientsCard.tsx) | Settings → MCP card for 1-click AI client configuration, JSON diff preview, and plaintext token disclosure
+adminer (crates/ols-core/src/adminer.rs) | On-demand SHA-256 verified `adminer.php` runner via loopback-only `php.exe -S` wrapper and engine URL builder (`AdminerStatus`, `open_adminer`)
+reverb (crates/ols-core/src/reverb.rs) | One-click Laravel Reverb WebSockets setup (`.env` wiring, `/app` & `/apps` proxy mappings, supervised `reverb` worker)
+livereload (crates/ols-core/src/livereload.rs) | Loopback `hyper` HTTP+SSE server, traversal-safe static HTML injector, and debounced `notify` watcher for `Domain.live_reload`
+bedrock / codeigniter starters (crates/ols-core/catalog/quick-apps/{bedrock,codeigniter}.yaml) | Composer-based Roots Bedrock (`web/`) and CodeIgniter 4 (`public/`) Quick App templates

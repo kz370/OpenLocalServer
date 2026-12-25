@@ -92,6 +92,15 @@ pub struct ProviderInfo {
     pub uses_token: bool,
     pub token_saved: bool,
     pub note: String,
+    /// True when OLS can download and verify this provider automatically.
+    #[serde(default)]
+    pub installable: bool,
+    /// Latest built-in/known catalog version available for one-click install.
+    #[serde(default)]
+    pub available_version: Option<String>,
+    /// True when an OLS-managed binary is installed under `runtimes/`.
+    #[serde(default)]
+    pub installed_by_ols: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -162,7 +171,7 @@ impl TunnelProvider for Cloudflare {
         "cloudflared"
     }
     fn install_hint(&self) -> &'static str {
-        "Install it with: winget install --id Cloudflare.cloudflared"
+        "Click Install to download cloudflared automatically, or run: winget install --id Cloudflare.cloudflared"
     }
     fn uses_token(&self) -> bool {
         true
@@ -596,22 +605,34 @@ pub fn is_same_site(a: &TunnelConfig, b: &TunnelConfig) -> bool {
 
 impl Inner {
     pub fn tunnel_providers(&self) -> Vec<ProviderInfo> {
+        let cf_catalog_version = crate::catalog::builtin_catalog()
+            .into_iter()
+            .filter(|m| m.id == "cloudflared")
+            .max_by(|a, b| crate::runtime::compare_versions(a.version, b.version))
+            .map(|m| m.version.to_string());
+        let cf_managed = !self.runtimes.installed_versions("cloudflared").is_empty();
         providers()
             .into_iter()
-            .map(|p| ProviderInfo {
-                id: p.id().into(),
-                name: p.name().into(),
-                path: self
-                    .provider_program(p.as_ref())
-                    .map(|x| x.display().to_string()),
-                install_hint: p.install_hint().into(),
-                uses_token: p.uses_token(),
-                token_saved: p.uses_token()
-                    && crate::secrets::get_secret(&token_key(p.id()))
-                        .ok()
-                        .flatten()
-                        .is_some(),
-                note: p.note().into(),
+            .map(|p| {
+                let is_cf = p.id() == "cloudflare";
+                ProviderInfo {
+                    id: p.id().into(),
+                    name: p.name().into(),
+                    path: self
+                        .provider_program(p.as_ref())
+                        .map(|x| x.display().to_string()),
+                    install_hint: p.install_hint().into(),
+                    uses_token: p.uses_token(),
+                    token_saved: p.uses_token()
+                        && crate::secrets::get_secret(&token_key(p.id()))
+                            .ok()
+                            .flatten()
+                            .is_some(),
+                    note: p.note().into(),
+                    installable: is_cf,
+                    available_version: is_cf.then(|| cf_catalog_version.clone()).flatten(),
+                    installed_by_ols: is_cf && cf_managed,
+                }
             })
             .collect()
     }
@@ -624,6 +645,13 @@ impl Inner {
             .resolve(p.program(), None)
         {
             return Some(PathBuf::from(&c.path));
+        }
+        if p.id() == "cloudflare" {
+            for version in self.runtimes.installed_versions("cloudflared") {
+                if let Some(bin) = self.runtimes.binary_path("cloudflared", &version) {
+                    return Some(bin);
+                }
+            }
         }
         find_program(p.program(), &p.known_paths())
     }
@@ -1351,5 +1379,26 @@ mod tests {
         assert!(urls.iter().next().unwrap().is_some());
         core.inner().stop_all_tunnels();
         assert!(!core.inner().tunnels.any_running());
+    }
+
+    #[test]
+    fn cloudflare_provider_uses_ols_managed_binary_and_reports_installable() {
+        let (core, home) = core();
+        let i = core.inner();
+        let cf_dir = home
+            .paths
+            .runtimes_dir()
+            .join("cloudflared")
+            .join("2026.12.2");
+        std::fs::create_dir_all(&cf_dir).unwrap();
+        let exe = cf_dir.join("cloudflared.exe");
+        std::fs::write(&exe, b"stub").unwrap();
+
+        let providers = i.tunnel_providers();
+        let cf = providers.iter().find(|p| p.id == "cloudflare").unwrap();
+        assert!(cf.installable);
+        assert!(cf.available_version.is_some());
+        assert!(cf.installed_by_ols);
+        assert_eq!(cf.path.as_deref(), Some(exe.to_string_lossy().as_ref()));
     }
 }

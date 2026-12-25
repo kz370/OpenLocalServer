@@ -253,6 +253,9 @@ pub struct Domain {
     /// OS username that created this site (informational; absent on sites created before v2.16.0).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_by: Option<String>,
+    /// Reload open browser tabs when files in this site change.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub live_reload: bool,
 }
 
 /// §166: which container (and which of its ports) a site serves.
@@ -327,6 +330,7 @@ impl Default for Domain {
             ddns_last_synced_at: None,
             docker: None,
             created_by: None,
+            live_reload: false,
         }
     }
 }

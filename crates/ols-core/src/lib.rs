@@ -2,6 +2,7 @@
 //! front doors onto this crate — none of them talk to a manager directly.
 
 pub mod acme;
+pub mod adminer;
 pub mod ai;
 pub mod anonymize;
 pub mod api;
@@ -45,11 +46,13 @@ pub mod inspector;
 pub mod journal;
 pub mod lan;
 pub mod lan_share;
+pub mod livereload;
 pub mod loadtest;
 pub mod logging;
 pub mod mail;
 pub mod manifest;
 pub mod mcp_auth;
+pub mod mcp_setup;
 pub mod mdns;
 pub mod migrate;
 pub mod migrate_sites;
@@ -76,6 +79,7 @@ pub mod remote_db;
 pub mod repair;
 pub mod resolver;
 pub mod resources;
+pub mod reverb;
 pub mod runtime;
 pub mod scheduler;
 pub mod search;

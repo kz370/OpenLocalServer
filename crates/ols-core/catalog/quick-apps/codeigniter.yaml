@@ -1,0 +1,83 @@
+id: codeigniter
+name: CodeIgniter 4
+description: A CodeIgniter 4 PHP application with database, .env configuration, and trusted HTTPS.
+category: php
+
+requirements:
+  php: "8.4"
+  composer: true
+  mariadb: true
+  mailpit: true
+
+variables:
+  - name: project_name
+    label: Project name
+    type: text
+    required: true
+    validation: "[A-Za-z][A-Za-z0-9_-]*"
+  - name: parent_dir
+    label: Create in
+    type: directory
+    default: "{{ default_projects_dir }}"
+  - name: php_version
+    label: PHP
+    type: runtime-version
+    runtime: php
+    default: "8.4"
+  - name: database
+    label: Database
+    type: select
+    options: [mariadb, mysql, none]
+    default: mariadb
+  - name: db_name
+    label: Database name
+    type: text
+    default: "{{ project_name | slug | replace('-', '_') }}"
+    validation: "[A-Za-z0-9_]+"
+    show_if: "database != none"
+  - name: mailpit
+    label: Capture mail with Mailpit
+    type: boolean
+    default: true
+  - name: domain
+    label: Domain
+    type: domain
+    default: "{{ project_name | slug }}.test"
+  - name: https
+    label: HTTPS
+    type: boolean
+    default: true
+  - name: wildcard
+    label: Wildcard subdomains (*.domain)
+    type: boolean
+    default: false
+
+commands:
+  - name: Create the CodeIgniter 4 project
+    run: composer create-project codeigniter4/appstarter "{{ project_path }}" --no-interaction
+    cwd: "{{ parent_dir }}"
+
+env_vars:
+  - { key: CI_ENVIRONMENT, value: "development" }
+  - { key: app.baseURL, value: "{{ 'https' if https else 'http' }}://{{ domain }}/" }
+  - { key: database.default.hostname, value: "127.0.0.1", if: "database != none" }
+  - { key: database.default.database, value: "{{ db_name }}", if: "database != none" }
+  - { key: database.default.username, value: "root", if: "database != none" }
+  - { key: database.default.password, value: "", if: "database != none" }
+  - { key: database.default.DBDriver, value: "MySQLi", if: "database != none" }
+  - { key: database.default.port, value: "{{ '3307' if database == 'mysql' else '3306' }}", if: "database != none" }
+
+post_create:
+  - name: Create the database
+    action: create_database
+    with: { engine: "{{ database }}", name: "{{ db_name }}" }
+    if: "database != none"
+
+domain:
+  hostname: "{{ domain }}"
+  kind: php
+  root: "{{ project_path }}/public"
+
+environment:
+  https: true
+  mailpit: true

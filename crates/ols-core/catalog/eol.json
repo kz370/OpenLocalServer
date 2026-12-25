@@ -1047,6 +1047,28 @@
         "active_until": null,
         "eol": null
       }
+    ],
+    "mysql": [
+      {
+        "cycle": "9.7",
+        "active_until": null,
+        "eol": "2034-04-30"
+      },
+      {
+        "cycle": "8.4",
+        "active_until": null,
+        "eol": "2032-04-30"
+      },
+      {
+        "cycle": "8.0",
+        "active_until": "2023-07-18",
+        "eol": "2026-04-30"
+      },
+      {
+        "cycle": "5.7",
+        "active_until": null,
+        "eol": "2023-10-31"
+      }
     ]
   }
 }

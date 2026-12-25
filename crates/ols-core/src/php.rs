@@ -84,6 +84,8 @@ pub struct PhpPools {
     pecl_packages: Mutex<Option<Vec<String>>>,
     /// §175: add the dump viewer's `auto_prepend_file` to every php.ini (Settings switch).
     dump_prepend: AtomicBool,
+    /// 2.17.0: add `auto_prepend_file` when any PHP site has Live Reload enabled.
+    live_reload_prepend: AtomicBool,
 }
 
 impl PhpPools {
@@ -100,6 +102,7 @@ impl PhpPools {
             external: Mutex::new(HashMap::new()),
             pecl_packages: Mutex::new(None),
             dump_prepend: AtomicBool::new(false),
+            live_reload_prepend: AtomicBool::new(false),
         }
     }
 
@@ -110,6 +113,14 @@ impl PhpPools {
 
     pub fn dump_prepend_enabled(&self) -> bool {
         self.dump_prepend.load(Ordering::SeqCst)
+    }
+
+    pub fn set_live_reload_prepend(&self, on: bool) {
+        self.live_reload_prepend.store(on, Ordering::SeqCst);
+    }
+
+    pub fn live_reload_prepend_enabled(&self) -> bool {
+        self.live_reload_prepend.load(Ordering::SeqCst)
     }
 
     /// Restarts every running pool so it reads the current php.ini.
@@ -257,9 +268,11 @@ impl PhpPools {
         let dir = self.ini_dir(version);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
-        // §175: the dump viewer's prepend file goes before the user's overrides, and only
+        // §175 / 2.17.0: the OLS prepend file goes before the user's overrides, and only
         // when nothing of theirs already sets `auto_prepend_file`.
-        if self.dump_prepend_enabled() && !crate::dumps::ini_sets_prepend(&dir) {
+        if (self.dump_prepend_enabled() || self.live_reload_prepend_enabled())
+            && !crate::dumps::ini_sets_prepend(&dir)
+        {
             if let Some(line) = crate::dumps::prepend_ini_line(&self.paths) {
                 ini.push_str(&line);
             }
