@@ -462,7 +462,7 @@ icacls "E:\Programs\OpenLocalServer\data\certificates\*" /reset /T
 - **Added:** **MySQL 8.4 LTS** runtime, supervised service (default port `3307`), and database management tab alongside MariaDB.
 - **Added:** One-click **Laravel Reverb** setup in a project's **Workers** tab to wire `.env`, proxy WebSockets, and run the Reverb server.
 - **Added:** Opt-in **Live reload** toggle in **Site Settings** to watch project files and reload browser tabs or hot-swap CSS automatically.
-- **Changed:** Updated the User Manual and welcome page to reflect on-demand Adminer and desktop database explorers without listing built-in phpMyAdmin integration.
+- **Changed:** Updated the User Manual and welcome page to list on-demand Adminer alongside desktop database explorers.
 
 ### What's New in v2.16.0
 - **Added:** Administrators can now trust or untrust the local CA for **all Windows accounts** on the PC (standard users keep per-account **Trust CA**).

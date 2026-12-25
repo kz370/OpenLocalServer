@@ -19,7 +19,7 @@ Feature release. Full notes: [`release-notes/v2.17.0.md`](./release-notes/v2.17.
 - Opt-in **Live reload** toggle in **Site Settings** to watch project files and refresh browser tabs or hot-swap CSS automatically.
 
 ### Changed
-- Updated the User Manual and welcome page to reflect on-demand Adminer and desktop database tools without listing built-in phpMyAdmin integration.
+- Updated the User Manual and welcome page to list on-demand Adminer alongside desktop database tools.
 
 ## [2.16.0] — 2026-12-24
 
