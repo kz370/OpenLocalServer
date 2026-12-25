@@ -39,7 +39,7 @@ import { cn } from '@/lib/utils'
 
 /** Runtimes a user may already have somewhere else and want to point at. */
 const LOCATABLE = ['php', 'node', 'python']
-/** Database GUI tools belong in Databases > External tools and should never be listed as runtimes. */
+/** Desktop database GUI tools belong in Databases > External tools and should never be listed as runtimes. */
 const DB_GUI_TOOL_IDS = new Set([
   'heidisql',
   'pgadmin',
@@ -53,10 +53,9 @@ const DB_GUI_TOOL_IDS = new Set([
   'navicat',
   'sqlitestudio',
   'letos',
-  'adminer',
   'phpmyadmin',
 ])
-const ONLINE_CATALOGS = new Set(['nginx', 'node', 'mariadb', 'mysql', 'php', 'apache', 'composer', 'mongodb', 'postgres', 'redis', 'memcached', 'mailpit', 'python', 'cloudflared'])
+const ONLINE_CATALOGS = new Set(['nginx', 'node', 'mariadb', 'mysql', 'php', 'apache', 'composer', 'mongodb', 'postgres', 'redis', 'memcached', 'mailpit', 'python', 'cloudflared', 'adminer'])
 const ONLINE_CATALOG_CACHE_KEY = 'ols.runtime-catalogs'
 const ONLINE_CATALOG_CACHE_TTL = 24 * 60 * 60 * 1000
 

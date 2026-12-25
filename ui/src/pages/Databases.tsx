@@ -1,3 +1,13 @@
+import {
+  autoUpdate,
+  flip,
+  FloatingPortal,
+  offset,
+  shift,
+  useDismiss,
+  useFloating,
+  useInteractions,
+} from '@floating-ui/react'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs'
 import {
@@ -14,6 +24,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Upload,
@@ -68,6 +79,26 @@ import {
 } from '@/lib/externalTools'
 
 type Tab = 'mariadb' | 'mysql' | 'postgres' | 'mongodb' | 'redis' | 'memcached' | 'sqlite' | 'tools'
+type HideableTab = Exclude<Tab, 'tools'>
+
+const HIDDEN_TABS_KEY = 'ui.databases.hidden_tabs'
+const ALL_DATABASE_TABS: { id: Tab; label: string }[] = [
+  { id: 'mariadb', label: 'MariaDB' },
+  { id: 'mysql', label: 'MySQL' },
+  { id: 'postgres', label: 'PostgreSQL' },
+  { id: 'mongodb', label: 'MongoDB' },
+  { id: 'redis', label: 'Redis' },
+  { id: 'memcached', label: 'Memcached' },
+  { id: 'sqlite', label: 'SQLite' },
+  { id: 'tools', label: 'External tools' },
+]
+const HIDEABLE_TAB_IDS = new Set<HideableTab>(['mariadb', 'mysql', 'postgres', 'mongodb', 'redis', 'memcached', 'sqlite'])
+
+function sanitizeHiddenTabs(raw: unknown): HideableTab[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter((v): v is HideableTab => typeof v === 'string' && HIDEABLE_TAB_IDS.has(v as HideableTab))
+}
+
 type DatabaseToolProps = {
   dbTools: DbTool[]
   externalTools: ExternalTool[]
@@ -85,9 +116,12 @@ const defaultToolsCache = createPersistentCache<Record<string, string>>('databas
 const sqlDbsCache = createPersistentCache<Record<string, string[]>>('databases_sql_dbs', {})
 const sqlUsersCache = createPersistentCache<Record<string, DbUser[]>>('databases_sql_users', {})
 const sqlBackupsCache = createPersistentCache<Record<string, DbBackup[]>>('databases_sql_backups', {})
+const hiddenTabsCache = createPersistentCache<HideableTab[]>('databases_hidden_tabs', [])
 
 export function DatabasesPage() {
   const [tab, setTab] = useState<Tab>('mariadb')
+  const [hiddenTabs, setHiddenTabs] = useState<HideableTab[]>(hiddenTabsCache.get)
+  const [tabMenuOpen, setTabMenuOpen] = useState(false)
   const [migrating, setMigrating] = useState(false)
   const [services, setServices] = useState<ServiceStatus[]>(dbServicesCache.get)
   const [dbTools, setDbTools] = useState<DbTool[]>(dbToolsCache.get)
@@ -95,6 +129,16 @@ export function DatabasesPage() {
   const [defaultTools, setDefaultTools] = useState<Record<string, string>>(defaultToolsCache.get)
   const [adminerStatus, setAdminerStatus] = useState<AdminerStatus | null>(null)
   const { error, setError } = useAction()
+
+  const { refs, floatingStyles, context } = useFloating({
+    open: tabMenuOpen,
+    onOpenChange: setTabMenuOpen,
+    placement: 'bottom-end',
+    whileElementsMounted: autoUpdate,
+    middleware: [offset(6), flip(), shift({ padding: 8 })],
+  })
+  const dismiss = useDismiss(context)
+  const { getReferenceProps, getFloatingProps } = useInteractions([dismiss])
 
   async function refreshAdminer() {
     const r = await runCommand({ type: 'adminer_status' })
@@ -106,8 +150,14 @@ export function DatabasesPage() {
     Promise.all([
       runCommand({ type: 'list_db_tools' }),
       runCommand({ type: 'list_external_tools' }),
+      runCommand({ type: 'get_setting', key: HIDDEN_TABS_KEY }),
       ...['mariadb', 'mysql', 'postgres', 'mongodb', 'redis', 'sqlite'].map((engine) => runCommand({ type: 'get_setting', key: `database.default_tool.${engine}` })),
-    ]).then(([detected, external, ...settings]) => {
+    ]).then(([detected, external, hiddenSetting, ...settings]) => {
+      if (hiddenSetting.type === 'setting') {
+        const parsedHidden = sanitizeHiddenTabs(hiddenSetting.value)
+        setHiddenTabs(parsedHidden)
+        hiddenTabsCache.set(parsedHidden)
+      }
       if (detected.type === 'db_tools') {
         setDbTools(detected.tools)
         dbToolsCache.set(detected.tools)
@@ -157,6 +207,36 @@ export function DatabasesPage() {
     }
   }, 4000)
 
+  const hiddenTabSet = new Set<Tab>(hiddenTabs)
+  const visibleTabs = ALL_DATABASE_TABS
+    .filter((t) => !hiddenTabSet.has(t.id))
+    .map((t) => ({ ...t, icon: <TechIcon id={t.id} /> }))
+
+  useEffect(() => {
+    if (hiddenTabSet.has(tab) && visibleTabs.length > 0) {
+      setTab(visibleTabs[0].id)
+    }
+  }, [tab, hiddenTabs])
+
+  async function updateHiddenTabs(next: HideableTab[]) {
+    const previous = hiddenTabs
+    const clean = sanitizeHiddenTabs(next)
+    setHiddenTabs(clean)
+    hiddenTabsCache.set(clean)
+    try {
+      await runCommand({ type: 'set_setting', key: HIDDEN_TABS_KEY, value: clean })
+    } catch (e) {
+      setHiddenTabs(previous)
+      hiddenTabsCache.set(previous)
+      setError(e as Diagnostic)
+    }
+  }
+
+  function toggleTabVisibility(id: HideableTab, visible: boolean) {
+    const next = visible ? hiddenTabs.filter((t) => t !== id) : hiddenTabs.includes(id) ? hiddenTabs : [...hiddenTabs, id]
+    void updateHiddenTabs(next)
+  }
+
   const adminerHeaderEngine =
     tab === 'mariadb' || tab === 'mysql' || tab === 'postgres' || tab === 'sqlite'
       ? tab
@@ -181,20 +261,74 @@ export function DatabasesPage() {
       </div>
       }
       toolbar={
-      <Tabs
-        tabs={[
-          { id: 'mariadb', label: 'MariaDB', icon: <TechIcon id="mariadb" /> },
-          { id: 'mysql', label: 'MySQL', icon: <TechIcon id="mysql" /> },
-          { id: 'postgres', label: 'PostgreSQL', icon: <TechIcon id="postgres" /> },
-          { id: 'mongodb', label: 'MongoDB', icon: <TechIcon id="mongodb" /> },
-          { id: 'redis', label: 'Redis', icon: <TechIcon id="redis" /> },
-          { id: 'memcached', label: 'Memcached', icon: <TechIcon id="memcached" /> },
-          { id: 'sqlite', label: 'SQLite', icon: <TechIcon id="sqlite" /> },
-          { id: 'tools', label: 'External tools', icon: <TechIcon id="tools" /> },
-        ]}
-        value={tab}
-        onChange={setTab}
-      />
+      <div className="flex items-end justify-between gap-2 shadow-[inset_0_-1px_0_var(--border)]">
+        <Tabs
+          tabs={visibleTabs}
+          value={tab}
+          onChange={setTab}
+        />
+        <div className="shrink-0 pb-1.5">
+          <Button
+            ref={refs.setReference}
+            size="sm"
+            variant="ghost"
+            className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
+            title="Show or hide database tabs"
+            {...getReferenceProps({
+              onClick: () => setTabMenuOpen((open) => !open),
+            })}
+          >
+            <SlidersHorizontal className="size-3.5" />
+            <span>Tabs</span>
+            {hiddenTabs.length > 0 && (
+              <Badge variant="secondary" className="px-1.5 py-0 text-[10px] tabular-nums">
+                {ALL_DATABASE_TABS.length - 1 - hiddenTabs.length}/{ALL_DATABASE_TABS.length - 1}
+              </Badge>
+            )}
+          </Button>
+          {tabMenuOpen && (
+            <FloatingPortal>
+              <div
+                ref={refs.setFloating}
+                style={floatingStyles}
+                {...getFloatingProps()}
+                className="z-50 w-56 rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-lg"
+              >
+                <div className="mb-1.5 flex items-center justify-between px-1">
+                  <span className="text-xs font-semibold">Visible tabs</span>
+                  {hiddenTabs.length > 0 && (
+                    <button
+                      type="button"
+                      className="text-[11px] font-medium text-primary hover:underline"
+                      onClick={() => void updateHiddenTabs([])}
+                    >
+                      Show all
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  {ALL_DATABASE_TABS.filter((t): t is { id: HideableTab; label: string } => HIDEABLE_TAB_IDS.has(t.id as HideableTab)).map((t) => {
+                    const checked = !hiddenTabSet.has(t.id)
+                    return (
+                      <label
+                        key={t.id}
+                        className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-xs hover:bg-accent"
+                      >
+                        <Checkbox
+                          checked={checked}
+                          onChange={(next) => toggleTabVisibility(t.id, next)}
+                        />
+                        <TechIcon id={t.id} className="size-3.5 shrink-0" />
+                        <span className="flex-1 truncate">{t.label}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
+            </FloatingPortal>
+          )}
+        </div>
+      </div>
       }
     >
       <MigrateDialog open={migrating} onClose={() => setMigrating(false)} />

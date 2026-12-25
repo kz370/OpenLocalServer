@@ -117,7 +117,7 @@ if ($remote !== '127.0.0.1' && $remote !== '::1') {{
 
 function adminer_object() {{
     return new class extends \Adminer\Adminer {{
-        public function login(string $login, #[\SensitiveParameter] string $password) {{
+        public function login($login, $password) {{
             $server = (string) ($_POST['auth']['server'] ?? ($_GET['server'] ?? ($_GET['pgsql'] ?? '')));
             $driver = (string) ($_POST['auth']['driver'] ?? '');
             $isLocal = $server === '' || preg_match('/^(127\.0\.0\.1|localhost)(:\d+)?$/i', $server) === 1;
@@ -263,6 +263,23 @@ impl Inner {
     }
 
     fn ensure_adminer_server(&self, adminer_php: &Path) -> Result<u16, CoreError> {
+        let serve_dir = self.paths.services_dir().join("adminer");
+        std::fs::create_dir_all(&serve_dir).map_err(|e| {
+            CoreError::failed_fix(
+                "Could not prepare Adminer runtime folder",
+                e.to_string(),
+                "Check write permissions in the OLS services folder.",
+            )
+        })?;
+        let index_path = serve_dir.join("index.php");
+        std::fs::write(&index_path, render_wrapper_php(adminer_php)).map_err(|e| {
+            CoreError::failed_fix(
+                "Could not write Adminer wrapper",
+                e.to_string(),
+                "Check write permissions in the OLS services folder.",
+            )
+        })?;
+
         {
             let mut guard = self.adminer_server.lock().unwrap();
             if let Some((pid, port)) = *guard {
@@ -278,23 +295,6 @@ impl Inner {
                 "PHP is required to run Adminer",
                 "Adminer is a PHP web application, and no PHP runtime is installed or configured.",
                 "Install a PHP version from the Runtimes page, then open Adminer again.",
-            )
-        })?;
-
-        let serve_dir = self.paths.services_dir().join("adminer");
-        std::fs::create_dir_all(&serve_dir).map_err(|e| {
-            CoreError::failed_fix(
-                "Could not prepare Adminer runtime folder",
-                e.to_string(),
-                "Check write permissions in the OLS services folder.",
-            )
-        })?;
-        let index_path = serve_dir.join("index.php");
-        std::fs::write(&index_path, render_wrapper_php(adminer_php)).map_err(|e| {
-            CoreError::failed_fix(
-                "Could not write Adminer wrapper",
-                e.to_string(),
-                "Check write permissions in the OLS services folder.",
             )
         })?;
 
@@ -388,5 +388,7 @@ mod tests {
         assert!(php.contains("::1"));
         assert!(php.contains(r"C:\\OLS\\runtimes\\adminer\\6.3.4\\adminer.php"));
         assert!(php.contains("function adminer_object()"));
+        assert!(php.contains("public function login($login, $password)"));
+        assert!(!php.contains("function login(string"));
     }
 }
