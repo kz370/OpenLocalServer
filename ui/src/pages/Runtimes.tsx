@@ -53,7 +53,6 @@ const DB_GUI_TOOL_IDS = new Set([
   'navicat',
   'sqlitestudio',
   'letos',
-  'phpmyadmin',
 ])
 const ONLINE_CATALOGS = new Set(['nginx', 'node', 'mariadb', 'mysql', 'php', 'apache', 'composer', 'mongodb', 'postgres', 'redis', 'memcached', 'mailpit', 'python', 'cloudflared', 'adminer'])
 const ONLINE_CATALOG_CACHE_KEY = 'ols.runtime-catalogs'

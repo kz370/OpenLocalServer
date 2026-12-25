@@ -323,18 +323,6 @@ pub fn presets() -> Vec<ServicePreset> {
             vec![],
             vec![],
         ),
-        preset(
-            "phpmyadmin",
-            "phpMyAdmin",
-            "Tools",
-            "MariaDB / MySQL manager in the browser.",
-            "phpmyadmin",
-            &["5.2"],
-            "phpmyadmin",
-            vec![port(80, 8082, "Web UI", true)],
-            vec![lit("PMA_ARBITRARY", "1")],
-            vec![],
-        ),
     ]
 }
 
