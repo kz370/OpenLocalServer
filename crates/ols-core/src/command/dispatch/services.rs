@@ -294,6 +294,30 @@ impl Core {
                     }
                     Ok(R::Ok)
                 }
+                C::SetServicePort { id, port } => {
+                    tracing::info!(command = "set_service_port", id = %id, port = ?port);
+                    i.services
+                        .validate_custom_port(&id, port)
+                        .map_err(CoreError::ServiceError)?;
+                    let was_running = i.services.is_running(&id);
+                    if was_running {
+                        i.services.stop(&id).map_err(CoreError::ServiceError)?;
+                    }
+                    i.services
+                        .set_custom_port(&id, port)
+                        .map_err(CoreError::ServiceError)?;
+                    {
+                        let mut settings = i.settings.lock().unwrap();
+                        let val = port
+                            .map(|p| serde_json::json!(p))
+                            .unwrap_or(serde_json::Value::Null);
+                        settings.set(format!("services.{id}.port"), val)?;
+                    }
+                    if was_running {
+                        i.services.start(&id).map_err(CoreError::ServiceError)?;
+                    }
+                    Ok(R::Ok)
+                }
                 C::StopService { id } => {
                     if crate::web::SERVER_IDS.contains(&id.as_str()) {
                         i.web.stop_server(&id);
@@ -408,6 +432,45 @@ impl Core {
                     // A standalone GUI app the user drives themselves — not managed/supervised.
                     crate::dbtools::launch(&path, &[], false).map_err(CoreError::ServiceError)?;
                     Ok(R::Ok)
+                }
+                C::AdminerStatus => Ok(R::AdminerStatus {
+                    status: i.adminer_status(),
+                }),
+                C::OpenAdminer {
+                    engine,
+                    database,
+                    path,
+                } => {
+                    tracing::info!(command = "open_adminer", engine = %engine);
+                    let url = i.open_adminer(&engine, database.as_deref(), path.as_deref())?;
+                    Ok(R::Text { text: url })
+                }
+                C::ListAdminerPlugins => Ok(R::AdminerPlugins {
+                    report: i.list_adminer_plugins(),
+                }),
+                C::InstallAdminerPlugin { id } => {
+                    tracing::info!(command = "install_adminer_plugin", id = %id);
+                    Ok(R::AdminerPlugins {
+                        report: i.install_adminer_plugin(&id)?,
+                    })
+                }
+                C::SetAdminerPluginEnabled { id, enabled } => {
+                    tracing::info!(command = "set_adminer_plugin_enabled", id = %id, enabled);
+                    Ok(R::AdminerPlugins {
+                        report: i.set_adminer_plugin_enabled(&id, enabled)?,
+                    })
+                }
+                C::ImportAdminerPlugin { path } => {
+                    tracing::info!(command = "import_adminer_plugin");
+                    Ok(R::AdminerPlugins {
+                        report: i.import_adminer_plugin(&path)?,
+                    })
+                }
+                C::RemoveAdminerPlugin { id } => {
+                    tracing::info!(command = "remove_adminer_plugin", id = %id);
+                    Ok(R::AdminerPlugins {
+                        report: i.remove_adminer_plugin(&id)?,
+                    })
                 }
 
                 C::SetCustomInstall { id, label, path } => {

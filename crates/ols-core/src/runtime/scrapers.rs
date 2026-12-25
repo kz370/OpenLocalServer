@@ -260,3 +260,47 @@ pub(crate) fn mariadb_branch(version: &str) -> &str {
         None => version,
     }
 }
+
+/// Extract the latest release version per `major.minor` branch (8.0.11+) from GitHub's
+/// `git/matching-refs/tags/mysql-` JSON response on `mysql/mysql-server`.
+pub(crate) fn mysql_versions_from_git_refs(bytes: &[u8]) -> Result<Vec<String>, String> {
+    let refs: Vec<serde_json::Value> =
+        serde_json::from_slice(bytes).map_err(|e| format!("MySQL release list is invalid: {e}"))?;
+    let mut best_by_branch: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
+    for item in refs {
+        let Some(tag) = item
+            .get("ref")
+            .and_then(|v| v.as_str())
+            .and_then(|r| r.strip_prefix("refs/tags/mysql-"))
+        else {
+            continue;
+        };
+        let parts: Vec<u64> = tag
+            .split('.')
+            .filter_map(|p| {
+                (!p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+                    .then(|| p.parse::<u64>().ok())
+                    .flatten()
+            })
+            .collect();
+        if (parts.len() != 3 && parts.len() != 4) || parts.len() != tag.split('.').count() {
+            continue;
+        }
+        let (major, minor, patch) = (parts[0], parts[1], parts[2]);
+        if major < 8 || (major == 8 && minor == 0 && patch < 11) {
+            continue;
+        }
+        let branch = format!("{major}.{minor}");
+        match best_by_branch.get(&branch) {
+            Some(cur) if compare_versions(tag, cur) != std::cmp::Ordering::Greater => {}
+            _ => {
+                best_by_branch.insert(branch, tag.to_string());
+            }
+        }
+    }
+    let mut versions: Vec<String> = best_by_branch.into_values().collect();
+    versions.sort_by(|a, b| compare_versions(b, a));
+    versions.dedup();
+    Ok(versions)
+}

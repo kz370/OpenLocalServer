@@ -275,6 +275,7 @@ pub(crate) fn runtime_binary(id: &str) -> Option<&'static str> {
         "python" => Some("python.exe"),
         "nginx" => Some("nginx.exe"),
         "mariadb" => Some("bin/mariadbd.exe"),
+        "mysql" => Some("bin/mysqld.exe"),
         "apache" => Some("bin/httpd.exe"),
         "composer" => Some("composer.phar"),
         "mongodb" => Some("bin/mongod.exe"),
@@ -286,6 +287,8 @@ pub(crate) fn runtime_binary(id: &str) -> Option<&'static str> {
         "sqlite" => Some("sqlite3.exe"),
         "git" => Some("cmd/git.exe"),
         "k6" => Some("k6.exe"),
+        "cloudflared" => Some("cloudflared.exe"),
+        "adminer" => Some("adminer.php"),
         _ => None,
     }
 }
@@ -301,6 +304,7 @@ pub(crate) fn runtime_name(id: &str, manifests: &[PackageManifest]) -> String {
             "python" => "Python".into(),
             "nginx" => "Nginx".into(),
             "mariadb" => "MariaDB".into(),
+            "mysql" => "MySQL".into(),
             "apache" => "Apache HTTP Server".into(),
             "composer" => "Composer".into(),
             "mongodb" => "MongoDB".into(),
@@ -312,6 +316,8 @@ pub(crate) fn runtime_name(id: &str, manifests: &[PackageManifest]) -> String {
             "sqlite" => "SQLite".into(),
             "git" => "Git (portable)".into(),
             "k6" => "k6 (load testing)".into(),
+            "cloudflared" => "Cloudflare Tunnel (cloudflared)".into(),
+            "adminer" => "Adminer".into(),
             _ => id.into(),
         })
 }

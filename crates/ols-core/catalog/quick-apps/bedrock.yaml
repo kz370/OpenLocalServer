@@ -1,0 +1,88 @@
+id: bedrock
+name: Bedrock (WordPress)
+description: Modern WordPress boilerplate by Roots with Composer, .env configuration, and a web/ document root.
+category: php
+
+requirements:
+  php: "8.4"
+  composer: true
+  mariadb: true
+  mailpit: true
+
+variables:
+  - name: project_name
+    label: Project name
+    type: text
+    required: true
+    validation: "[A-Za-z][A-Za-z0-9_-]*"
+  - name: parent_dir
+    label: Create in
+    type: directory
+    default: "{{ default_projects_dir }}"
+  - name: php_version
+    label: PHP
+    type: runtime-version
+    runtime: php
+    default: "8.4"
+  - name: database
+    label: Database
+    type: select
+    options: [mariadb, mysql]
+    default: mariadb
+  - name: db_name
+    label: Database name
+    type: text
+    default: "{{ project_name | slug | replace('-', '_') }}"
+    validation: "[A-Za-z0-9_]+"
+  - name: mailpit
+    label: Capture mail with Mailpit
+    type: boolean
+    default: true
+  - name: domain
+    label: Domain
+    type: domain
+    default: "{{ project_name | slug }}.test"
+  - name: https
+    label: HTTPS
+    type: boolean
+    default: true
+  - name: wildcard
+    label: Wildcard subdomains (*.domain)
+    type: boolean
+    default: false
+
+commands:
+  - name: Create the Bedrock project
+    run: composer create-project roots/bedrock "{{ project_path }}" --no-interaction
+    cwd: "{{ parent_dir }}"
+
+env_vars:
+  - { key: DB_NAME, value: "{{ db_name }}" }
+  - { key: DB_USER, value: "root" }
+  - { key: DB_PASSWORD, value: "" }
+  - { key: DB_HOST, value: "127.0.0.1:{{ '3307' if database == 'mysql' else '3306' }}" }
+  - { key: WP_ENV, value: "development" }
+  - { key: WP_HOME, value: "{{ 'https' if https else 'http' }}://{{ domain }}" }
+  - { key: WP_SITEURL, value: "${WP_HOME}/wp" }
+  - { key: AUTH_KEY, value: "{{ random_string(64) }}" }
+  - { key: SECURE_AUTH_KEY, value: "{{ random_string(64) }}" }
+  - { key: LOGGED_IN_KEY, value: "{{ random_string(64) }}" }
+  - { key: NONCE_KEY, value: "{{ random_string(64) }}" }
+  - { key: AUTH_SALT, value: "{{ random_string(64) }}" }
+  - { key: SECURE_AUTH_SALT, value: "{{ random_string(64) }}" }
+  - { key: LOGGED_IN_SALT, value: "{{ random_string(64) }}" }
+  - { key: NONCE_SALT, value: "{{ random_string(64) }}" }
+
+post_create:
+  - name: Create the database
+    action: create_database
+    with: { engine: "{{ database }}", name: "{{ db_name }}" }
+
+domain:
+  hostname: "{{ domain }}"
+  kind: php
+  root: "{{ project_path }}/web"
+
+environment:
+  https: true
+  mailpit: true

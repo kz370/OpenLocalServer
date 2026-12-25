@@ -2,7 +2,7 @@
 
 > A free, open-source local development environment manager for Windows — runtimes, sites, databases, and trusted HTTPS, without touching your system by hand.
 
-[![Version](https://img.shields.io/badge/version-2.16.0-blue)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.17.0-blue)](./CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6)](./docs/STATUS.md)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue)](./LICENSE)
 [![Shell](https://img.shields.io/badge/shell-Tauri_2-orange)](./src-tauri/tauri.conf.json)
@@ -68,10 +68,10 @@ It is actively developed, so feedback, suggestions, and bug reports are very wel
 
 ## 📥 Download
 
-Grab the latest installer (`OLS-2.16.0-setup.exe`) from the [Releases page](https://github.com/kz370/OpenLocalServer/releases).
+Grab the latest installer (`OLS-2.17.0-setup.exe`) from the [Releases page](https://github.com/kz370/OpenLocalServer/releases).
 
 - **What ships in the installer:** The desktop app (`OLS.exe`), the standalone **Version Manager** (`ols-vm.exe`), the CLI (`olsc.exe`), the elevated helper service (`ols-helper.exe`), the MCP server (`ols-mcp.exe`), and the CPU limiter (`cpulimit.exe`).
-- **Runtimes are downloaded on demand:** The app itself does not bundle third-party runtimes or databases. You download only the runtimes (PHP, Node.js, Python), web servers (Nginx, Apache, Caddy), and databases (MariaDB, PostgreSQL, MongoDB, Redis) you need with SHA-256 verification, or point OLS to existing installations already on your computer. If an automatic download fails or you are offline, see [Troubleshooting & Manual Runtimes](./docs/TROUBLESHOOTING.md).
+- **Runtimes are downloaded on demand:** The app itself does not bundle third-party runtimes or databases. You download only the runtimes (PHP, Node.js, Python), web servers (Nginx, Apache, Caddy), and databases (MariaDB, MySQL, PostgreSQL, MongoDB, Redis) you need with SHA-256 verification, or point OLS to existing installations already on your computer. If an automatic download fails or you are offline, see [Troubleshooting & Manual Runtimes](./docs/TROUBLESHOOTING.md).
 - **SmartScreen notice:** Until the installer binary is code-signed, Windows SmartScreen may display a warning. Click **More info**, then **Run anyway**.
 
 ---
@@ -262,7 +262,7 @@ Docker is optional: OLS never installs it, and nothing Docker-related runs until
 - **Images, volumes & cleanup:** Images and Volumes tabs with sizes and what uses them, pull and run images, remove images and unused volumes, and a disk-usage bar with **Reclaim space** that previews exactly what a cleanup removes before it does (unused volumes are opt-in). Searchable, filterable, paginated lists.
 - **Compose stacks:** Compose files found in your project folders plus stacks Docker is running. **Up**, **Stop**, **Restart**, **Down** (volumes kept), **Pull** and **Build** run as background tasks with live output and a Stop button.
 - **Compose editor:** Edit a compose file in the built-in YAML editor. **Check** runs OLS's own rules (YAML, missing images, two services on one port, unpinned versions, passwords written in the file) and then Docker's `docker compose config`; **Save** keeps a backup of the previous file.
-- **Compose builder:** Create a `compose.yaml` by picking services — MariaDB, MySQL, PostgreSQL, MongoDB, Redis, Memcached, RabbitMQ, Meilisearch, Mailpit, Adminer, phpMyAdmin, PHP + Apache, Node.js, Nginx — or any image. Free ports are picked on `127.0.0.1`, passwords are generated into Windows Credential Manager and written to the file only as `${OLS_SECRET_*}` variables, and the exact file is shown before it is written.
+- **Compose builder:** Create a `compose.yaml` by picking services — MariaDB, MySQL, PostgreSQL, MongoDB, Redis, Memcached, RabbitMQ, Meilisearch, Mailpit, Adminer, PHP + Apache, Node.js, Nginx — or any image. Free ports are picked on `127.0.0.1`, passwords are generated into Windows Credential Manager and written to the file only as `${OLS_SECRET_*}` variables, and the exact file is shown before it is written.
 - **Your own presets:** Save your own services (image, versions, ports, environment with secret values, volumes, command) under **My presets**, or turn any image into a preset with **Save as preset**.
 - **Dockerize a project:** one click makes a Dockerfile, a compose file and a `.dockerignore` for a PHP, Node, Python, Go, Rust, Ruby, Java, .NET or static project. The project is copied into the image, Development mode syncs your edits with `docker compose watch`, Production mode builds a lean non-root image, and the services it finds (database, Redis, queue, mail, search) are added as pinned images with generated passwords, after showing what OLS detected and the files. They are a starting point, not a guaranteed setup, and nothing is overwritten. Right-click a project or site → **Dockerize…** (hide it in Settings → Sidebar).
 - **Connect to OLS:** One switch per stack lets its containers open your OLS sites by name, trust OLS's local HTTPS certificate (the certificate only, mounted read-only), and reach OLS's MariaDB, Redis and Mailpit through `host.docker.internal`. OLS adds a generated override when it runs the stack; your compose file is not changed.

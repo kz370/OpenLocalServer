@@ -51,6 +51,10 @@ pub enum CoreCommand {
         id: String,
         port: u16,
     },
+    SetServicePort {
+        id: String,
+        port: Option<u16>,
+    },
     ListRuntimeCatalog,
     RefreshRuntimeCatalog {
         id: String,
@@ -407,6 +411,26 @@ pub enum CoreCommand {
     OpenDbTool {
         id: String,
     },
+    AdminerStatus,
+    OpenAdminer {
+        engine: String,
+        database: Option<String>,
+        path: Option<String>,
+    },
+    ListAdminerPlugins,
+    InstallAdminerPlugin {
+        id: String,
+    },
+    SetAdminerPluginEnabled {
+        id: String,
+        enabled: bool,
+    },
+    ImportAdminerPlugin {
+        path: String,
+    },
+    RemoveAdminerPlugin {
+        id: String,
+    },
     SetCustomInstall {
         id: String,
         label: String,
@@ -455,6 +479,10 @@ pub enum CoreCommand {
         hostname: String,
     },
     SetDomainEnabled {
+        hostname: String,
+        enabled: bool,
+    },
+    SetSiteLiveReload {
         hostname: String,
         enabled: bool,
     },
@@ -1180,6 +1208,18 @@ pub enum CoreCommand {
     StopProjectWorkers {
         project_id: String,
     },
+    GetReverbStatus {
+        project_id: String,
+    },
+    SetupReverb {
+        project_id: String,
+        port: Option<u16>,
+        #[serde(default)]
+        install_package: bool,
+    },
+    RemoveReverb {
+        project_id: String,
+    },
     ListSchedules {
         project_id: Option<String>,
     },
@@ -1629,5 +1669,19 @@ pub enum CoreCommand {
     ScanAppCache,
     CleanAppCache {
         item_ids: Vec<String>,
+    },
+    ListMcpClients,
+    PreviewMcpClientSetup {
+        client_id: String,
+        #[serde(default)]
+        include_token: bool,
+    },
+    ApplyMcpClientSetup {
+        client_id: String,
+        #[serde(default)]
+        include_token: bool,
+    },
+    RemoveMcpClientSetup {
+        client_id: String,
     },
 }

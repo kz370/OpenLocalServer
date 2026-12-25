@@ -20,7 +20,14 @@ use crate::error::CoreError;
 
 pub const SETTING: &str = "services.idle";
 /// The only services this applies to.
-pub const SCOPE: &[&str] = &["mariadb", "postgres", "redis", "mongodb", "memcached"];
+pub const SCOPE: &[&str] = &[
+    "mariadb",
+    "mysql",
+    "postgres",
+    "redis",
+    "mongodb",
+    "memcached",
+];
 const DEFAULT_MINUTES: u32 = 30;
 
 fn yes() -> bool {

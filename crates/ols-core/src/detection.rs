@@ -187,6 +187,12 @@ pub fn detect(project_path: &Path) -> DetectionResult {
     } else if exists(project_path, "wp-config.php") {
         markers.push("wp-config.php".to_string());
         Framework::WordPress
+    } else if exists(project_path, "web/wp-config.php")
+        && exists(project_path, "config/application.php")
+    {
+        markers.push("web/wp-config.php".to_string());
+        markers.push("config/application.php".to_string());
+        Framework::WordPress
     } else if composer.is_some()
         || exists(project_path, "index.php")
         || exists(project_path, "public/index.php")
@@ -242,9 +248,16 @@ pub fn detect(project_path: &Path) -> DetectionResult {
         || !exists(project_path, "index.php")
         || read_text(project_path, "index.php")
             .is_some_and(|t| crate::domain::is_php_welcome_page(&t));
-    let doc_root =
-        (php_family && front_controller_in_public && exists(project_path, "public/index.php"))
-            .then(|| "public".to_string());
+    let doc_root = if framework == Framework::WordPress
+        && exists(project_path, "web/wp-config.php")
+        && exists(project_path, "config/application.php")
+    {
+        Some("web".to_string())
+    } else if php_family && front_controller_in_public && exists(project_path, "public/index.php") {
+        Some("public".to_string())
+    } else {
+        None
+    };
 
     DetectionResult {
         framework,

@@ -1916,6 +1916,20 @@ export function DomainSettings({
           </div>
         </div>
 
+        <div className="rounded-lg border border-border p-3">
+          <Toggle
+            checked={!!d.live_reload}
+            disabled={serveMode === 'node' || serveMode === 'python' || serveMode === 'proxy'}
+            onChange={(v) => set({ live_reload: v })}
+            label="Live reload"
+            hint={
+              serveMode === 'php' || serveMode === 'static'
+                ? 'Watches project files and reloads open browser tabs (hot-swaps CSS without full reload).'
+                : 'Use your framework dev server (Vite/Next/Uvicorn) HMR for proxy apps.'
+            }
+          />
+        </div>
+
         <div
           className={cn(
             'mt-3 flex items-center justify-between rounded-lg border border-border/70 bg-accent/20 px-3.5 py-2.5 text-xs transition-colors',

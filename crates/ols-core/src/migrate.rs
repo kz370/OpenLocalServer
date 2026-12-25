@@ -353,6 +353,33 @@ pub fn detect_managed(
             running_port,
         });
     }
+    let mysql_root = paths.services_dir().join("mysql");
+    for version in runtimes.installed_versions("mysql") {
+        let install = runtimes.install_dir("mysql", &version);
+        let bin = install.join("bin");
+        if !bin.join("mysqld.exe").is_file() || !bin.join("mysql.exe").is_file() {
+            continue;
+        }
+        let series = version.split('.').take(2).collect::<Vec<_>>().join(".");
+        let data = mysql_root.join(series).join("data");
+        if !data.is_dir() || is_target(&data) {
+            continue;
+        }
+        let exe = bin.join("mysqld.exe");
+        let running_port = running
+            .iter()
+            .find(|(path, _)| same_file(path, &exe))
+            .map(|(_, port)| *port);
+        out.push(MigrationSource {
+            id: data.display().to_string(),
+            label: format!("OpenLocalServer · MySQL {version}"),
+            engine: "mysql".into(),
+            bin_dir: bin.display().to_string(),
+            data_dir: data.display().to_string(),
+            size_bytes: dir_size(&data),
+            running_port,
+        });
+    }
     out
 }
 

@@ -163,8 +163,7 @@ export function ProcessesPage() {
 
       <SystemMonitor stats={stats} />
 
-      <>
-        <Card>
+      <Card>
           <CardHeader>
             <CardTitle>Start a managed process</CardTitle>
             <CardDescription>Runs through the same supervisor that runs PHP, Nginx, MariaDB, etc.</CardDescription>
@@ -221,7 +220,7 @@ export function ProcessesPage() {
           </CardContent>
         </Card>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-5">
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm">Running &amp; recent · {processes.filter((p) => isLive(p.state)).length} running</CardTitle>
@@ -381,7 +380,6 @@ export function ProcessesPage() {
             </CardContent>
           </Card>
         )}
-      </>
     </PageLayout>
   )
 }

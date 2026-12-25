@@ -9,7 +9,7 @@ import datetime
 import os
 import urllib.request
 
-PRODUCTS = ["php", "nodejs", "python", "mariadb", "postgresql", "mongodb", "redis", "nginx"]
+PRODUCTS = ["php", "nodejs", "python", "mariadb", "mysql", "postgresql", "mongodb", "redis", "nginx"]
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "crates", "ols-core", "catalog", "eol.json")
 
 

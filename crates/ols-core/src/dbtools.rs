@@ -33,13 +33,23 @@ pub fn detect_db_tools() -> Vec<DbTool> {
             id: "heidisql".into(),
             name: "HeidiSQL".into(),
             found_path: find_heidisql(),
-            engines: vec!["mariadb".into(), "postgres".into(), "sqlite".into()],
+            engines: vec![
+                "mariadb".into(),
+                "mysql".into(),
+                "postgres".into(),
+                "sqlite".into(),
+            ],
         },
         DbTool {
             id: "dbeaver".into(),
             name: "DBeaver".into(),
             found_path: find_dbeaver(),
-            engines: vec!["mariadb".into(), "postgres".into(), "sqlite".into()],
+            engines: vec![
+                "mariadb".into(),
+                "mysql".into(),
+                "postgres".into(),
+                "sqlite".into(),
+            ],
         },
         DbTool {
             id: "pgadmin".into(),

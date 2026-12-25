@@ -154,6 +154,24 @@ be updated."
                 .ok_or_else(|| format!("MariaDB {version} has no published SHA-256"))?;
             (format!("https://archive.mariadb.org/mariadb-{version}/winx64-packages/mariadb-{version}-winx64.zip"), sha.to_string(), format!("mariadb-{version}-winx64"), "bin/mariadbd.exe")
         }
+        "mysql" => {
+            let branch = mariadb_branch(version);
+            let url = format!(
+                "https://cdn.mysql.com/Downloads/MySQL-{branch}/mysql-{version}-winx64.zip"
+            );
+            http.head(&url)
+                .send()
+                .await
+                .map_err(|e| e.to_string())?
+                .error_for_status()
+                .map_err(|e| format!("MySQL {version} Windows x64 archive unavailable: {e}"))?;
+            (
+                url,
+                String::new(),
+                format!("mysql-{version}-winx64"),
+                "bin/mysqld.exe",
+            )
+        }
         "apache" => {
             let page = fetch_text(http, "https://www.apachelounge.com/download/").await?;
             let url = linked_download_url(&page, "httpd-", version).ok_or_else(|| {
@@ -401,6 +419,86 @@ be updated."
                 }
             }
             (url, sha, format!("k6-v{version}-windows-amd64"), "k6.exe")
+        }
+        "cloudflared" => {
+            let api = format!(
+                "https://api.github.com/repos/cloudflare/cloudflared/releases/tags/{version}"
+            );
+            let filename = "cloudflared-windows-amd64.exe";
+            let mut sha = String::new();
+            let mut url = format!(
+                "https://github.com/cloudflare/cloudflared/releases/download/{version}/{filename}"
+            );
+            if let Ok(resp) = http.get(&api).send().await {
+                if resp.status().is_success() {
+                    if let Ok(bytes) = resp.bytes().await {
+                        if let Ok(release) = serde_json::from_slice::<serde_json::Value>(&bytes) {
+                            if let Some(asset) = release
+                                .get("assets")
+                                .and_then(|v| v.as_array())
+                                .into_iter()
+                                .flatten()
+                                .find(|a| a.get("name").and_then(|n| n.as_str()) == Some(filename))
+                            {
+                                if let Some(u) =
+                                    asset.get("browser_download_url").and_then(|v| v.as_str())
+                                {
+                                    url = u.to_string();
+                                }
+                                sha = github_asset_sha256(asset);
+                            }
+                            if sha.is_empty() {
+                                if let Some(body) = release.get("body").and_then(|v| v.as_str()) {
+                                    for line in body.lines() {
+                                        if let Some(rest) = line.trim().strip_prefix(filename) {
+                                            let candidate =
+                                                rest.trim_start_matches([':', ' ', '\t']).trim();
+                                            if candidate.len() == 64
+                                                && candidate.chars().all(|c| c.is_ascii_hexdigit())
+                                            {
+                                                sha = candidate.to_ascii_lowercase();
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            (url, sha, String::new(), "cloudflared.exe")
+        }
+        "adminer" => {
+            let tag = format!("v{version}");
+            let filename = format!("adminer-{version}.php");
+            let api = format!("https://api.github.com/repos/vrana/adminer/releases/tags/{tag}");
+            let mut sha = String::new();
+            let mut url =
+                format!("https://github.com/vrana/adminer/releases/download/{tag}/{filename}");
+            if let Ok(resp) = http.get(&api).send().await {
+                if resp.status().is_success() {
+                    if let Ok(bytes) = resp.bytes().await {
+                        if let Ok(release) = serde_json::from_slice::<serde_json::Value>(&bytes) {
+                            if let Some(asset) = release
+                                .get("assets")
+                                .and_then(|v| v.as_array())
+                                .into_iter()
+                                .flatten()
+                                .find(|a| a.get("name").and_then(|n| n.as_str()) == Some(&filename))
+                            {
+                                if let Some(u) =
+                                    asset.get("browser_download_url").and_then(|v| v.as_str())
+                                {
+                                    url = u.to_string();
+                                }
+                                sha = github_asset_sha256(asset);
+                            }
+                        }
+                    }
+                }
+            }
+            (url, sha, String::new(), "adminer.php")
         }
         "git" => {
             let tag = if version.starts_with("2.55.0.5") {

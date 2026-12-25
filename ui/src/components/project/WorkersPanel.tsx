@@ -1,4 +1,4 @@
-import { CalendarClock, Cog, Pencil, Play, Plus, RotateCw, Trash2 } from 'lucide-react'
+import { CalendarClock, Cog, Pencil, Play, Plus, Radio, RotateCw, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { ErrorCard } from '@/components/ErrorCard'
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field, Select, Toggle } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { type ProcfilePreview, type ScheduledTask, type TaskStatus, type Worker, type WorkerPreset, type WorkerStatus, runCommand } from '@/core'
+import { type ProcfilePreview, type ReverbStatus, type ScheduledTask, type TaskStatus, type Worker, type WorkerPreset, type WorkerStatus, runCommand } from '@/core'
 import { confirmAction } from '@/lib/confirm'
 import { timeAgo, useAction, usePoll } from '@/lib/hooks'
 
@@ -39,12 +39,18 @@ export function WorkersPanel({ projectId }: { projectId: string }) {
   const [editTask, setEditTask] = useState<ScheduledTask | null>(null)
   const [procfile, setProcfile] = useState<ProcfilePreview | null>(null)
   const [procfileOpen, setProcfileOpen] = useState(false)
+  const [reverb, setReverb] = useState<ReverbStatus | null>(null)
   const { busy, error, setError, run } = useAction()
 
   const load = useCallback(async () => {
-    const [w, t] = await Promise.all([runCommand({ type: 'list_workers', project_id: projectId }), runCommand({ type: 'list_schedules', project_id: projectId })])
+    const [w, t, rv] = await Promise.all([
+      runCommand({ type: 'list_workers', project_id: projectId }),
+      runCommand({ type: 'list_schedules', project_id: projectId }),
+      runCommand({ type: 'get_reverb_status', project_id: projectId }).catch(() => null),
+    ])
     if (w.type === 'workers') setWorkers(w.workers)
     if (t.type === 'schedules') setTasks(t.tasks)
+    if (rv?.type === 'reverb_status') setReverb(rv.status)
   }, [projectId])
   usePoll(load, 3000)
   useEffect(() => {
@@ -64,6 +70,89 @@ export function WorkersPanel({ projectId }: { projectId: string }) {
   return (
     <div className="flex flex-col gap-5">
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
+
+      {reverb?.is_laravel && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+              <Radio className="size-4 text-primary" /> Laravel Reverb (WebSockets)
+              {reverb.worker_running ? (
+                <Badge variant="success">running on :{reverb.port}</Badge>
+              ) : reverb.has_worker ? (
+                <Badge variant="secondary">configured (:{reverb.port})</Badge>
+              ) : (
+                <Badge variant="outline">not configured</Badge>
+              )}
+              {reverb.proxy_configured && <Badge variant="secondary">/app proxy</Badge>}
+              {reverb.env_configured && <Badge variant="secondary">.env wired</Badge>}
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {reverb.has_worker
+                ? `${reverb.scheme}://${reverb.host}${reverb.domain_hostname ? '/app' : `:${reverb.port}`} · supervised Reverb server`
+                : reverb.package_installed
+                  ? 'Wires .env, proxies /app & /apps WebSockets on your site, and starts php artisan reverb:start.'
+                  : 'Installs laravel/reverb (via Composer), wires .env, adds /app WebSocket proxy, and starts Reverb.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {!reverb.has_worker || !reverb.proxy_configured || !reverb.env_configured ? (
+              <Button
+                size="sm"
+                disabled={busy !== null}
+                onClick={() =>
+                  act('reverb-setup', async () => {
+                    const r = await runCommand({
+                      type: 'setup_reverb',
+                      project_id: projectId,
+                      port: null,
+                      install_package: !reverb.package_installed,
+                    })
+                    if (r.type === 'reverb_status') setReverb(r.status)
+                  })
+                }
+              >
+                {busy === 'reverb-setup' ? <Spinner /> : <Radio className="size-3.5" />}
+                {reverb.package_installed ? 'Enable Reverb' : 'Install & Enable Reverb'}
+              </Button>
+            ) : (
+              <>
+                {reverb.worker_id && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy !== null}
+                    onClick={() =>
+                      act('reverb-toggle', () =>
+                        runCommand({
+                          type: reverb.worker_running ? 'stop_worker' : 'start_worker',
+                          id: reverb.worker_id!,
+                        }),
+                      )
+                    }
+                  >
+                    {busy === 'reverb-toggle' ? <Spinner /> : reverb.worker_running ? <StopIcon /> : <Play />}
+                    {reverb.worker_running ? 'Stop' : 'Start'}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy !== null}
+                  onClick={async () => {
+                    if (!(await confirmAction('Stop Reverb and remove its /app WebSocket proxy mappings from the site?'))) return
+                    await act('reverb-remove', async () => {
+                      const r = await runCommand({ type: 'remove_reverb', project_id: projectId })
+                      if (r.type === 'reverb_status') setReverb(r.status)
+                    })
+                  }}
+                >
+                  <Trash2 className="size-3.5" /> Remove
+                </Button>
+              </>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="flex flex-col gap-2">
         {procfile && (

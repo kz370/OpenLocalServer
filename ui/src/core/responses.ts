@@ -3,8 +3,8 @@ import type { AiDetected, AiJobView, AiModel, AiPrompt, AiState, AiTestResult } 
 import type { DashboardData, HealthItem, HistoryEntry, LogSource, QuickCommand, QuickEntryDetail, QuickEntryView, QuickPlanResult, RunView, StartupSettings } from './types/apps'
 import type { CatalogEntry, CommandHistoryEntry, CustomInstall, CustomServiceDef, DbBackup, DefenderState, AuditResult, BranchDbInfo, IdleSettings, LanInfo, EolItem, RemoteDb, DevDriveInfo, DumpStatus, XdebugProfile, XdebugProfileFile, GuardSnapshot, PhpUpgradeReport, SiteImportCandidate, ReclaimReport, DbTool, DeletedItem, EnvironmentManifest, PortConflictInfo, PortStatus, ProcessId, ProcessInfo, Project, ProjectDetail, ProjectTypePreset, CustomProjectType, ProjectFolderInspection, ServiceAggregate, ServiceStatus, Shortcut, WpProject } from './types/base'
 import type { CommandSource, ComposerInfo, EditorInfo, EnvDiffRow, EnvFileInfo, EnvFileView, EnvironmentPlan, Finding, MailCheck, MailEnvPlan, ManifestInfo, MigratedDb, MigrationProgress, MigrationSource, Operation, PackageManagerInfo, PhpExtensions, SetupReport, SiteFolderInspection, SystemStats, VenvInfo, XdebugReport } from './types/environment'
-import type { ApiStatus, CatalogView, DoctorReport, GitBranch, GitCommit, GitStatus, LoadOverview, LoadProfile, LoadRun, NetworkStatus, PluginDetection, PluginInfo, RecordedRequest, RepairPlan, RepairReport, SearchHit, ShellMenuStatus, UpdateInfo, UpdaterStatus } from './types/system'
-import type { AutoBackupRun, AutoBackupStatus, BundleImportResult, BundlePreview, CloneResult, CpuCapStatus, ImportPreview, ModeResult, ModesView, Profile, ResourceLimits, RestoreResult, SettingsBackup, SnapshotInfo, TaskRun, TaskStatus, TaskView, TunnelProvider, TunnelStatus, WorkerPreset, WorkerStatus } from './types/tasks'
+import type { AdminerPluginsReport, AdminerStatus, ApiStatus, CatalogView, DoctorReport, GitBranch, GitCommit, GitStatus, LoadOverview, LoadProfile, LoadRun, McpClientPreview, McpClientStatus, NetworkStatus, PluginDetection, PluginInfo, RecordedRequest, RepairPlan, RepairReport, SearchHit, ShellMenuStatus, UpdateInfo, UpdaterStatus } from './types/system'
+import type { AutoBackupRun, AutoBackupStatus, BundleImportResult, BundlePreview, CloneResult, CpuCapStatus, ImportPreview, ModeResult, ModesView, Profile, ResourceLimits, RestoreResult, ReverbStatus, SettingsBackup, SnapshotInfo, TaskRun, TaskStatus, TaskView, TunnelProvider, TunnelStatus, WorkerPreset, WorkerStatus } from './types/tasks'
 import type { ApplyReport, CaInfo, CertInfo, ConfigFile, ConfigVersion, ConnectionInfo, DbUser, DdnsSyncResult, Domain, DomainSummary, ExternalTool, HealthReport, IntegrityResult, ProcfilePreview, SqliteInfo, WebConfig, WebStatus } from './types/web'
 
 export type CoreResponse =
@@ -261,5 +261,26 @@ export type CoreResponse =
   | {
       type: 'runtime_users_restarted'
       restarted: string[]
+    }
+  | {
+      type: 'mcp_clients'
+      binary_path: string | null
+      clients: McpClientStatus[]
+    }
+  | {
+      type: 'mcp_client_preview'
+      preview: McpClientPreview
+    }
+  | {
+      type: 'adminer_status'
+      status: AdminerStatus
+    }
+  | {
+      type: 'adminer_plugins'
+      report: AdminerPluginsReport
+    }
+  | {
+      type: 'reverb_status'
+      status: ReverbStatus
     }
 // @@ts-responses-end

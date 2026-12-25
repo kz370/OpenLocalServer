@@ -504,7 +504,7 @@ pub fn build_plan(
                     services_to_start.push("mailpit".into());
                 }
             }
-            "mariadb" | "postgres" | "mongodb" => {
+            "mariadb" | "mysql" | "postgres" | "mongodb" => {
                 // Only when the chosen database is this one (or the app has no `database` choice).
                 let chosen = values.get("database").map(|d| d == id).unwrap_or(true);
                 if chosen {

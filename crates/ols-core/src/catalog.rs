@@ -181,6 +181,30 @@ const CATALOG: &[PackageManifest] = &[
         binary: "bin/mariadbd.exe",
     },
     PackageManifest {
+        id: "mysql",
+        name: "MySQL",
+        version: "8.4.13.1",
+        platform: "windows",
+        architecture: "x64",
+        url: "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13.1-winx64.zip",
+        // Direct HTTPS download from cdn.mysql.com cross-checked against mysql-8.4.13.1-winx64.zip.md5 (d05e97a33b1bb0f49d88f09447bc3f9c).
+        sha256: "b96b13299bd0e74deaf543ae77d7aea5dac57bfae24ae30902d8899912a43382",
+        archive_root: "mysql-8.4.13.1-winx64",
+        binary: "bin/mysqld.exe",
+    },
+    PackageManifest {
+        id: "mysql",
+        name: "MySQL",
+        version: "9.7.4.1",
+        platform: "windows",
+        architecture: "x64",
+        url: "https://cdn.mysql.com/Downloads/MySQL-9.7/mysql-9.7.4.1-winx64.zip",
+        // Direct HTTPS download from cdn.mysql.com cross-checked against mysql-9.7.4.1-winx64.zip.md5 (a00c88c6c714867dcfaa2733d1ef2c5d).
+        sha256: "1989c9a63674c01b0851523f6eaf21f1f4e233e678858423b5b9b6a24420b546",
+        archive_root: "mysql-9.7.4.1-winx64",
+        binary: "bin/mysqld.exe",
+    },
+    PackageManifest {
         id: "mongodb",
         name: "MongoDB",
         version: "8.3.11",
@@ -323,6 +347,30 @@ const CATALOG: &[PackageManifest] = &[
         sha256: "112276d495e5741c968e2bc09ea6196099c1275bd6db9ee0875d173c7148ce43",
         archive_root: "k6-v2.3.0-windows-amd64",
         binary: "k6.exe",
+    },
+    PackageManifest {
+        id: "cloudflared",
+        name: "Cloudflare Tunnel (cloudflared)",
+        version: "2026.12.2",
+        platform: "windows",
+        architecture: "x64",
+        url: "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe",
+        // From Cloudflare's cloudflared 2026.12.2 release checksum table and GitHub asset digest.
+        sha256: "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264",
+        archive_root: "",
+        binary: "cloudflared.exe",
+    },
+    PackageManifest {
+        id: "adminer",
+        name: "Adminer",
+        version: "6.3.4",
+        platform: "windows",
+        architecture: "x64",
+        url: "https://github.com/vrana/adminer/releases/download/v6.3.4/adminer-6.3.4.php",
+        // From vrana/adminer v6.3.4 GitHub release asset digest.
+        sha256: "97c850d110c9b3207ccdea5f83c6314f2e4faacff2607e9d9d143ac89a826b70",
+        archive_root: "",
+        binary: "adminer.php",
     },
 ];
 
@@ -514,12 +562,14 @@ pub fn system_probe(id: &str) -> Option<(&'static str, &'static str)> {
         "caddy" => Some(("caddy.exe", "version")),
         "apache" => Some(("httpd.exe", "-v")),
         "mariadb" => Some(("mariadbd.exe", "--version")),
+        "mysql" => Some(("mysqld.exe", "--version")),
         "mongodb" => Some(("mongod.exe", "--version")),
         "postgres" => Some(("postgres.exe", "--version")),
         "redis" => Some(("redis-server.exe", "--version")),
         "memcached" => Some(("memcached.exe", "--version")),
         "sqlite" => Some(("sqlite3.exe", "--version")),
         "k6" => Some(("k6.exe", "version")),
+        "cloudflared" => Some(("cloudflared.exe", "--version")),
         _ => EXTRA_PROBES
             .read()
             .unwrap()

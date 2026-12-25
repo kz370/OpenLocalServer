@@ -1,6 +1,6 @@
 # OpenLocalServer (OLS) — Comprehensive User Manual & Operations Guide
 
-> **Version:** 2.16.0
+> **Version:** 2.17.0
 > **Platform:** Windows 10 / Windows 11 (64-bit)  
 > **License:** GPL-3.0-only  
 > **CLI Binary:** `olsc`  
@@ -26,7 +26,7 @@
 14. [AI Assistant & Model Context Protocol (MCP)](#14-ai-assistant--model-context-protocol-mcp)
 15. [Command Line Interface (CLI — `olsc`)](#15-command-line-interface-cli--olsc)
 16. [Keyboard Shortcuts, Settings, Themes & Documentation](#16-keyboard-shortcuts-settings-themes--documentation)
-17. [Version 2.16.0 Specific Notes & What's New](#17-version-2160-specific-notes--whats-new)
+17. [Version 2.17.0 Specific Notes & What's New](#17-version-2170-specific-notes--whats-new)
 
 ---
 
@@ -203,7 +203,8 @@ Open a PHP site's settings and pick a newer PHP version: OLS offers **Check this
 Manage all backend services from the **Databases** and **Services** pages:
 
 - **Relational Databases:**
-  - **MySQL / MariaDB:** Default port `3306`, user `root`, no password by default.
+  - **MariaDB:** Default port `3306`, user `root`, no password by default.
+  - **MySQL:** Default port `3307` (runs alongside MariaDB), user `root`, no password by default.
   - **PostgreSQL:** Default port `5432`, user `postgres`.
   - **SQLite:** Dedicated browser, visual manager, and file-based database support.
 - **In-Memory Caches & NoSQL:**
@@ -214,7 +215,7 @@ Manage all backend services from the **Databases** and **Services** pages:
   - Catches all outgoing emails sent via PHP `mail()` or SMTP (`127.0.0.1:1025`).
   - View, inspect, and test emails via the Mailpit web UI at `http://127.0.0.1:8025`.
 - **Database Explorers & Query Tools:**
-  - Built-in integration with Adminer, phpMyAdmin, HeidiSQL, pgAdmin, and custom `.exe` database tools.
+  - Built-in on-demand Adminer web UI plus integration with HeidiSQL, pgAdmin, DBeaver, DB Browser for SQLite, Letos DB Browser, NoSQLBooster, Tiny RDM, and custom `.exe` database tools.
   - Direct database table listing and SQL query execution tools available in CLI (`olsc db tables`, `olsc db query`) and MCP (`ols_list_tables`, `ols_execute_sql`).
 - **Dashboard Services Card Grouping (v2.5.0):**
   - Built-in and custom services are automatically organized into 5 canonical categories: **Web servers**, **Databases**, **Cache & queues**, **Mail**, and **Other**.
@@ -451,7 +452,19 @@ icacls "E:\Programs\OpenLocalServer\data\certificates\*" /reset /T
 
 ---
 
-## 17. Version 2.16.0 Specific Notes & What's New
+## 17. Version 2.17.0 Specific Notes & What's New
+
+### What's New in v2.17.0
+- **Added:** One-click MCP setup in **Settings → MCP** to preview and configure Claude Desktop, Cursor, VS Code, Windsurf, and Claude Code automatically.
+- **Added:** On-demand `cloudflared` downloading in **Tunnels → Providers** so public sharing works without a separate tunnel install.
+- **Added:** **Bedrock (WordPress)** and **CodeIgniter 4** starter recipes in **Quick Apps**.
+- **Added:** On-demand **Adminer** web database UI in **Databases** for MariaDB, MySQL, PostgreSQL, SQLite, Redis, and MongoDB, with built-in plugin and driver management preserved across updates.
+- **Added:** **MySQL 8.4 LTS** runtime, supervised service (default port `3307`), and database management tab alongside MariaDB.
+- **Added:** One-click **Laravel Reverb** setup in a project's **Workers** tab to wire `.env`, proxy WebSockets, and run the Reverb server.
+- **Added:** Opt-in **Live reload** toggle in **Site Settings** to watch project files and reload browser tabs or hot-swap CSS automatically.
+- **Added:** Custom database/service port editing, hiding unused database tabs in **Databases**, and hiding update notices per app in **Runtimes**.
+- **Changed:** Redesigned **Databases** engine cards with one-click copyable connection strings, a split launch menu with optional confirmation, and direct error-card navigation shortcuts.
+- **Changed:** Updated the User Manual and welcome page to list on-demand Adminer alongside desktop database explorers.
 
 ### What's New in v2.16.0
 - **Added:** Administrators can now trust or untrust the local CA for **all Windows accounts** on the PC (standard users keep per-account **Trust CA**).

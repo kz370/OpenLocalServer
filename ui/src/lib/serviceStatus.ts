@@ -4,6 +4,17 @@ import { listen } from '@tauri-apps/api/event'
 import { type ServiceStatus, runCommand } from '@/core'
 import { notify } from '@/lib/notify'
 
+/** Default ports for built-in configurable database, cache, and mail services. */
+export const DEFAULT_SERVICE_PORTS: Record<string, number> = {
+  mariadb: 3306,
+  mysql: 3307,
+  postgres: 5432,
+  mongodb: 27017,
+  redis: 6379,
+  memcached: 11211,
+  mailpit: 8025,
+}
+
 export type ServiceLifecycleState = 'starting' | 'stopping' | 'restarting' | 'running' | 'stopped' | 'error'
 
 interface ServiceStateChange {

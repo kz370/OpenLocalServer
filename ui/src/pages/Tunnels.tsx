@@ -1,9 +1,11 @@
+import { listen } from '@tauri-apps/api/event'
 import { open } from '@tauri-apps/plugin-dialog'
 import {
   Activity,
   AlertTriangle,
   Check,
   Copy,
+  Download,
   ExternalLink,
   FolderSearch,
   Globe2,
@@ -22,8 +24,10 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 
 import { PageLayout } from '@/components/PageLayout'
 import { ErrorCard } from '@/components/ErrorCard'
+import { asDiagnostic } from '@/lib/diagnostic'
 import { Spinner } from '@/components/Spinner'
 import { StopIcon } from '@/components/StopIcon'
+import { TechIcon } from '@/components/TechIcon'
 import { Badge } from '@/components/ui/badge'
 import { QrButton, QrFor } from '@/components/QrCode'
 import { Button } from '@/components/ui/button'
@@ -36,6 +40,7 @@ import {
   type DomainSummary,
   type Project,
   type RecordedRequest,
+  type RuntimeEvent,
   type TunnelConfig,
   type TunnelProvider,
   type TunnelStatus,
@@ -183,7 +188,7 @@ export function TunnelsPage() {
       </div>
       }
     >
-      <div className="flex flex-col gap-3 p-1">
+      <div className="flex flex-col gap-5 p-1">
 
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
 
@@ -196,7 +201,7 @@ export function TunnelsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3">
           {tunnels.map((t) => (
             <TunnelCard
               key={t.config.id}
@@ -332,6 +337,7 @@ function TunnelCard({
       <CardContent className="flex flex-col gap-2 p-3">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <div className="flex min-w-0 items-center gap-2">
+            <TechIcon id={t.config.provider === 'localtunnel' ? 'proxy' : t.config.provider} className="size-4 shrink-0" />
             <span className="truncate text-sm font-semibold">{t.config.name}</span>
             <Badge variant={badge.variant}>{badge.label}</Badge>
             {t.has_password && (
@@ -875,7 +881,50 @@ function TunnelEditor({
 function Providers({ providers, onChanged }: { providers: TunnelProvider[]; onChanged: () => void }) {
   const [tokenFor, setTokenFor] = useState<TunnelProvider | null>(null)
   const [token, setToken] = useState('')
+  const [installingId, setInstallingId] = useState<string | null>(null)
+  const [installProgress, setInstallProgress] = useState<string | null>(null)
   const { busy, error, setError, run } = useAction()
+
+  useEffect(() => {
+    let cancelled = false
+    const unlistenPromise = listen<RuntimeEvent>('runtime-event', (event) => {
+      if (cancelled) return
+      const payload = event.payload
+      if (payload.id !== 'cloudflared') return
+      if (payload.kind === 'progress') {
+        const pct = payload.total ? ` ${Math.round((payload.downloaded / payload.total) * 100)}%` : ` ${formatBytes(payload.downloaded)}`
+        setInstallProgress(`${payload.state}${pct}`)
+      } else if (payload.kind === 'installed') {
+        setInstallingId(null)
+        setInstallProgress(null)
+        onChanged()
+      } else if (payload.kind === 'failed') {
+        setInstallingId(null)
+        setInstallProgress(null)
+        setError(asDiagnostic(payload.message))
+      } else if (payload.kind === 'cancelled') {
+        setInstallingId(null)
+        setInstallProgress(null)
+      }
+    })
+    return () => {
+      cancelled = true
+      void unlistenPromise.then((u) => u())
+    }
+  }, [onChanged, setError])
+
+  async function installProvider(p: TunnelProvider) {
+    if (!p.available_version) return
+    setInstallingId(p.id)
+    setInstallProgress('starting…')
+    try {
+      await runCommand({ type: 'install_runtime', id: 'cloudflared', version: p.available_version })
+    } catch (e) {
+      setInstallingId(null)
+      setInstallProgress(null)
+      setError(asDiagnostic(e))
+    }
+  }
 
   async function locate(p: TunnelProvider) {
     const picked = await open({ multiple: false, directory: false, title: `Locate ${p.name}`, filters: [{ name: 'Program', extensions: ['exe', 'cmd'] }] })
@@ -899,8 +948,10 @@ function Providers({ providers, onChanged }: { providers: TunnelProvider[]; onCh
           <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
             <div className="min-w-0">
               <p className="flex items-center gap-2 text-sm font-medium">
+                <TechIcon id={p.id === 'localtunnel' ? 'proxy' : p.id} className="size-4 shrink-0" />
                 {p.name}
                 {p.path ? <Badge variant="success">found</Badge> : <Badge variant="outline">not installed</Badge>}
+                {p.installed_by_ols && <Badge variant="secondary">managed</Badge>}
                 {p.uses_token && p.token_saved && <Badge variant="secondary">token saved</Badge>}
               </p>
               <p className="truncate text-xs text-muted-foreground" title={p.path ?? p.install_hint}>
@@ -908,6 +959,12 @@ function Providers({ providers, onChanged }: { providers: TunnelProvider[]; onCh
               </p>
             </div>
             <div className="flex gap-2">
+              {p.installable && !p.path && p.available_version && (
+                <Button size="sm" variant="default" onClick={() => installProvider(p)} disabled={installingId !== null}>
+                  {installingId === p.id ? <Spinner /> : <Download />}
+                  {installingId === p.id ? (installProgress ?? 'Installing…') : `Install (${p.available_version})`}
+                </Button>
+              )}
               {p.uses_token && (
                 <Button size="sm" variant="secondary" onClick={() => setTokenFor(p)}>
                   <KeyRound /> {p.token_saved ? 'Change token' : 'Add token'}

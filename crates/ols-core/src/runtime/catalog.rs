@@ -46,6 +46,7 @@ impl RuntimeManager {
             "php",
             "nginx",
             "mariadb",
+            "mysql",
             "apache",
             "composer",
             "mongodb",
@@ -58,6 +59,8 @@ impl RuntimeManager {
             "sqlite",
             "git",
             "k6",
+            "cloudflared",
+            "adminer",
         ] {
             if let Ok(dirs) = std::fs::read_dir(self.paths.runtimes_dir().join(id)) {
                 let known = all_versions.entry(id.to_string()).or_default();
@@ -286,6 +289,36 @@ impl RuntimeManager {
                 versions.dedup();
                 versions
             }
+            "cloudflared" => {
+                let bytes = self.fetch(
+                    "https://api.github.com/repos/cloudflare/cloudflared/releases?per_page=25",
+                )?;
+                let releases: Vec<serde_json::Value> = serde_json::from_slice(&bytes)
+                    .map_err(|e| format!("cloudflared release list is invalid: {e}"))?;
+                let mut versions: Vec<String> = releases
+                    .into_iter()
+                    .filter_map(|release| {
+                        if release.get("prerelease").and_then(|v| v.as_bool()) == Some(true) {
+                            return None;
+                        }
+                        let assets = release.get("assets")?.as_array()?;
+                        let has_win = assets.iter().any(|asset| {
+                            asset.get("name").and_then(|n| n.as_str())
+                                == Some("cloudflared-windows-amd64.exe")
+                        });
+                        if !has_win {
+                            return None;
+                        }
+                        release
+                            .get("tag_name")?
+                            .as_str()
+                            .map(|t| t.strip_prefix('v').unwrap_or(t).to_string())
+                    })
+                    .collect();
+                versions.sort_by(|a, b| compare_versions(b, a));
+                versions.dedup();
+                versions
+            }
             "mariadb" => {
                 let bytes = self.fetch("https://downloads.mariadb.org/rest-api/mariadb/")?;
                 let majors: serde_json::Value = serde_json::from_slice(&bytes)
@@ -338,6 +371,46 @@ impl RuntimeManager {
                 versions.dedup();
                 versions
             }
+            "mysql" => {
+                let bytes = self.fetch(
+                    "https://api.github.com/repos/mysql/mysql-server/git/matching-refs/tags/mysql-",
+                )?;
+                let candidates = mysql_versions_from_git_refs(&bytes)?;
+                let http = self.http.clone();
+                let (tx, rx) = std::sync::mpsc::channel();
+                self.runtime.spawn(async move {
+                    let mut set = tokio::task::JoinSet::new();
+                    for version in candidates {
+                        let client = http.clone();
+                        set.spawn(async move {
+                            let branch = mariadb_branch(&version);
+                            let url = format!(
+                                "https://cdn.mysql.com/Downloads/MySQL-{branch}/mysql-{version}-winx64.zip"
+                            );
+                            let ok = tokio::time::timeout(
+                                std::time::Duration::from_secs(10),
+                                client.head(&url).send(),
+                            )
+                            .await
+                            .ok()
+                            .and_then(|r| r.ok())
+                            .is_some_and(|resp| resp.status().is_success());
+                            ok.then_some(version)
+                        });
+                    }
+                    let mut verified = Vec::new();
+                    while let Some(res) = set.join_next().await {
+                        if let Ok(Some(v)) = res {
+                            verified.push(v);
+                        }
+                    }
+                    let _ = tx.send(verified);
+                });
+                let mut versions = rx.recv().map_err(|e| e.to_string())?;
+                versions.sort_by(|a, b| compare_versions(b, a));
+                versions.dedup();
+                versions
+            }
             "python" => {
                 let mut versions = Vec::new();
                 // 1. Fetch release list from python.org directory (contains all released 3.x versions)
@@ -386,6 +459,29 @@ impl RuntimeManager {
                         }
                     }
                 }
+                versions.sort_by(|a, b| compare_versions(b, a));
+                versions.dedup();
+                versions
+            }
+            "adminer" => {
+                let bytes =
+                    self.fetch("https://api.github.com/repos/vrana/adminer/releases?per_page=20")?;
+                let releases: Vec<serde_json::Value> = serde_json::from_slice(&bytes)
+                    .map_err(|e| format!("Adminer release list is invalid: {e}"))?;
+                let mut versions: Vec<String> = releases
+                    .into_iter()
+                    .filter_map(|release| {
+                        let tag = release.get("tag_name")?.as_str()?;
+                        let ver = tag.strip_prefix('v').unwrap_or(tag);
+                        let want = format!("adminer-{ver}.php");
+                        let has_php = release
+                            .get("assets")?
+                            .as_array()?
+                            .iter()
+                            .any(|a| a.get("name").and_then(|n| n.as_str()) == Some(&want));
+                        has_php.then(|| ver.to_string())
+                    })
+                    .collect();
                 versions.sort_by(|a, b| compare_versions(b, a));
                 versions.dedup();
                 versions

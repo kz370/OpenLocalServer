@@ -58,6 +58,7 @@ pub fn product_for(runtime_id: &str) -> Option<&'static str> {
         "node" => "nodejs",
         "python" => "python",
         "mariadb" => "mariadb",
+        "mysql" => "mysql",
         "postgres" => "postgresql",
         "mongodb" => "mongodb",
         "redis" => "redis",

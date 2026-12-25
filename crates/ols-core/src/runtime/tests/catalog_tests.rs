@@ -227,3 +227,54 @@ fn apache_resolves_a_real_release_to_a_verified_windows_zip() {
     );
     assert_eq!(manifest.binary, "bin/httpd.exe");
 }
+
+#[test]
+fn mysql_versions_from_git_refs_picks_latest_per_modern_branch() {
+    let json = br#"[
+        {"ref": "refs/tags/mysql-5.7.44"},
+        {"ref": "refs/tags/mysql-8.0.10"},
+        {"ref": "refs/tags/mysql-8.0.45"},
+        {"ref": "refs/tags/mysql-8.0.46"},
+        {"ref": "refs/tags/mysql-8.4.13"},
+        {"ref": "refs/tags/mysql-8.4.13.1"},
+        {"ref": "refs/tags/mysql-9.7.4"},
+        {"ref": "refs/tags/mysql-9.7.4.1"},
+        {"ref": "refs/tags/mysql-26.10.0"},
+        {"ref": "refs/tags/mysql-26.10.0.1"},
+        {"ref": "refs/tags/mysql-cluster-9.7.4.1"}
+    ]"#;
+    let versions = mysql_versions_from_git_refs(json).unwrap();
+    assert_eq!(versions, vec!["26.10.0.1", "9.7.4.1", "8.4.13.1", "8.0.46"]);
+}
+
+#[test]
+#[ignore]
+fn mysql_feed_and_resolution_find_real_windows_zips() {
+    let home = crate::test_support::isolated_home();
+    let manager = RuntimeManager::new(home.paths.clone());
+    manager.refresh_online_catalog("mysql").unwrap();
+    let versions = manager
+        .online_versions
+        .read()
+        .unwrap()
+        .get("mysql")
+        .cloned()
+        .unwrap();
+    assert!(!versions.is_empty(), "no MySQL versions parsed");
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let http = reqwest::Client::builder()
+        .user_agent("OLS")
+        .build()
+        .unwrap();
+    let manifest = rt
+        .block_on(resolve_online_manifest(&http, "mysql", &versions[0]))
+        .unwrap();
+    assert!(manifest
+        .url
+        .starts_with("https://cdn.mysql.com/Downloads/MySQL-"));
+    assert_eq!(manifest.binary, "bin/mysqld.exe");
+}

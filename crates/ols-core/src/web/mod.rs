@@ -262,6 +262,10 @@ pub struct SiteSpec {
     /// `<scheme>://<this computer's LAN IP>:<port>/`. No name is needed, so it works without
     /// internet; the port alone picks the site. `None` renders exactly as before.
     pub lan: Option<LanListen>,
+    /// Reload open browser tabs on file changes via OLS's Live Reload proxy.
+    pub live_reload: bool,
+    /// Loopback port of OLS's Live Reload server when `live_reload` is active.
+    pub live_reload_port: Option<u16>,
 }
 
 /// The extra per-site listener for phones on the same network (§178).

@@ -574,7 +574,7 @@ fn mcp_tools() -> Vec<McpTool> {
         },
         McpTool {
             name: "ols_docker_compose_presets".into(),
-            description: Some("Services the compose builder offers (MariaDB, MySQL, PostgreSQL, MongoDB, Redis, Memcached, RabbitMQ, Meilisearch, Mailpit, Adminer, phpMyAdmin, PHP+Apache, Node app, Nginx static) with their versions and ports.".to_string()),
+            description: Some("Services the compose builder offers (MariaDB, MySQL, PostgreSQL, MongoDB, Redis, Memcached, RabbitMQ, Meilisearch, Mailpit, Adminer, PHP+Apache, Node app, Nginx static) with their versions and ports.".to_string()),
             input_schema: json!({ "type": "object", "properties": {} }),
         },
         McpTool {

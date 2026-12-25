@@ -12,6 +12,10 @@ impl Inner {
         path: Option<&str>,
         tool_id: Option<&str>,
     ) -> Result<(), CoreError> {
+        if tool_id == Some("adminer") {
+            return self.open_adminer(engine, database, path).map(|_| ());
+        }
+
         let info = self
             .services
             .connection_info(engine, database, path)
@@ -137,7 +141,7 @@ impl Inner {
             }
         }
         match engine {
-            "mariadb" => {
+            "mariadb" | "mysql" => {
                 let exe = find("heidisql").ok_or_else(|| svc("HeidiSQL was not found. Install it, locate it, or register another tool for this engine."))?;
                 let args = dbtools::heidisql_args_for_executable(&info, &exe)
                     .ok_or_else(|| svc("HeidiSQL can't open that database"))?;

@@ -23,6 +23,7 @@ export type CoreCommand =
   | { type: 'inspect_port_conflict'; port: number }
   | { type: 'free_port'; port: number }
   | { type: 'start_service_on_port'; id: string; port: number }
+  | { type: 'set_service_port'; id: string; port: number | null }
   | { type: 'list_runtime_catalog' }
   | { type: 'refresh_runtime_catalog'; id: string }
   | { type: 'install_runtime'; id: string; version: string }
@@ -501,4 +502,19 @@ export type CoreCommand =
   | { type: 'check_runtime_usage'; tool: string; version: string }
   | { type: 'replace_runtime_patch'; tool: string; old_version: string; new_version: string; stop_running?: boolean }
   | { type: 'restart_runtime_users'; tool: string; version: string }
+  | { type: 'list_mcp_clients' }
+  | { type: 'preview_mcp_client_setup'; client_id: string; include_token?: boolean }
+  | { type: 'apply_mcp_client_setup'; client_id: string; include_token?: boolean }
+  | { type: 'remove_mcp_client_setup'; client_id: string }
+  | { type: 'adminer_status' }
+  | { type: 'open_adminer'; engine: string; database?: string | null; path?: string | null }
+  | { type: 'list_adminer_plugins' }
+  | { type: 'install_adminer_plugin'; id: string }
+  | { type: 'set_adminer_plugin_enabled'; id: string; enabled: boolean }
+  | { type: 'import_adminer_plugin'; path: string }
+  | { type: 'remove_adminer_plugin'; id: string }
+  | { type: 'get_reverb_status'; project_id: string }
+  | { type: 'setup_reverb'; project_id: string; port?: number | null; install_package?: boolean }
+  | { type: 'remove_reverb'; project_id: string }
+  | { type: 'set_site_live_reload'; hostname: string; enabled: boolean }
 // @@ts-commands-end

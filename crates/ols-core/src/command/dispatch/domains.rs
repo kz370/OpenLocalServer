@@ -98,6 +98,11 @@ impl Core {
                     i.docker_follow_enabled(std::slice::from_ref(&hostname), enabled);
                     Ok(R::Ok)
                 }
+                C::SetSiteLiveReload { hostname, enabled } => {
+                    tracing::info!(command = "set_site_live_reload", hostname = %hostname, enabled);
+                    i.set_site_live_reload(&hostname, enabled)?;
+                    Ok(R::Ok)
+                }
                 C::BulkSetDomainsEnabled { hostnames, enabled } => {
                     tracing::info!(
                         command = "bulk_set_domains_enabled",

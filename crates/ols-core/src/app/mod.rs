@@ -133,6 +133,10 @@ pub struct Inner {
     pub php_upgrade: Mutex<HashMap<String, crate::php_upgrade::PhpUpgradeReport>>,
     /// §175: running dump servers, project id -> (process, port).
     pub dump_servers: Mutex<HashMap<String, (crate::process::ProcessId, u16)>>,
+    /// On-demand Adminer loopback PHP server, if running.
+    pub adminer_server: Mutex<Option<(crate::process::ProcessId, u16)>>,
+    /// Per-site Live Reload server and debounced file watcher.
+    pub livereload: crate::livereload::LiveReloadManager,
     /// §178: the running certificate page for phones, if any.
     pub ca_share: Mutex<Option<crate::lan_share::Share>>,
     /// §178: the `.local` name responder while some site is shared.
@@ -221,6 +225,9 @@ pub struct DomainSummary {
     /// For proxy sites: the target upstream URL, e.g. "http://127.0.0.1:3000".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proxy_target: Option<String>,
+    /// Reload open browser tabs when files in this site change.
+    #[serde(default)]
+    pub live_reload: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -342,6 +349,8 @@ impl Inner {
             defender_cache: Mutex::new(None),
             php_upgrade: Mutex::new(HashMap::new()),
             dump_servers: Mutex::new(HashMap::new()),
+            adminer_server: Mutex::new(None),
+            livereload: crate::livereload::LiveReloadManager::new(),
             ca_share: Mutex::new(None),
             mdns: Mutex::new(None),
             idle: Default::default(),
@@ -352,9 +361,24 @@ impl Inner {
         core.start_projects_watcher();
         core.sync_php_external();
         core.init_dump_capture();
+        core.sync_livereload();
         crate::remote_db::cleanup_leftovers(&core.paths.cache_dir());
         core.ensure_branch_watcher();
         core.services.set_limits(core.resource_limits());
+        {
+            let snap = core.settings.lock().unwrap().snapshot();
+            let mut ports = HashMap::new();
+            for (k, v) in snap {
+                if let Some(rest) = k.strip_prefix("services.") {
+                    if let Some(id) = rest.strip_suffix(".port") {
+                        if let Some(p) = v.as_u64().and_then(|n| u16::try_from(n).ok()) {
+                            ports.insert(id.to_string(), p);
+                        }
+                    }
+                }
+            }
+            core.services.sync_custom_ports(ports);
+        }
         core.web.set_limits(core.resource_limits());
         {
             let services = Arc::clone(&core.services);

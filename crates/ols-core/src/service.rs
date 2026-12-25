@@ -33,18 +33,18 @@ pub const SERVICE_READY_POLL_INTERVAL: Duration = Duration::from_millis(300);
 /// Per-service readiness timeout (configurable per service ID, default 30s).
 pub fn service_ready_timeout(id: &str) -> Duration {
     match id {
-        "mariadb" | "postgres" => Duration::from_secs(45),
+        "mariadb" | "mysql" | "postgres" => Duration::from_secs(45),
         _ => DEFAULT_SERVICE_READY_TIMEOUT,
     }
 }
 
 type InFlightServiceStart = Arc<(Mutex<Option<Result<ProcessId, String>>>, Condvar)>;
 
-/// In the order the pages list them. MariaDB is the MySQL-compatible server; MySQL itself
-/// is not offered.
+/// In the order the pages list them.
 const KNOWN_SERVICES: &[&str] = &[
     "mailpit",
     "mariadb",
+    "mysql",
     "postgres",
     "mongodb",
     "redis",
@@ -249,8 +249,10 @@ pub struct ServiceManager {
     /// Desired running/stopped state per service ID, changing only through explicit start/stop commands.
     desired_states: Mutex<HashMap<String, DesiredState>>,
     /// Per-service temporary port overrides chosen from the port-conflict dialog.
-    /// Cleared on stop so the next start uses the original port again.
+    /// Cleared on stop so the next start uses the configured port again.
     temp_ports: Mutex<HashMap<String, u16>>,
+    /// User-configured custom ports persisted under `services.<id>.port` in settings.
+    custom_ports: Mutex<HashMap<String, u16>>,
     /// Services that are autostarting and settling during app launch, suppressing stopped-service findings.
     startup_settling: Mutex<HashMap<String, Instant>>,
 }
@@ -325,6 +327,7 @@ impl ServiceManager {
             in_flight_starts: Mutex::new(HashMap::new()),
             desired_states: Mutex::new(HashMap::new()),
             temp_ports: Mutex::new(HashMap::new()),
+            custom_ports: Mutex::new(HashMap::new()),
             startup_settling: Mutex::new(HashMap::new()),
         }
     }
@@ -884,7 +887,9 @@ impl ServiceManager {
             }),
             kind: kind_of(id).to_string(),
             category: category_of(id).map(str::to_string),
-            connection: installed.then(|| connection_string(id)).flatten(),
+            connection: installed
+                .then(|| connection_string_for(id, port, self.effective_mailpit_smtp_port()))
+                .flatten(),
             healthy: running.then(|| {
                 port.is_some_and(|p| {
                     TcpStream::connect_timeout(
@@ -1082,6 +1087,7 @@ impl ServiceManager {
         let started = match id {
             "mailpit" => self.start_mailpit(&version),
             "mariadb" => self.start_mariadb(&version),
+            "mysql" => self.start_mysql(&version),
             "postgres" => self.start_postgres(&version),
             "mongodb" => self.start_mongodb(&version),
             "redis" => self.start_redis(&version),
@@ -1096,9 +1102,10 @@ impl ServiceManager {
 
     /// Temporarily overrides the listening port for `id` until it is stopped.
     pub fn set_temp_port(&self, id: &str, port: Option<u16>) {
+        let configured = self.configured_port(id);
         let mut map = self.temp_ports.lock().unwrap();
         match port {
-            Some(p) if primary_port(id) != Some(p) => {
+            Some(p) if configured != Some(p) => {
                 map.insert(id.to_string(), p);
                 if id == "mailpit" {
                     if let Some(smtp) =
@@ -1117,6 +1124,55 @@ impl ServiceManager {
         }
     }
 
+    pub fn sync_custom_ports(&self, ports: HashMap<String, u16>) {
+        let mut map = self.custom_ports.lock().unwrap();
+        *map = ports
+            .into_iter()
+            .filter(|(id, p)| *p >= 1 && primary_port(id).is_some() && primary_port(id) != Some(*p))
+            .collect();
+    }
+
+    pub fn validate_custom_port(&self, id: &str, port: Option<u16>) -> Result<u16, String> {
+        let default = primary_port(id)
+            .ok_or_else(|| format!("Custom ports are not supported for service '{id}'."))?;
+        if let Some(p) = port {
+            if p == 0 {
+                return Err("Port must be between 1 and 65535.".into());
+            }
+            for &other in KNOWN_SERVICES {
+                if other != id && self.configured_port(other) == Some(p) {
+                    return Err(format!(
+                        "Port {p} is already assigned to {other}. Choose another port."
+                    ));
+                }
+            }
+        }
+        Ok(default)
+    }
+
+    pub fn set_custom_port(&self, id: &str, port: Option<u16>) -> Result<(), String> {
+        let default = self.validate_custom_port(id, port)?;
+        match port {
+            Some(p) if p != default => {
+                self.custom_ports.lock().unwrap().insert(id.to_string(), p);
+            }
+            _ => {
+                self.custom_ports.lock().unwrap().remove(id);
+            }
+        }
+        self.temp_ports.lock().unwrap().remove(id);
+        Ok(())
+    }
+
+    pub fn configured_port(&self, id: &str) -> Option<u16> {
+        self.custom_ports
+            .lock()
+            .unwrap()
+            .get(id)
+            .copied()
+            .or_else(|| primary_port(id))
+    }
+
     pub fn effective_mailpit_smtp_port(&self) -> u16 {
         self.temp_ports
             .lock()
@@ -1132,12 +1188,12 @@ impl ServiceManager {
             .unwrap()
             .get(id)
             .copied()
-            .or_else(|| primary_port(id))
+            .or_else(|| self.configured_port(id))
     }
 
     fn original_port_if_temp(&self, id: &str) -> Option<u16> {
         let temp = self.temp_ports.lock().unwrap().get(id).copied()?;
-        let original = primary_port(id)?;
+        let original = self.configured_port(id)?;
         (temp != original).then_some(original)
     }
 
@@ -1550,6 +1606,130 @@ impl ServiceManager {
         }
     }
 
+    /// Oracle MySQL (§31): runs on port 3307 by default so it can coexist with MariaDB.
+    fn start_mysql(&self, version: &str) -> Result<ProcessId, String> {
+        let install_dir = self.runtimes.install_dir("mysql", version);
+        let mysqld = install_dir.join("bin").join("mysqld.exe");
+        if !mysqld.is_file() {
+            return Err("mysqld.exe missing on disk".into());
+        }
+        let mysql_dir = self.paths.services_dir().join("mysql");
+        let series = version.split('.').take(2).collect::<Vec<_>>().join(".");
+        let data_dir = mysql_dir.join(series).join("data");
+
+        if !data_dir.exists() {
+            std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
+            let init = run_capture(
+                &mysqld,
+                &[
+                    "--initialize-insecure".to_string(),
+                    format!("--basedir={}", install_dir.display()),
+                    format!("--datadir={}", data_dir.display()),
+                ],
+                Some(&install_dir),
+                &[],
+                Duration::from_secs(120),
+            );
+            if !init.success() {
+                let _ = std::fs::remove_dir_all(&data_dir);
+                return Err(format!(
+                    "mysqld --initialize-insecure failed: {}",
+                    init.combined()
+                ));
+            }
+        }
+
+        let port = self.effective_port("mysql").unwrap();
+        let mut base_args = vec![
+            format!("--basedir={}", install_dir.display()),
+            format!("--datadir={}", data_dir.display()),
+            format!("--port={port}"),
+            "--bind-address=127.0.0.1".to_string(),
+            "--console".to_string(),
+        ];
+        base_args.extend(self.limit_args("mysql"));
+
+        let start_server = |init_file: Option<&std::path::Path>| -> Result<ProcessId, String> {
+            let mut args = base_args.clone();
+            if let Some(f) = init_file {
+                args.push(format!("--init-file={}", f.display()));
+            }
+            self.start_capped(ProcessSpec {
+                name: "MySQL".into(),
+                executable: mysqld.display().to_string(),
+                args,
+                cwd: Some(install_dir.display().to_string()),
+                env: vec![],
+                restart: None,
+            })
+        };
+
+        let wait_for_ready = |id: ProcessId| -> bool {
+            let _ = self.supervisor.wait_for_spawn(id, Duration::from_secs(5));
+            let started = Instant::now();
+            while started.elapsed() < Duration::from_secs(30) {
+                if !self.supervisor.is_alive(id) {
+                    return false;
+                }
+                if !port_is_free(port) && self.run_sql("mysql", "SELECT 1").is_ok() {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            false
+        };
+
+        let normal_id = start_server(None)?;
+        if wait_for_ready(normal_id) {
+            return Ok(normal_id);
+        }
+
+        if !self.supervisor.is_alive(normal_id) {
+            let detail = self.extract_exit_reason(normal_id);
+            let lower = detail.to_ascii_lowercase();
+            let locked_or_denied = lower.contains("can't lock")
+                || lower.contains("unable to lock")
+                || lower.contains("errno: 11")
+                || lower.contains("another mysqld")
+                || lower.contains("already running")
+                || lower.contains("access is denied")
+                || lower.contains("in use");
+            if locked_or_denied {
+                return Err(format!(
+                    "MySQL cannot start a second instance on the shared data folder while another account's MySQL is running: {detail}"
+                ));
+            }
+            if !detail.is_empty() {
+                return Err(format!("MySQL exited before becoming ready: {detail}"));
+            }
+        }
+
+        // `--initialize-insecure` creates `'root'@'localhost'`; add `'root'@'127.0.0.1'`
+        // via `--init-file` so loopback TCP connections work without a password.
+        self.supervisor.stop(normal_id);
+        let _ = self
+            .supervisor
+            .wait_for_exit(normal_id, Duration::from_secs(10));
+
+        let init_sql_path = mysql_dir.join("bootstrap-root.sql");
+        let init_sql = "CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED BY '';\n\
+                        GRANT ALL PRIVILEGES ON *.* TO 'root'@'127.0.0.1' WITH GRANT OPTION;\n\
+                        FLUSH PRIVILEGES;\n";
+        std::fs::write(&init_sql_path, init_sql).map_err(|e| e.to_string())?;
+        let boot_id = start_server(Some(&init_sql_path));
+        let ready = boot_id.as_ref().is_ok_and(|id| wait_for_ready(*id));
+        let _ = std::fs::remove_file(&init_sql_path);
+        match boot_id {
+            Ok(id) if ready => Ok(id),
+            Ok(id) => {
+                self.supervisor.stop(id);
+                let _ = self.supervisor.wait_for_exit(id, Duration::from_secs(10));
+                Err("mysql did not become ready after root auth bootstrap".into())
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     /// MongoDB (§31, Stage 10): connection info, logs (process output), health (port probe).
     fn start_mongodb(&self, version: &str) -> Result<ProcessId, String> {
         let mongod = self
@@ -1693,11 +1873,12 @@ impl ServiceManager {
 
     // ------------------------------------------------------------- SQL clients (§32–33)
 
-    /// Path + port of the command-line client for a SQL engine ("mariadb" | "postgres").
+    /// Path + port of the command-line client for a SQL engine ("mariadb" | "mysql" | "postgres").
     /// The engine's own command-line client and the port it listens on.
     pub fn sql_client(&self, engine: &str) -> Result<(PathBuf, u16), String> {
         let (exe, port) = match engine {
             "mariadb" => ("mariadb.exe", self.effective_port("mariadb")),
+            "mysql" => ("mysql.exe", self.effective_port("mysql")),
             "postgres" => ("psql.exe", self.effective_port("postgres")),
             other => return Err(format!("{other} is not a SQL engine OLS manages")),
         };
@@ -1780,7 +1961,8 @@ impl ServiceManager {
     pub fn list_tables(&self, engine: &str, database: &str) -> Result<Vec<String>, String> {
         let engine_lower = engine.to_ascii_lowercase();
         let engine_norm = match engine_lower.as_str() {
-            "mysql" | "mariadb" => "mariadb",
+            "mysql" => "mysql",
+            "mariadb" => "mariadb",
             "postgres" | "postgresql" | "pgsql" => "postgres",
             "sqlite" | "sqlite3" => "sqlite",
             _ => engine,
@@ -1858,8 +2040,8 @@ impl ServiceManager {
                 .collect());
         }
 
-        if engine_norm == "mariadb" {
-            let (client, port) = self.sql_client("mariadb")?;
+        if matches!(engine_norm, "mariadb" | "mysql") {
+            let (client, port) = self.sql_client(engine_norm)?;
             let port_s = port.to_string();
             let query = format!("SHOW TABLES FROM `{database}`;");
             let args: Vec<String> = [
@@ -1880,7 +2062,7 @@ impl ServiceManager {
 
             let out = run_capture(&client, &args, None, &[], Duration::from_secs(20));
             if !out.success() {
-                return Err(format!("mariadb error: {}", out.combined()));
+                return Err(format!("{engine_norm} error: {}", out.combined()));
             }
             return Ok(out
                 .stdout
@@ -1902,7 +2084,8 @@ impl ServiceManager {
     ) -> Result<String, String> {
         let engine_lower = engine.to_ascii_lowercase();
         let engine_norm = match engine_lower.as_str() {
-            "mysql" | "mariadb" => "mariadb",
+            "mysql" => "mysql",
+            "mariadb" => "mariadb",
             "postgres" | "postgresql" | "pgsql" => "postgres",
             "sqlite" | "sqlite3" => "sqlite",
             _ => engine,
@@ -1968,8 +2151,8 @@ impl ServiceManager {
             } else {
                 Err(format!("postgres error: {}", out.combined()))
             }
-        } else if engine_norm == "mariadb" {
-            let (client, port) = self.sql_client("mariadb")?;
+        } else if matches!(engine_norm, "mariadb" | "mysql") {
+            let (client, port) = self.sql_client(engine_norm)?;
             let port_s = port.to_string();
             let mut args: Vec<String> = vec![
                 "-u".into(),
@@ -2001,7 +2184,7 @@ impl ServiceManager {
                     Ok(res)
                 }
             } else {
-                Err(format!("mariadb error: {}", out.combined()))
+                Err(format!("{engine_norm} error: {}", out.combined()))
             }
         } else {
             Err(format!("unsupported database engine: {engine}"))
@@ -2121,7 +2304,23 @@ impl ServiceManager {
         } else if out.exit_code.is_none() && !out.timed_out {
             Err(out.stderr)
         } else {
-            Err(format!("{engine} client failed: {}", out.combined()))
+            let combined = out.combined();
+            let lower = combined.to_ascii_lowercase();
+            if lower.contains("(10061)")
+                || lower.contains("can't connect to server")
+                || lower.contains("could not connect to server")
+            {
+                let display = match engine {
+                    "mariadb" => "MariaDB",
+                    "mysql" => "MySQL",
+                    "postgres" | "postgresql" | "pgsql" => "PostgreSQL",
+                    _ => engine,
+                };
+                return Err(format!(
+                    "Cannot connect to {display} on 127.0.0.1:{port} (connection refused / error 10061). Make sure {display} is running and configured for port {port}, then try again."
+                ));
+            }
+            Err(format!("{engine} client failed: {combined}"))
         }
     }
 
@@ -2242,7 +2441,8 @@ impl ServiceManager {
     pub fn create_database(&self, engine: &str, name: &str) -> Result<(), String> {
         let engine_lower = engine.to_ascii_lowercase();
         let engine_norm = match engine_lower.as_str() {
-            "mysql" | "mariadb" => "mariadb",
+            "mysql" => "mysql",
+            "mariadb" => "mariadb",
             "postgres" | "postgresql" | "pgsql" => "postgres",
             _ => engine,
         };
@@ -2328,7 +2528,8 @@ impl ServiceManager {
     pub fn list_databases(&self, engine: &str) -> Result<Vec<String>, String> {
         let engine_lower = engine.to_ascii_lowercase();
         let engine_norm = match engine_lower.as_str() {
-            "mysql" | "mariadb" => "mariadb",
+            "mysql" => "mysql",
+            "mariadb" => "mariadb",
             "postgres" | "postgresql" | "pgsql" => "postgres",
             _ => engine,
         };
@@ -2444,8 +2645,8 @@ impl ServiceManager {
         sqlite_path: Option<&str>,
     ) -> Result<ConnectionInfo, String> {
         match engine {
-            "mariadb" => {
-                let port = primary_port(engine).unwrap();
+            "mariadb" | "mysql" => {
+                let port = self.effective_port(engine).unwrap();
                 Ok(ConnectionInfo {
                     engine: engine.into(),
                     host: "127.0.0.1".into(),
@@ -2457,7 +2658,7 @@ impl ServiceManager {
                 })
             }
             "postgres" => {
-                let port = primary_port("postgres").unwrap();
+                let port = self.effective_port("postgres").unwrap();
                 Ok(ConnectionInfo {
                     engine: "postgres".into(),
                     host: "127.0.0.1".into(),
@@ -2472,7 +2673,7 @@ impl ServiceManager {
                 })
             }
             engine @ ("redis" | "memcached") => {
-                let port = primary_port(engine).unwrap();
+                let port = self.effective_port(engine).unwrap();
                 Ok(ConnectionInfo {
                     engine: engine.into(),
                     host: "127.0.0.1".into(),
@@ -2483,15 +2684,18 @@ impl ServiceManager {
                     uri: format!("{engine}://127.0.0.1:{port}"),
                 })
             }
-            "mongodb" => Ok(ConnectionInfo {
-                engine: "mongodb".into(),
-                host: "127.0.0.1".into(),
-                port: primary_port("mongodb"),
-                user: None,
-                database: database.map(str::to_string),
-                path: None,
-                uri: format!("mongodb://127.0.0.1:{}", primary_port("mongodb").unwrap()),
-            }),
+            "mongodb" => {
+                let port = self.effective_port("mongodb").unwrap();
+                Ok(ConnectionInfo {
+                    engine: "mongodb".into(),
+                    host: "127.0.0.1".into(),
+                    port: Some(port),
+                    user: None,
+                    database: database.map(str::to_string),
+                    path: None,
+                    uri: format!("mongodb://127.0.0.1:{port}"),
+                })
+            }
             "sqlite" => {
                 let path = sqlite_path.ok_or("a database file path is required")?;
                 Ok(ConnectionInfo {
@@ -2535,7 +2739,7 @@ fn kind_of(id: &str) -> &'static str {
 fn category_of(id: &str) -> Option<&'static str> {
     match id {
         "nginx" | "apache" | "caddy" => Some("web"),
-        "mariadb" | "postgres" | "mongodb" => Some("database"),
+        "mariadb" | "mysql" | "postgres" | "mongodb" => Some("database"),
         "redis" | "memcached" => Some("cache"),
         "mailpit" => Some("mail"),
         _ => None,
@@ -2546,6 +2750,7 @@ fn primary_port(id: &str) -> Option<u16> {
     match id {
         "mailpit" => Some(8025),
         "mariadb" => Some(3306),
+        "mysql" => Some(3307),
         "mongodb" => Some(27017),
         "postgres" => Some(5432),
         "redis" => Some(6379),
@@ -2560,17 +2765,17 @@ pub fn known_port(id: &str) -> Option<u16> {
     primary_port(id)
 }
 
-fn connection_string(id: &str) -> Option<String> {
+fn connection_string_for(id: &str, port: Option<u16>, smtp_port: u16) -> Option<String> {
+    let port = port.or_else(|| primary_port(id))?;
     match id {
         "mailpit" => Some(format!(
-            "SMTP 127.0.0.1:{} · UI http://127.0.0.1:8025",
-            mailpit_smtp_port()
+            "SMTP 127.0.0.1:{smtp_port} · UI http://127.0.0.1:{port}"
         )),
-        "mariadb" => Some("mysql://root@127.0.0.1:3306".into()),
-        "mongodb" => Some("mongodb://127.0.0.1:27017".into()),
-        "postgres" => Some("postgresql://postgres@127.0.0.1:5432".into()),
-        "redis" => Some("redis://127.0.0.1:6379".into()),
-        "memcached" => Some("memcached://127.0.0.1:11211".into()),
+        "mariadb" | "mysql" => Some(format!("mysql://root@127.0.0.1:{port}")),
+        "mongodb" => Some(format!("mongodb://127.0.0.1:{port}")),
+        "postgres" => Some(format!("postgresql://postgres@127.0.0.1:{port}")),
+        "redis" => Some(format!("redis://127.0.0.1:{port}")),
+        "memcached" => Some(format!("memcached://127.0.0.1:{port}")),
         _ => None,
     }
 }
@@ -2921,10 +3126,9 @@ mod tests {
         let m = mgr.connection_info("mariadb", Some("shop"), None).unwrap();
         assert_eq!(m.port, Some(3306));
         assert_eq!(m.uri, "mysql://root@127.0.0.1:3306/shop");
-        assert!(
-            mgr.connection_info("mysql", None, None).is_err(),
-            "MySQL is not offered"
-        );
+        let my = mgr.connection_info("mysql", Some("shop"), None).unwrap();
+        assert_eq!(my.port, Some(3307));
+        assert_eq!(my.uri, "mysql://root@127.0.0.1:3307/shop");
         assert_eq!(
             mgr.connection_info("mongodb", None, None).unwrap().uri,
             "mongodb://127.0.0.1:27017"
@@ -2947,6 +3151,18 @@ mod tests {
             "redis://127.0.0.1:6379"
         );
         assert!(mgr.connection_info("oracle", None, None).is_err());
+
+        mgr.set_custom_port("mariadb", Some(3308)).unwrap();
+        assert_eq!(mgr.effective_port("mariadb"), Some(3308));
+        assert_eq!(
+            mgr.connection_info("mariadb", Some("shop"), None)
+                .unwrap()
+                .uri,
+            "mysql://root@127.0.0.1:3308/shop"
+        );
+        assert!(mgr.set_custom_port("mysql", Some(3308)).is_err());
+        mgr.set_custom_port("mariadb", None).unwrap();
+        assert_eq!(mgr.effective_port("mariadb"), Some(3306));
     }
 
     /// The dashboard polls `GetDashboard` every 3s. When a web status was computed per

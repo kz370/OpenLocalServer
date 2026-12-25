@@ -266,6 +266,13 @@ fn body(site: &SiteSpec) -> String {
             mapping.upstream
         ));
     }
+    if site.live_reload {
+        if let Some(lr_port) = site.live_reload_port {
+            out.push_str(&format!(
+                "    reverse_proxy /.ols-livereload/* http://127.0.0.1:{lr_port} {{\n        flush_interval -1\n    }}\n"
+            ));
+        }
+    }
     match &site.backend {
         Backend::Php { ports, .. } => {
             let upstreams = ports
@@ -291,7 +298,20 @@ fn body(site: &SiteSpec) -> String {
             }
             out.push('\n');
         }
-        Backend::Static => out.push_str("    file_server\n"),
+        Backend::Static => {
+            if site.live_reload {
+                if let Some(lr_port) = site.live_reload_port {
+                    out.push_str(&format!(
+                        "    reverse_proxy http://127.0.0.1:{lr_port} {{\n        header_up X-OLS-LR-Site \"{}\"\n    }}\n",
+                        site.hostname
+                    ));
+                } else {
+                    out.push_str("    file_server\n");
+                }
+            } else {
+                out.push_str("    file_server\n");
+            }
+        }
     }
     out
 }
@@ -321,6 +341,8 @@ mod tests {
             aliases: Vec::new(),
             missing_folder: false,
             lan: None,
+            live_reload: false,
+            live_reload_port: None,
         }
     }
 

@@ -1,10 +1,11 @@
-import { ExternalLink, FileText, Moon, Play, RefreshCw, RotateCw, Wrench } from 'lucide-react'
+import { ExternalLink, FileText, Moon, Pencil, Play, RefreshCw, RotateCw, Wrench } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { PageLayout } from '@/components/PageLayout'
 import { CustomServices } from '@/components/CustomServices'
 import { ErrorCard } from '@/components/ErrorCard'
 import { PortConflictDialog } from '@/components/PortConflictDialog'
+import { ServicePortDialog } from '@/components/ServicePortDialog'
 import { Spinner } from '@/components/Spinner'
 import { asDiagnostic } from '@/lib/diagnostic'
 import { ServiceIconAction } from '@/components/ServiceIconAction'
@@ -33,7 +34,7 @@ import {
   notifyManualStartFailure,
   runSerializedServiceOp,
 } from '@/lib/diagnosticsNotify'
-import { getServiceLifecycleState, useServiceStatuses } from '@/lib/serviceStatus'
+import { DEFAULT_SERVICE_PORTS, getServiceLifecycleState, useServiceStatuses } from '@/lib/serviceStatus'
 import { waitForService } from '@/lib/wait'
 
 type ServiceAction = 'start' | 'stop' | 'restart' | 'reload'
@@ -44,6 +45,7 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
   const [services, setServices] = useState<ServiceStatus[]>(servicesListCache.get)
   const [error, setError] = useState<Diagnostic | null>(null)
   const [idleFor, setIdleFor] = useState<ServiceStatus | null>(null)
+  const [portFor, setPortFor] = useState<ServiceStatus | null>(null)
   const [conflict, setConflict] = useState<{ service: ServiceStatus; info: PortConflictInfo; companion: CompanionPortMove | null } | null>(null)
   const serviceStatuses = useServiceStatuses()
 
@@ -178,6 +180,7 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
             onOpenLogs={onOpenLogs}
             onError={setError}
             onIdle={setIdleFor}
+            onEditPort={setPortFor}
             onResolvePort={openConflict}
           />
         </CardContent>
@@ -186,6 +189,7 @@ export function ServicesPage({ onOpenLogs }: { onOpenLogs: (source: string) => v
       <CustomServices onChanged={refresh} />
       </div>
       <IdleDialog service={idleFor} onClose={() => setIdleFor(null)} onError={setError} />
+      <ServicePortDialog service={portFor} onClose={() => setPortFor(null)} onSaved={refresh} />
       <PortConflictDialog
         info={conflict?.info ?? null}
         companion={conflict?.companion ?? null}
@@ -216,6 +220,7 @@ function ServiceTable({
   onOpenLogs,
   onError,
   onIdle,
+  onEditPort,
   onResolvePort,
   portLabel,
 }: {
@@ -226,6 +231,7 @@ function ServiceTable({
   onError: (e: Diagnostic) => void
   /** Opens "Sleep when unused" for a service that supports it. */
   onIdle?: (s: ServiceStatus) => void
+  onEditPort?: (s: ServiceStatus) => void
   onResolvePort: (s: ServiceStatus, port: number) => Promise<void> | void
   portLabel?: (s: ServiceStatus) => string
 }) {
@@ -272,17 +278,32 @@ function ServiceTable({
               </span>
             </TableCell>
             <TableCell className="font-mono text-xs tabular-nums text-foreground/75">
-              {s.port !== null && s.original_port != null && s.original_port !== s.port ? (
-                <span className="font-medium text-amber-600 dark:text-amber-400">
-                  {s.original_port} → {s.port} (temp)
+              <span className="inline-flex items-center gap-1.5">
+                <span>
+                  {s.port !== null && s.original_port != null && s.original_port !== s.port ? (
+                    <span className="font-medium text-amber-600 dark:text-amber-400">
+                      {s.original_port} → {s.port} (temp)
+                    </span>
+                  ) : portLabel ? (
+                    portLabel(s)
+                  ) : s.installed ? (
+                    (s.port ?? '—')
+                  ) : (
+                    '—'
+                  )}
                 </span>
-              ) : portLabel ? (
-                portLabel(s)
-              ) : s.installed ? (
-                (s.port ?? '—')
-              ) : (
-                '—'
-              )}
+                {onEditPort && s.installed && s.id in DEFAULT_SERVICE_PORTS && (
+                  <button
+                    type="button"
+                    title={`Change ${s.name} port`}
+                    aria-label={`Change ${s.name} port`}
+                    onClick={() => onEditPort(s)}
+                    className="inline-flex cursor-pointer items-center rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <Pencil className="size-3" />
+                  </button>
+                )}
+              </span>
             </TableCell>
             <TableCell>
               {!s.installed ? (
@@ -452,7 +473,7 @@ function PortHolder({ port, onResolve }: { port: number; onResolve: () => Promis
 }
 
 /** The services that can sleep when unused (§179). */
-const IDLE_SERVICES = ['mariadb', 'postgres', 'redis', 'mongodb', 'memcached']
+const IDLE_SERVICES = ['mariadb', 'mysql', 'postgres', 'redis', 'mongodb', 'memcached']
 
 /**
  * §179 Sleep when unused: stops a service after N minutes without connections and starts it

@@ -52,6 +52,8 @@ export interface Domain {
   docker?: DockerLink | null
   /** OS username that created this site (when recorded, v2.16.0+). */
   created_by?: string | null
+  /** Reload open browser tabs when files in this site change. */
+  live_reload?: boolean
 }
 
 export interface DdnsSyncResult {
@@ -111,6 +113,8 @@ export interface DomainSummary {
   ddns_last_ip?: string | null
   /** For proxy sites: the target upstream URL, e.g. "http://127.0.0.1:3000". */
   proxy_target?: string | null
+  /** Reload open browser tabs when files in this site change. */
+  live_reload?: boolean
 }
 
 /** Ports a server is stored with. The default server always binds 80/443 instead. */

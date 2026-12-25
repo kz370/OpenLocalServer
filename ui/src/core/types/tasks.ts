@@ -347,6 +347,9 @@ export interface TunnelProvider {
   uses_token: boolean
   token_saved: boolean
   note: string
+  installable?: boolean
+  available_version?: string | null
+  installed_by_ols?: boolean
 }
 
 export interface TunnelStatus {
@@ -361,5 +364,20 @@ export interface TunnelStatus {
   inspector_port: number | null
   has_password: boolean
   exposure: string
+}
+
+export interface ReverbStatus {
+  is_laravel: boolean
+  package_installed: boolean
+  has_worker: boolean
+  worker_running: boolean
+  worker_id: string | null
+  proxy_configured: boolean
+  env_configured: boolean
+  port: number
+  host: string
+  scheme: string
+  app_id?: string | null
+  domain_hostname?: string | null
 }
 

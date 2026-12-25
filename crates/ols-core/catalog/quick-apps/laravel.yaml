@@ -33,7 +33,7 @@ variables:
   - name: database
     label: Database
     type: select
-    options: [mariadb, none]
+    options: [mariadb, mysql, none]
     default: mariadb
   - name: db_name
     label: Database name
@@ -70,9 +70,9 @@ commands:
 env_vars:
   - { key: APP_NAME, value: "{{ project_name }}" }
   - { key: APP_URL, value: "{{ 'https' if https else 'http' }}://{{ domain }}" }
-  - { key: DB_CONNECTION, value: "{{ database }}", if: "database != none" }
+  - { key: DB_CONNECTION, value: "{{ 'mysql' if database in ['mariadb', 'mysql'] else database }}", if: "database != none" }
   - { key: DB_HOST, value: "127.0.0.1", if: "database != none" }
-  - { key: DB_PORT, value: "3306", if: "database != none" }
+  - { key: DB_PORT, value: "{{ '3307' if database == 'mysql' else '3306' }}", if: "database != none" }
   - { key: DB_DATABASE, value: "{{ db_name }}", if: "database != none" }
   - { key: DB_USERNAME, value: "root", if: "database != none" }
   - { key: DB_PASSWORD, value: "", if: "database != none" }

@@ -375,8 +375,19 @@ impl Inner {
         });
         let declared = declared.or_else(|| {
             let conn = crate::setup::env_value(&root, "DB_CONNECTION")?;
+            let db_port = crate::setup::env_value(&root, "DB_PORT");
             let engine = match conn.as_str() {
-                "mysql" | "mariadb" => "mariadb",
+                "mysql" => {
+                    if db_port.as_deref() == Some("3307")
+                        || (!self.runtimes.installed_versions("mysql").is_empty()
+                            && db_port.as_deref() != Some("3306"))
+                    {
+                        "mysql"
+                    } else {
+                        "mariadb"
+                    }
+                }
+                "mariadb" => "mariadb",
                 "pgsql" | "postgres" | "postgresql" => "postgres",
                 "sqlite" => "sqlite",
                 "mongodb" => "mongodb",
@@ -390,7 +401,18 @@ impl Inner {
         });
         let db = declared?;
         let engine = match db.engine.as_str() {
-            "mysql" | "mariadb" => "mariadb",
+            "mysql" => {
+                let db_port = crate::setup::env_value(&root, "DB_PORT");
+                if db_port.as_deref() == Some("3307")
+                    || (!self.runtimes.installed_versions("mysql").is_empty()
+                        && !self.services.is_running("mariadb"))
+                {
+                    "mysql"
+                } else {
+                    "mariadb"
+                }
+            }
+            "mariadb" => "mariadb",
             "postgresql" => "postgres",
             e => e,
         };

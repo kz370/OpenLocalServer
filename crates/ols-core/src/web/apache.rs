@@ -358,15 +358,42 @@ fn body(site: &SiteSpec) -> String {
             redirect.code, redirect.from, redirect.to
         ));
     }
+    if !site.blocks.mappings.is_empty() {
+        out.push_str("    RewriteEngine On\n");
+    }
     for mapping in &site.blocks.mappings {
+        let ws = mapping.upstream.replacen("http", "ws", 1);
+        let ws_base = ws.trim_end_matches('/');
+        let path_escaped = regex::escape(&mapping.path);
+        out.push_str("    RewriteCond %{HTTP:Upgrade} =websocket [NC]\n");
+        out.push_str(&format!(
+            "    RewriteCond %{{REQUEST_URI}} ^{path_escaped}\n"
+        ));
+        out.push_str(&format!("    RewriteRule ^/?(.*) {ws_base}/$1 [P,L]\n"));
+        let target = match reqwest::Url::parse(&mapping.upstream) {
+            Ok(u) if u.path().is_empty() || u.path() == "/" => {
+                format!("{}{}", mapping.upstream.trim_end_matches('/'), mapping.path)
+            }
+            _ => mapping.upstream.clone(),
+        };
         out.push_str(&format!(
             "    ProxyPass \"{}\" \"{}\"\n",
-            mapping.path, mapping.upstream
+            mapping.path, target
         ));
         out.push_str(&format!(
             "    ProxyPassReverse \"{}\" \"{}\"\n",
-            mapping.path, mapping.upstream
+            mapping.path, target
         ));
+    }
+    if site.live_reload {
+        if let Some(lr_port) = site.live_reload_port {
+            out.push_str(&format!(
+                "    ProxyPass \"/.ols-livereload\" \"http://127.0.0.1:{lr_port}/.ols-livereload\" flushpackets=on\n"
+            ));
+            out.push_str(&format!(
+                "    ProxyPassReverse \"/.ols-livereload\" \"http://127.0.0.1:{lr_port}/.ols-livereload\"\n"
+            ));
+        }
     }
 
     match &site.backend {
@@ -405,7 +432,23 @@ fn body(site: &SiteSpec) -> String {
             out.push_str(&format!("    ProxyPass \"/\" \"{upstream}/\"\n"));
             out.push_str(&format!("    ProxyPassReverse \"/\" \"{upstream}/\"\n"));
         }
-        Backend::Static => {}
+        Backend::Static => {
+            if site.live_reload {
+                if let Some(lr_port) = site.live_reload_port {
+                    out.push_str("    ProxyPreserveHost On\n");
+                    out.push_str(&format!(
+                        "    RequestHeader set X-OLS-LR-Site \"{}\"\n",
+                        site.hostname
+                    ));
+                    out.push_str(&format!(
+                        "    ProxyPass \"/\" \"http://127.0.0.1:{lr_port}/\"\n"
+                    ));
+                    out.push_str(&format!(
+                        "    ProxyPassReverse \"/\" \"http://127.0.0.1:{lr_port}/\"\n"
+                    ));
+                }
+            }
+        }
     }
     out
 }
@@ -435,6 +478,8 @@ mod tests {
             aliases: Vec::new(),
             missing_folder: false,
             lan: None,
+            live_reload: false,
+            live_reload_port: None,
         }
     }
 
@@ -522,6 +567,26 @@ mod tests {
         assert!(cfg.contains("ProxyPass \"/\" \"http://127.0.0.1:3000/\""));
         assert!(cfg.contains("ws://127.0.0.1:3000/"));
         assert!(!cfg.contains("SSLEngine"));
+    }
+
+    #[test]
+    fn site_mappings_preserve_path_and_upgrade_websockets() {
+        let mut s = site(
+            Backend::Php {
+                pool: "php_84".into(),
+                ports: vec![10840],
+            },
+            true,
+            true,
+        );
+        s.blocks.mappings.push(crate::domain::ProxyMapping {
+            path: "/app".into(),
+            upstream: "http://127.0.0.1:8080".into(),
+        });
+        let cfg = Apache.render_site(&s, PORTS);
+        assert!(cfg.contains("RewriteCond %{HTTP:Upgrade} =websocket [NC]"));
+        assert!(cfg.contains("ws://127.0.0.1:8080/$1 [P,L]"));
+        assert!(cfg.contains("ProxyPass \"/app\" \"http://127.0.0.1:8080/app\""));
     }
 
     #[test]
