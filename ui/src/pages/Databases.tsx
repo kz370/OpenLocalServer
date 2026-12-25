@@ -60,6 +60,7 @@ import { createPersistentCache } from '@/lib/cache'
 import { DEFAULT_SERVICE_PORTS, getServiceLifecycleState, useServiceStatuses } from '@/lib/serviceStatus'
 import { waitForService } from '@/lib/wait'
 import { confirmAction, confirmThen } from '@/lib/confirm'
+import { onOpenDatabasesTab, takePendingDatabasesTab } from '@/lib/nav'
 import { notify } from '@/lib/notify'
 import presetsCatalog from '@/data/presets.json'
 import {
@@ -101,6 +102,8 @@ type DatabaseToolProps = {
   setDefaultTool: (engine: string, id: string) => Promise<void>
   adminerStatus: AdminerStatus | null
   refreshAdminer: () => Promise<void>
+  confirmOpenDb: boolean
+  setConfirmOpenDb: (enabled: boolean) => Promise<void>
 }
 
 /** §31–39, §102: SQL databases and users, MongoDB connection info, SQLite files, and external tools. */
@@ -112,6 +115,8 @@ const sqlDbsCache = createPersistentCache<Record<string, string[]>>('databases_s
 const sqlUsersCache = createPersistentCache<Record<string, DbUser[]>>('databases_sql_users', {})
 const sqlBackupsCache = createPersistentCache<Record<string, DbBackup[]>>('databases_sql_backups', {})
 const hiddenTabsCache = createPersistentCache<HideableTab[]>('databases_hidden_tabs', [])
+const confirmOpenDbCache = createPersistentCache<boolean>('settings_confirm_open_db', true)
+const OPEN_WITH_CONFIRM_KEY = 'database.open_with.confirmation.enabled'
 
 export function DatabasesPage() {
   const [tab, setTab] = useState<Tab>('mariadb')
@@ -123,7 +128,20 @@ export function DatabasesPage() {
   const [externalTools, setExternalTools] = useState<ExternalTool[]>(externalToolsCache.get)
   const [defaultTools, setDefaultTools] = useState<Record<string, string>>(defaultToolsCache.get)
   const [adminerStatus, setAdminerStatus] = useState<AdminerStatus | null>(null)
+  const [confirmOpenDb, setConfirmOpenDbState] = useState<boolean>(confirmOpenDbCache.get)
   const { error, setError } = useAction()
+
+  useEffect(() => {
+    const pendingTab = takePendingDatabasesTab()
+    if (pendingTab && (pendingTab === 'tools' || HIDEABLE_TAB_IDS.has(pendingTab as HideableTab))) {
+      setTab(pendingTab as Tab)
+    }
+    return onOpenDatabasesTab((tabId) => {
+      if (tabId === 'tools' || HIDEABLE_TAB_IDS.has(tabId as HideableTab)) {
+        setTab(tabId as Tab)
+      }
+    })
+  }, [])
 
   async function refreshAdminer() {
     const r = await runCommand({ type: 'adminer_status' })
@@ -136,12 +154,18 @@ export function DatabasesPage() {
       runCommand({ type: 'list_db_tools' }),
       runCommand({ type: 'list_external_tools' }),
       runCommand({ type: 'get_setting', key: HIDDEN_TABS_KEY }),
+      runCommand({ type: 'get_setting', key: OPEN_WITH_CONFIRM_KEY }),
       ...['mariadb', 'mysql', 'postgres', 'mongodb', 'redis', 'sqlite'].map((engine) => runCommand({ type: 'get_setting', key: `database.default_tool.${engine}` })),
-    ]).then(([detected, external, hiddenSetting, ...settings]) => {
+    ]).then(([detected, external, hiddenSetting, confirmOpenSetting, ...settings]) => {
       if (hiddenSetting.type === 'setting') {
         const parsedHidden = sanitizeHiddenTabs(hiddenSetting.value)
         setHiddenTabs(parsedHidden)
         hiddenTabsCache.set(parsedHidden)
+      }
+      if (confirmOpenSetting.type === 'setting') {
+        const nextConfirm = confirmOpenSetting.value !== false
+        setConfirmOpenDbState(nextConfirm)
+        confirmOpenDbCache.set(nextConfirm)
       }
       if (detected.type === 'db_tools') {
         setDbTools(detected.tools)
@@ -184,6 +208,12 @@ export function DatabasesPage() {
     await runCommand({ type: 'set_setting', key: `database.default_tool.${engine}`, value: id })
   }
 
+  async function setConfirmOpenDb(enabled: boolean) {
+    setConfirmOpenDbState(enabled)
+    confirmOpenDbCache.set(enabled)
+    await runCommand({ type: 'set_setting', key: OPEN_WITH_CONFIRM_KEY, value: enabled })
+  }
+
   const refreshServices = async () => {
     const r = await runCommand({ type: 'list_services' })
     if (r.type === 'services') {
@@ -224,10 +254,18 @@ export function DatabasesPage() {
     void updateHiddenTabs(next)
   }
 
+  const runningSqlService = services.find((s) => s.running && (s.id === 'mariadb' || s.id === 'mysql' || s.id === 'postgres'))
   const adminerHeaderEngine =
-    tab === 'mariadb' || tab === 'mysql' || tab === 'postgres' || tab === 'sqlite'
+    tab === 'mariadb' || tab === 'mysql' || tab === 'postgres' || tab === 'mongodb' || tab === 'redis' || tab === 'sqlite'
       ? tab
-      : services.find((s) => s.running && (s.id === 'mariadb' || s.id === 'mysql' || s.id === 'postgres'))?.id ?? 'mariadb'
+      : runningSqlService?.id ?? 'sqlite'
+  const adminerHeaderRunning =
+    tab === 'sqlite' || tab === 'tools'
+      ? true
+      : tab === 'memcached'
+        ? Boolean(runningSqlService)
+        : Boolean(services.find((s) => s.id === tab)?.running)
+  const adminerHeaderName = ALL_DATABASE_TABS.find((t) => t.id === adminerHeaderEngine)?.label ?? adminerHeaderEngine
 
   return (
     <PageLayout
@@ -240,7 +278,13 @@ export function DatabasesPage() {
           <p className="text-sm text-muted-foreground">Create databases and users, see connection details, and open them in your own tool.</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <AdminerButton engine={adminerHeaderEngine} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />
+          <AdminerButton
+            engine={adminerHeaderEngine}
+            serviceRunning={adminerHeaderRunning}
+            serviceName={adminerHeaderName}
+            adminerStatus={adminerStatus}
+            refreshAdminer={refreshAdminer}
+          />
           <Button variant="secondary" onClick={() => setMigrating(true)}>
             <Import /> Import databases
           </Button>
@@ -324,11 +368,11 @@ export function DatabasesPage() {
       <MigrateDialog open={migrating} onClose={() => setMigrating(false)} />
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
       <div className="flex flex-col gap-6">
-      {(tab === 'mariadb' || tab === 'mysql' || tab === 'postgres') && <SqlEngine key={tab} engine={tab} service={services.find((s) => s.id === tab)} onRefreshServices={refreshServices} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />}
-      {tab === 'mongodb' && <Mongo service={services.find((s) => s.id === 'mongodb')} onRefreshServices={refreshServices} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />}
-      {tab === 'redis' && <Redis service={services.find((s) => s.id === 'redis')} onRefreshServices={refreshServices} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />}
+      {(tab === 'mariadb' || tab === 'mysql' || tab === 'postgres') && <SqlEngine key={tab} engine={tab} service={services.find((s) => s.id === tab)} onRefreshServices={refreshServices} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
+      {tab === 'mongodb' && <Mongo service={services.find((s) => s.id === 'mongodb')} onRefreshServices={refreshServices} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
+      {tab === 'redis' && <Redis service={services.find((s) => s.id === 'redis')} onRefreshServices={refreshServices} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
       {tab === 'memcached' && <Memcached service={services.find((s) => s.id === 'memcached')} onRefreshServices={refreshServices} />}
-      {tab === 'sqlite' && <Sqlite dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />}
+      {tab === 'sqlite' && <Sqlite dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
       {tab === 'tools' && (
         <Tools
           dbTools={dbTools}
@@ -405,11 +449,11 @@ function ServiceBanner({ service, name, onRefreshServices }: { service?: Service
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-6 gap-1 px-1.5 font-mono text-xs text-muted-foreground hover:text-foreground"
+                  className="h-7 px-2 font-mono text-xs text-muted-foreground hover:text-foreground"
                   title={`Change ${name} port`}
                   onClick={() => setEditingPort(true)}
                 >
-                  <Pencil className="size-3" />
+                  <Pencil className="size-3.5" />
                   Port {service.original_port ?? service.port}
                 </Button>
               )}
@@ -492,22 +536,29 @@ function AdminerButton({
   engine,
   database = null,
   path = null,
+  serviceRunning = true,
+  serviceName,
   adminerStatus,
   refreshAdminer,
 }: {
   engine: string
   database?: string | null
   path?: string | null
+  serviceRunning?: boolean
+  serviceName?: string
   adminerStatus: AdminerStatus | null
   refreshAdminer: () => Promise<void>
 }) {
   const { busy, error, setError, run } = useAction()
   const label = adminerStatus?.installed ? 'Adminer' : 'Get Adminer'
-  const title = !adminerStatus?.php_available
-    ? 'Install PHP from the Runtimes page to run Adminer'
-    : adminerStatus?.installed
-      ? `Open ${database ?? engine} in Adminer (Web UI)`
-      : `Download Adminer ${adminerStatus?.available_version ?? ''} and open in browser`
+  const engineLabel = serviceName ?? engine
+  const title = !serviceRunning
+    ? `Start ${engineLabel} first before opening it in Adminer`
+    : !adminerStatus?.php_available
+      ? 'Install PHP from the Runtimes page to run Adminer'
+      : adminerStatus?.installed
+        ? `Open ${database ?? engineLabel} in Adminer (Web UI)`
+        : `Download Adminer ${adminerStatus?.available_version ?? ''} and open in browser`
 
   return (
     <>
@@ -517,7 +568,7 @@ function AdminerButton({
         variant="outline"
         className="h-8 gap-1.5 px-2.5 text-xs shrink-0"
         title={title}
-        disabled={busy !== null}
+        disabled={busy !== null || !serviceRunning}
         onClick={() =>
           run('adminer', async () => {
             await runCommand({ type: 'open_adminer', engine, database, path })
@@ -532,80 +583,161 @@ function AdminerButton({
   )
 }
 
-function OpenDatabaseButton({ engine, database = null, path = null, dbTools, externalTools, defaultTools, setDefaultTool, showToolSelect = true }: DatabaseToolProps & { engine: string; database?: string | null; path?: string | null; showToolSelect?: boolean }) {
-  const { busy, setError, run } = useAction()
+function OpenDatabaseButton({
+  engine,
+  database = null,
+  path = null,
+  dbTools,
+  externalTools,
+  defaultTools,
+  setDefaultTool,
+  confirmOpenDb,
+  setConfirmOpenDb,
+  serviceRunning = true,
+  serviceName,
+  showToolSelect = true,
+}: DatabaseToolProps & {
+  engine: string
+  database?: string | null
+  path?: string | null
+  serviceRunning?: boolean
+  serviceName?: string
+  showToolSelect?: boolean
+}) {
+  const { busy, error, setError, run } = useAction()
+  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
+  const [dontAskAgain, setDontAskAgain] = useState(false)
   const choices = toolChoices(engine, dbTools, externalTools)
   const selectedTool = defaultTools[engine] ?? ''
   const selectedChoice = choices.find((tool) => tool.id === selectedTool)
   const toolName = selectedChoice?.name ?? 'tool'
   const isAvailable = selectedChoice ? selectedChoice.available : true
+  const targetLabel = database ?? path ?? serviceName ?? engine
+
+  async function launchTool() {
+    await run('open', async () => {
+      if (selectedChoice && !selectedChoice.available) {
+        const diag: Diagnostic = {
+          problem: `Executable not found for ${selectedChoice.name}.`,
+          cause: selectedChoice.found_path ? `The file "${selectedChoice.found_path}" does not exist on disk.` : 'No executable path has been chosen.',
+          fix: 'Open the External tools tab and click "Fix path" to locate the executable.',
+        }
+        setError(diag)
+        notify.error(diag.problem, { details: diag.fix ?? undefined })
+        return
+      }
+
+      const isClipboard = selectedChoice?.launchMode === 'clipboard'
+        || (engine === 'mongodb' && (selectedTool === 'nosqlbooster' || !selectedChoice?.found_path))
+        || (engine === 'redis' && (selectedTool === 'tinyrdm' || !selectedChoice?.found_path))
+      if (isClipboard) {
+        const connection = await runCommand({ type: 'get_connection_info', engine, database, path })
+        if (connection.type === 'connection') {
+          try {
+            await navigator.clipboard.writeText(connection.info.uri)
+            const sanitized = connection.info.uri.replace(/:[^:@/]+@/, ':***@')
+            notify.success(`Connection URI copied to clipboard (${sanitized}). Paste it into ${toolName}.`)
+          } catch {
+            notify.info(`Opened ${toolName}. Connect using ${connection.info.uri.replace(/:[^:@/]+@/, ':***@')}`)
+          }
+        }
+      }
+      await runCommand({ type: 'open_database', engine, database, path, tool_id: selectedTool || null })
+    })
+  }
 
   return (
-    <span className="inline-flex shrink-0 items-center gap-2">
-      {showToolSelect && (
-        <span className="inline-flex items-center gap-2">
-          <span className="text-xs text-muted-foreground whitespace-nowrap">Open with</span>
-          <Select
-            aria-label={`Open ${engine} databases with`}
-            title={`Open ${engine} databases with`}
-            className="w-44 sm:w-48 shrink-0"
-            triggerClassName="h-8 rounded-md px-2.5 text-xs"
-            value={selectedTool}
-            onChange={(event) => { void setDefaultTool(engine, event.target.value).catch((e) => setError(e as Diagnostic)) }}
-          >
-            <option value="">Automatic tool</option>
-            {choices.map((tool) => (
-              <option
-                key={tool.id}
-                value={tool.id}
-                disabled={!tool.available}
-                title={!tool.available ? `${tool.name} (Executable not found)` : undefined}
-              >
-                {tool.name} {!tool.available ? '(Executable not found)' : ''}
-              </option>
-            ))}
-          </Select>
-        </span>
-      )}
-      <Button
-        size="sm"
-        variant="secondary"
-        className="size-8 shrink-0 p-0"
-        aria-label={`Open ${database ?? path ?? 'database'} with ${toolName}`}
-        title={!isAvailable ? `${toolName} executable not found. Fix path under External tools.` : `Open ${database ?? path ?? 'database'} with ${toolName}`}
-        disabled={busy !== null || !isAvailable}
-        onClick={() => run('open', async () => {
-          if (selectedChoice && !selectedChoice.available) {
-            const diag: Diagnostic = {
-              problem: `Executable not found for ${selectedChoice.name}.`,
-              cause: selectedChoice.found_path ? `The file "${selectedChoice.found_path}" does not exist on disk.` : 'No executable path has been chosen.',
-              fix: 'Open the External tools tab and click "Fix path" to locate the executable.',
-            }
-            setError(diag)
-            notify.error(diag.problem, { details: diag.fix ?? undefined })
-            return
+    <>
+      <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
+      <span className="inline-flex shrink-0 items-center gap-2">
+        {showToolSelect && (
+          <span className="inline-flex items-center gap-2">
+            <span className="text-xs text-muted-foreground whitespace-nowrap">Open with</span>
+            <Select
+              aria-label={`Open ${engine} databases with`}
+              title={`Open ${engine} databases with`}
+              className="w-44 sm:w-48 shrink-0"
+              triggerClassName="h-8 rounded-md px-2.5 text-xs"
+              value={selectedTool}
+              onChange={(event) => { void setDefaultTool(engine, event.target.value).catch((e) => setError(e as Diagnostic)) }}
+            >
+              <option value="">Automatic tool</option>
+              {choices.map((tool) => (
+                <option
+                  key={tool.id}
+                  value={tool.id}
+                  disabled={!tool.available}
+                  title={!tool.available ? `${tool.name} (Executable not found)` : undefined}
+                >
+                  {tool.name} {!tool.available ? '(Executable not found)' : ''}
+                </option>
+              ))}
+            </Select>
+          </span>
+        )}
+        <Button
+          size="sm"
+          variant="secondary"
+          className="size-8 shrink-0 p-0"
+          aria-label={`Open ${targetLabel} with ${toolName}`}
+          title={
+            !serviceRunning
+              ? `Start ${serviceName ?? engine} first before opening it`
+              : !isAvailable
+                ? `${toolName} executable not found. Fix path under External tools.`
+                : `Open ${targetLabel} with ${toolName}`
           }
-
-          const isClipboard = selectedChoice?.launchMode === 'clipboard'
-            || (engine === 'mongodb' && (selectedTool === 'nosqlbooster' || !selectedChoice?.found_path))
-            || (engine === 'redis' && (selectedTool === 'tinyrdm' || !selectedChoice?.found_path))
-          if (isClipboard) {
-            const connection = await runCommand({ type: 'get_connection_info', engine, database, path })
-            if (connection.type === 'connection') {
-              try {
-                await navigator.clipboard.writeText(connection.info.uri)
-                const sanitized = connection.info.uri.replace(/:[^:@/]+@/, ':***@')
-                notify.success(`Connection URI copied to clipboard (${sanitized}). Paste it into ${toolName}.`)
-              } catch {
-                notify.info(`Opened ${toolName}. Connect using ${connection.info.uri.replace(/:[^:@/]+@/, ':***@')}`)
-              }
+          disabled={busy !== null || !isAvailable || !serviceRunning}
+          onClick={() => {
+            if (!confirmOpenDb) {
+              void launchTool()
+              return
             }
-          }
-          await runCommand({ type: 'open_database', engine, database, path, tool_id: selectedTool || null })
-        })}>
-        {busy === 'open' ? <Spinner /> : <ExternalLink className="size-3.5" />}
-      </Button>
-    </span>
+            setDontAskAgain(false)
+            setConfirmDialogOpen(true)
+          }}
+        >
+          {busy === 'open' ? <Spinner /> : <ExternalLink className="size-3.5" />}
+        </Button>
+      </span>
+      <Dialog
+        open={confirmDialogOpen}
+        layer="confirm"
+        onClose={() => setConfirmDialogOpen(false)}
+        title={`Open with ${toolName}`}
+        description={`Open ${targetLabel} using ${toolName}?`}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                setConfirmDialogOpen(false)
+                if (dontAskAgain) {
+                  void setConfirmOpenDb(false).catch(() => undefined)
+                }
+                void launchTool()
+              }}
+            >
+              Open
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3 text-sm">
+          <p className="text-muted-foreground">
+            {selectedTool === 'adminer'
+              ? 'This will launch Adminer in your default browser on a local loopback server.'
+              : `This will open ${toolName} for ${targetLabel}.`}
+          </p>
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground select-none">
+            <Checkbox checked={dontAskAgain} onChange={setDontAskAgain} />
+            <span>Always open directly without asking (can be changed later in Settings → General → Confirmations)</span>
+          </label>
+        </div>
+      </Dialog>
+    </>
   )
 }
 
@@ -1002,8 +1134,19 @@ function Mongo({ service, onRefreshServices, ...toolProps }: { service?: Service
             <div className="mt-1 text-xs text-muted-foreground">Logs are on the Logs page (source: MongoDB).</div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <AdminerButton engine="mongodb" adminerStatus={toolProps.adminerStatus} refreshAdminer={toolProps.refreshAdminer} />
-            <OpenDatabaseButton engine="mongodb" {...toolProps} />
+            <AdminerButton
+              engine="mongodb"
+              serviceRunning={Boolean(service?.running)}
+              serviceName="MongoDB"
+              adminerStatus={toolProps.adminerStatus}
+              refreshAdminer={toolProps.refreshAdminer}
+            />
+            <OpenDatabaseButton
+              engine="mongodb"
+              serviceRunning={Boolean(service?.running)}
+              serviceName="MongoDB"
+              {...toolProps}
+            />
           </div>
         </CardContent>
       </Card>
@@ -1031,8 +1174,19 @@ function Redis({ service, onRefreshServices, ...toolProps }: { service?: Service
             <div className="mt-1 text-xs text-muted-foreground">Logs are on the Logs page (source: Redis).</div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <AdminerButton engine="redis" adminerStatus={toolProps.adminerStatus} refreshAdminer={toolProps.refreshAdminer} />
-            <OpenDatabaseButton engine="redis" {...toolProps} />
+            <AdminerButton
+              engine="redis"
+              serviceRunning={Boolean(service?.running)}
+              serviceName="Redis"
+              adminerStatus={toolProps.adminerStatus}
+              refreshAdminer={toolProps.refreshAdminer}
+            />
+            <OpenDatabaseButton
+              engine="redis"
+              serviceRunning={Boolean(service?.running)}
+              serviceName="Redis"
+              {...toolProps}
+            />
           </div>
         </CardContent>
       </Card>

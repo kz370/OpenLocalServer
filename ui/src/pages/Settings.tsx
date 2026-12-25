@@ -41,7 +41,7 @@ import { McpClientsCard } from '@/components/settings/McpClientsCard'
 import { NAV_GROUPS, OnThisPage, SECTION_IDS, SectionTabs, SettingsSearch, jumpToSetting, navItemFor, usePageHeadings, type Section } from '@/components/settings/SettingsNav'
 
 type SettingsDraft =
-  | { section: 'general'; confirmExit: boolean; confirmStopAll: boolean; autoFixDiagnostics: boolean; autoTempOnOtherUser: boolean }
+  | { section: 'general'; confirmExit: boolean; confirmStopAll: boolean; confirmOpenDb: boolean; autoFixDiagnostics: boolean; autoTempOnOtherUser: boolean }
   | { section: 'sites'; projectsDir: string; autoDomains: boolean; watchSites: boolean; defaultTld: string; customTld: string }
   | { section: 'startup'; startup: StartupSettings | null }
   | { section: 'mcp'; enabled: boolean; token: string; expiryMode: 'none' | 'hours' | 'at'; ttlHours: number; expiresAt: string }
@@ -73,6 +73,7 @@ const autoFixDiagnosticsCache = createPersistentCache<boolean>('settings_auto_fi
 const autoTempOnOtherUserCache = createPersistentCache<boolean>('settings_auto_temp_on_other_user', false)
 const confirmExitCache = createPersistentCache<boolean>('settings_confirm_exit', true)
 const confirmStopAllCache = createPersistentCache<boolean>('settings_confirm_stop_all', true)
+const confirmOpenDbCache = createPersistentCache<boolean>('settings_confirm_open_db', true)
 const mcpEnabledCache = createPersistentCache<boolean>('settings_mcp_enabled', false)
 const mcpTokenCache = createPersistentCache<string>('settings_mcp_token', '')
 const mcpConfiguredCache = createPersistentCache<boolean>('settings_mcp_configured', false)
@@ -97,6 +98,7 @@ export function SettingsPage() {
   const [autoTempOnOtherUser, setAutoTempOnOtherUser] = useState(autoTempOnOtherUserCache.get)
   const [confirmExit, setConfirmExit] = useState(confirmExitCache.get)
   const [confirmStopAll, setConfirmStopAll] = useState(confirmStopAllCache.get)
+  const [confirmOpenDb, setConfirmOpenDb] = useState(confirmOpenDbCache.get)
   const [sitesDir, setSitesDir] = useState(sitesDirCache.get)
   const [rootFolders, setRootFolders] = useState<string[]>(rootFoldersCache.get)
   const [defaultTld, setDefaultTld] = useState(defaultTldCache.get)
@@ -212,8 +214,8 @@ export function SettingsPage() {
     if (section === 'sites') return { section, projectsDir, autoDomains, watchSites, defaultTld, customTld }
     if (section === 'startup') return { section, startup }
     if (section === 'mcp') return { section, enabled: mcpEnabled, token: mcpToken, expiryMode: mcpExpiryMode, ttlHours: mcpTtlHours, expiresAt: mcpExpiresAt }
-    return { section: 'general', confirmExit, confirmStopAll, autoFixDiagnostics, autoTempOnOtherUser }
-  }, [autoDomains, autoFixDiagnostics, autoTempOnOtherUser, confirmExit, confirmStopAll, customTld, defaultTld, mcpEnabled, mcpExpiresAt, mcpExpiryMode, mcpTtlHours, mcpToken, projectsDir, section, startup, watchSites])
+    return { section: 'general', confirmExit, confirmStopAll, confirmOpenDb, autoFixDiagnostics, autoTempOnOtherUser }
+  }, [autoDomains, autoFixDiagnostics, autoTempOnOtherUser, confirmExit, confirmOpenDb, confirmStopAll, customTld, defaultTld, mcpEnabled, mcpExpiresAt, mcpExpiryMode, mcpTtlHours, mcpToken, projectsDir, section, startup, watchSites])
   const settingsForm = useDirtyForm<SettingsDraft>({
     formKey: section,
     value: settingsDraft,
@@ -224,6 +226,7 @@ export function SettingsPage() {
       if (draft.section === 'general') {
         setConfirmExit(draft.confirmExit)
         setConfirmStopAll(draft.confirmStopAll)
+        setConfirmOpenDb(draft.confirmOpenDb)
         setAutoFixDiagnostics(draft.autoFixDiagnostics)
         setAutoTempOnOtherUser(draft.autoTempOnOtherUser)
       } else if (draft.section === 'sites') {
@@ -279,23 +282,27 @@ export function SettingsPage() {
     void Promise.all([
       runCommand({ type: 'get_setting', key: 'exit.confirmation.enabled' }),
       runCommand({ type: 'get_setting', key: 'tray.stop_all.confirmation.enabled' }),
+      runCommand({ type: 'get_setting', key: 'database.open_with.confirmation.enabled' }),
       runCommand({ type: 'get_setting', key: 'diagnostics.auto_fix' }),
       runCommand({ type: 'get_setting', key: 'ports.auto_temp_on_other_user' }),
-    ]).then(([exit, stopAll, autoFix, autoTemp]) => {
+    ]).then(([exit, stopAll, openDb, autoFix, autoTemp]) => {
       if (getDirtyForms('app').length > 0) return
       const exitVal = exit.type === 'setting' ? exit.value !== false : true
       const stopVal = stopAll.type === 'setting' ? stopAll.value !== false : true
+      const openDbVal = openDb.type === 'setting' ? openDb.value !== false : true
       const fixVal = autoFix.type === 'setting' ? autoFix.value !== false : true
       const tempVal = autoTemp.type === 'setting' ? Boolean(autoTemp.value) : false
       setConfirmExit(exitVal)
       confirmExitCache.set(exitVal)
       setConfirmStopAll(stopVal)
       confirmStopAllCache.set(stopVal)
+      setConfirmOpenDb(openDbVal)
+      confirmOpenDbCache.set(openDbVal)
       setAutoFixDiagnostics(fixVal)
       autoFixDiagnosticsCache.set(fixVal)
       setAutoTempOnOtherUser(tempVal)
       autoTempOnOtherUserCache.set(tempVal)
-      settingsForm.syncSaved({ section: 'general', confirmExit: exitVal, confirmStopAll: stopVal, autoFixDiagnostics: fixVal, autoTempOnOtherUser: tempVal }, 'general')
+      settingsForm.syncSaved({ section: 'general', confirmExit: exitVal, confirmStopAll: stopVal, confirmOpenDb: openDbVal, autoFixDiagnostics: fixVal, autoTempOnOtherUser: tempVal }, 'general')
     })
   }, [section, settingsForm.syncSaved])
 
@@ -473,6 +480,7 @@ export function SettingsPage() {
     for (const { key, value, was } of [
       { key: 'exit.confirmation.enabled', value: confirmExit, was: before?.confirmExit },
       { key: 'tray.stop_all.confirmation.enabled', value: confirmStopAll, was: before?.confirmStopAll },
+      { key: 'database.open_with.confirmation.enabled', value: confirmOpenDb, was: before?.confirmOpenDb },
       { key: 'diagnostics.auto_fix', value: autoFixDiagnostics, was: before?.autoFixDiagnostics },
       { key: 'ports.auto_temp_on_other_user', value: autoTempOnOtherUser, was: before?.autoTempOnOtherUser },
     ]) {
@@ -482,6 +490,7 @@ export function SettingsPage() {
     autoTempOnOtherUserCache.set(autoTempOnOtherUser)
     confirmExitCache.set(confirmExit)
     confirmStopAllCache.set(confirmStopAll)
+    confirmOpenDbCache.set(confirmOpenDb)
   }
 
   async function saveMcp() {
@@ -900,6 +909,12 @@ export function SettingsPage() {
                     onChange={setConfirmStopAll}
                     title="Confirm before Stop all"
                     hint="Ask before Stop all from the tray. This does not affect the Exit confirmation. Saved with the Save button below."
+                  />
+                  <SwitchRow
+                    checked={confirmOpenDb}
+                    onChange={setConfirmOpenDb}
+                    title="Confirm before opening databases"
+                    hint="Ask before launching a database tool or Adminer via 'Open with' in Databases. Turn off to always open directly without asking. Saved with the Save button below."
                   />
                 </CardContent>
               </Card>

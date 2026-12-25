@@ -26,6 +26,8 @@ import { type CatalogEntry, type CustomInstall, type Diagnostic, type EolItem, t
 import { eolLabel, formatBytes, usePoll } from '@/lib/hooks'
 import { createPersistentCache } from '@/lib/cache'
 import { confirmAction } from '@/lib/confirm'
+import { onOpenAdminerPlugins, onOpenRuntimeManage, takePendingAdminerPlugins, takePendingRuntimeManage } from '@/lib/nav'
+import { onOpenAdminerPlugins, takePendingAdminerPlugins } from '@/lib/nav'
 import { notify } from '@/lib/notify'
 import { useVmShortcutPlacement } from '@/lib/vmShortcut'
 import {
@@ -135,7 +137,23 @@ export function RuntimesPage() {
   const [customLabel, setCustomLabel] = useState('')
   const [extVersion, setExtVersion] = useState<string | null>(null)
   const [xdebugVersion, setXdebugVersion] = useState<string | null>(null)
-  const [adminerPluginsOpen, setAdminerPluginsOpen] = useState(false)
+  const [adminerPluginsOpen, setAdminerPluginsOpen] = useState(() => takePendingAdminerPlugins())
+
+  useEffect(() => {
+    return onOpenAdminerPlugins(() => setAdminerPluginsOpen(true))
+  }, [])
+
+  useEffect(() => {
+    if (takePendingAdminerPlugins()) setAdminerPluginsOpen(true)
+    const pendingManage = takePendingRuntimeManage()
+    if (pendingManage) setManageId(pendingManage)
+    const unsubAdminer = onOpenAdminerPlugins(() => setAdminerPluginsOpen(true))
+    const unsubManage = onOpenRuntimeManage((id) => setManageId(id))
+    return () => {
+      unsubAdminer()
+      unsubManage()
+    }
+  }, [])
   const lastProgressPaint = useRef(0)
   const vmPlacement = useVmShortcutPlacement()
   const showVmOnRuntimes = vmPlacement === 'runtimes' || vmPlacement === 'both'

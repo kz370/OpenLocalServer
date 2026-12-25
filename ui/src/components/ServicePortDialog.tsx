@@ -60,6 +60,7 @@ export function ServicePortDialog({
   return (
     <Dialog
       open={service !== null}
+      size="compact"
       onClose={onClose}
       title={service ? `Change ${service.name} port` : 'Change service port'}
       description={
@@ -100,7 +101,7 @@ export function ServicePortDialog({
             max={65535}
             disabled={saving}
             onChange={(v) => setPort(v)}
-            className="h-9 w-36 font-mono"
+            className="h-9 w-full font-mono"
           />
         </Field>
       </div>

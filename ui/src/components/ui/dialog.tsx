@@ -34,8 +34,8 @@ export function Dialog({
   footer?: ReactNode
   /** @deprecated Use `size` instead. `wide` maps to `size="wide"`. */
   wide?: boolean
-  /** `default` = max-w-xl, `form` = max-w-2xl (shared form-modal width), `wide` = max-w-4xl (editors). */
-  size?: 'default' | 'form' | 'wide'
+  /** `compact` = max-w-sm, `default` = max-w-xl, `form` = max-w-2xl (shared form-modal width), `wide` = max-w-4xl (editors). */
+  size?: 'compact' | 'default' | 'form' | 'wide'
   /** Hierarchy layer: 'confirm' (z-90), 'ai' (z-80), 'top'/'sub' (z-70), 'default' (z-60, auto-promotes to z-70 if nested). */
   layer?: DialogLayer
 }) {
@@ -77,7 +77,7 @@ export function Dialog({
           aria-label={title}
           className={cn(
             'modal-panel relative flex max-h-[calc(100vh-5rem)] w-full flex-col rounded-xl border border-border bg-card text-card-foreground shadow-2xl',
-            width === 'wide' ? 'max-w-4xl' : width === 'form' ? 'max-w-2xl' : 'max-w-xl',
+            width === 'wide' ? 'max-w-4xl' : width === 'form' ? 'max-w-2xl' : width === 'compact' ? 'max-w-sm' : 'max-w-xl',
           )}
         >
           <div data-tauri-drag-region className="flex items-start justify-between gap-4 border-b border-border px-5 py-4 select-none">

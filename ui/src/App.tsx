@@ -16,7 +16,7 @@ import { Titlebar } from '@/components/layout/Titlebar'
 import { ExitingOverlay } from '@/components/layout/ExitingOverlay'
 import { useWindowState } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
-import { openStartAllInfo } from '@/lib/nav'
+import { onUiNavigate, openStartAllInfo } from '@/lib/nav'
 import { initDiagnosticsNotificationMonitor } from '@/lib/diagnosticsNotify'
 import { initializeServiceStatusTracking } from '@/lib/serviceStatus'
 import { DirtySaveBar } from '@/components/DirtySaveBar'
@@ -296,6 +296,15 @@ export default function App() {
   }, [navigate])
 
   useEffect(() => {
+    return onUiNavigate((target) => {
+      const route = target === 'quick-apps' ? 'quickapps' : target === 'terminal' ? 'processes' : target
+      if (VALID_PAGES.includes(route as Page)) {
+        void navigate(route as Page)
+      }
+    })
+  }, [navigate])
+
+  useEffect(() => {
     let unlisten: (() => void) | undefined
     void listen<string>('ols:add-project', (event) => {
       const path = event.payload
@@ -307,6 +316,15 @@ export default function App() {
       unlisten = cleanup
     })
     return () => unlisten?.()
+  }, [navigate])
+
+  useEffect(() => {
+    return onUiNavigate((target) => {
+      const route = target === 'quick-apps' ? 'quickapps' : target === 'terminal' ? 'processes' : target
+      if (VALID_PAGES.includes(route as Page)) {
+        void navigate(route as Page)
+      }
+    })
   }, [navigate])
 
   useEffect(() => {

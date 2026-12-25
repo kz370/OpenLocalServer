@@ -157,3 +157,91 @@ export function onOpenStartAllInfo(fn: () => void): () => void {
   window.addEventListener(START_ALL_INFO_EVENT, handler)
   return () => window.removeEventListener(START_ALL_INFO_EVENT, handler)
 }
+
+const UI_NAVIGATE_EVENT = 'ols:ui-navigate'
+
+/** Switches the main app view to a top-level page (e.g. 'runtimes', 'services', 'settings'). */
+export function navigateToPage(page: string) {
+  window.dispatchEvent(new CustomEvent<string>(UI_NAVIGATE_EVENT, { detail: page }))
+}
+
+export function onUiNavigate(fn: (page: string) => void): () => void {
+  const handler = (e: Event) => fn((e as CustomEvent<string>).detail)
+  window.addEventListener(UI_NAVIGATE_EVENT, handler)
+  return () => window.removeEventListener(UI_NAVIGATE_EVENT, handler)
+}
+
+const ADMINER_PLUGINS_EVENT = 'ols:open-adminer-plugins'
+let pendingAdminerPlugins = false
+
+/** Navigates to Runtimes and opens the Adminer Plugins & Drivers manager dialog. */
+export function openAdminerPlugins() {
+  pendingAdminerPlugins = true
+  navigateToPage('runtimes')
+  window.dispatchEvent(new Event(ADMINER_PLUGINS_EVENT))
+}
+
+export function takePendingAdminerPlugins(): boolean {
+  const pendingFlag = pendingAdminerPlugins
+  pendingAdminerPlugins = false
+  return pendingFlag
+}
+
+export function onOpenAdminerPlugins(fn: () => void): () => void {
+  const handler = () => {
+    pendingAdminerPlugins = false
+    fn()
+  }
+  window.addEventListener(ADMINER_PLUGINS_EVENT, handler)
+  return () => window.removeEventListener(ADMINER_PLUGINS_EVENT, handler)
+}
+
+const RUNTIME_MANAGE_EVENT = 'ols:open-runtime-manage'
+let pendingRuntimeManage: string | null = null
+
+/** Navigates to Runtimes and opens the version manager dialog for a specific runtime (e.g. 'php'). */
+export function openRuntimeManage(runtimeId: string) {
+  pendingRuntimeManage = runtimeId
+  navigateToPage('runtimes')
+  window.dispatchEvent(new CustomEvent<string>(RUNTIME_MANAGE_EVENT, { detail: runtimeId }))
+}
+
+export function takePendingRuntimeManage(): string | null {
+  const id = pendingRuntimeManage
+  pendingRuntimeManage = null
+  return id
+}
+
+export function onOpenRuntimeManage(fn: (runtimeId: string) => void): () => void {
+  const handler = (e: Event) => {
+    pendingRuntimeManage = null
+    fn((e as CustomEvent<string>).detail)
+  }
+  window.addEventListener(RUNTIME_MANAGE_EVENT, handler)
+  return () => window.removeEventListener(RUNTIME_MANAGE_EVENT, handler)
+}
+
+const DATABASES_TAB_EVENT = 'ols:open-databases-tab'
+let pendingDatabasesTab: string | null = null
+
+/** Navigates to Databases and selects a specific tab (e.g. 'tools', 'redis', 'mariadb'). */
+export function openDatabasesTab(tabId: string) {
+  pendingDatabasesTab = tabId
+  navigateToPage('databases')
+  window.dispatchEvent(new CustomEvent<string>(DATABASES_TAB_EVENT, { detail: tabId }))
+}
+
+export function takePendingDatabasesTab(): string | null {
+  const tabId = pendingDatabasesTab
+  pendingDatabasesTab = null
+  return tabId
+}
+
+export function onOpenDatabasesTab(fn: (tabId: string) => void): () => void {
+  const handler = (e: Event) => {
+    pendingDatabasesTab = null
+    fn((e as CustomEvent<string>).detail)
+  }
+  window.addEventListener(DATABASES_TAB_EVENT, handler)
+  return () => window.removeEventListener(DATABASES_TAB_EVENT, handler)
+}
