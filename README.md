@@ -71,7 +71,7 @@ It is actively developed, so feedback, suggestions, and bug reports are very wel
 Grab the latest installer (`OLS-2.17.0-setup.exe`) from the [Releases page](https://github.com/kz370/OpenLocalServer/releases).
 
 - **What ships in the installer:** The desktop app (`OLS.exe`), the standalone **Version Manager** (`ols-vm.exe`), the CLI (`olsc.exe`), the elevated helper service (`ols-helper.exe`), the MCP server (`ols-mcp.exe`), and the CPU limiter (`cpulimit.exe`).
-- **Runtimes are downloaded on demand:** The app itself does not bundle third-party runtimes or databases. You download only the runtimes (PHP, Node.js, Python), web servers (Nginx, Apache, Caddy), and databases (MariaDB, PostgreSQL, MongoDB, Redis) you need with SHA-256 verification, or point OLS to existing installations already on your computer. If an automatic download fails or you are offline, see [Troubleshooting & Manual Runtimes](./docs/TROUBLESHOOTING.md).
+- **Runtimes are downloaded on demand:** The app itself does not bundle third-party runtimes or databases. You download only the runtimes (PHP, Node.js, Python), web servers (Nginx, Apache, Caddy), and databases (MariaDB, MySQL, PostgreSQL, MongoDB, Redis) you need with SHA-256 verification, or point OLS to existing installations already on your computer. If an automatic download fails or you are offline, see [Troubleshooting & Manual Runtimes](./docs/TROUBLESHOOTING.md).
 - **SmartScreen notice:** Until the installer binary is code-signed, Windows SmartScreen may display a warning. Click **More info**, then **Run anyway**.
 
 ---

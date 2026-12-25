@@ -17,8 +17,10 @@ Feature release. Full notes: [`release-notes/v2.17.0.md`](./release-notes/v2.17.
 - **MySQL 8.4 LTS** runtime, supervised service (default port `3307`), and database management tab alongside MariaDB.
 - One-click **Laravel Reverb** setup in a project's **Workers** tab to wire `.env`, proxy WebSockets, and start the Reverb server.
 - Opt-in **Live reload** toggle in **Site Settings** to watch project files and refresh browser tabs or hot-swap CSS automatically.
+- Custom database/service port editing, hidden database tabs in **Databases**, and hidden update notices per app in **Runtimes**.
 
 ### Changed
+- Redesigned **Databases** engine cards with one-click copyable connection strings, a split launch menu with optional confirmation, and direct error-card navigation shortcuts.
 - Updated the User Manual and welcome page to list on-demand Adminer alongside desktop database tools.
 
 ## [2.16.0] — 2026-12-24
