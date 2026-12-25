@@ -290,7 +290,7 @@ Docker is optional: OLS never installs it, and nothing Docker-related runs until
 
 ### 🔗 Sharing & Tunnels
 
-- **Supported providers:** Cloudflare Tunnel (`cloudflared`), ngrok, LocalTunnel, and Tailscale.
+- **Supported providers:** Cloudflare Tunnel (`cloudflared`), ngrok and LocalTunnel.
 - **Security controls:** Public exposure confirmation gate, optional basic password protection, public status badge, and 1-click stop.
 - **Real-time traffic inspector:** Forwarding proxy, redacted request log (500-request ring buffer), request replay, and webhook tester. Captures standard HTTP requests while streaming WebSockets and chunked data directly through.
 
@@ -639,7 +639,6 @@ OLS is licensed under **GPL-3.0-only** (see [LICENSE](./LICENSE)).
 | cloudflared | Apache-2.0 | [github.com/cloudflare/cloudflared](https://github.com/cloudflare/cloudflared) |
 | ngrok | Proprietary (freeware) | [ngrok.com](https://ngrok.com) |
 | localtunnel | MIT | [github.com/localtunnel/localtunnel](https://github.com/localtunnel/localtunnel) |
-| Tailscale | BSD-3-Clause | [tailscale.com](https://tailscale.com) |
 
 ### Notes
 
