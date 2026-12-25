@@ -276,6 +276,24 @@ export interface AdminerStatus {
   php_available: boolean
 }
 
+export interface AdminerPluginEntry {
+  id: string
+  name: string
+  kind: 'plugin' | 'driver' | string
+  description: string
+  filename: string
+  installed: boolean
+  enabled: boolean
+  custom: boolean
+  note?: string | null
+}
+
+export interface AdminerPluginsReport {
+  plugins_dir: string
+  adminer_version: string | null
+  plugins: AdminerPluginEntry[]
+}
+
 export interface LoadMetrics {
   requests: number
   failed: number

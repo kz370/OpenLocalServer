@@ -458,7 +458,7 @@ icacls "E:\Programs\OpenLocalServer\data\certificates\*" /reset /T
 - **Added:** One-click MCP setup in **Settings → MCP** to preview and configure Claude Desktop, Cursor, VS Code, Windsurf, and Claude Code automatically.
 - **Added:** On-demand `cloudflared` downloading in **Tunnels → Providers** so public sharing works without a separate tunnel install.
 - **Added:** **Bedrock (WordPress)** and **CodeIgniter 4** starter recipes in **Quick Apps**.
-- **Added:** On-demand **Adminer** web database UI in **Databases** for MariaDB, MySQL, PostgreSQL, and SQLite.
+- **Added:** On-demand **Adminer** web database UI in **Databases** for MariaDB, MySQL, PostgreSQL, SQLite, Redis, and MongoDB, with built-in plugin and driver management preserved across updates.
 - **Added:** **MySQL 8.4 LTS** runtime, supervised service (default port `3307`), and database management tab alongside MariaDB.
 - **Added:** One-click **Laravel Reverb** setup in a project's **Workers** tab to wire `.env`, proxy WebSockets, and run the Reverb server.
 - **Added:** Opt-in **Live reload** toggle in **Site Settings** to watch project files and reload browser tabs or hot-swap CSS automatically.

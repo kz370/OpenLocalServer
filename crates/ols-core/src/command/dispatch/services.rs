@@ -445,6 +445,33 @@ impl Core {
                     let url = i.open_adminer(&engine, database.as_deref(), path.as_deref())?;
                     Ok(R::Text { text: url })
                 }
+                C::ListAdminerPlugins => Ok(R::AdminerPlugins {
+                    report: i.list_adminer_plugins(),
+                }),
+                C::InstallAdminerPlugin { id } => {
+                    tracing::info!(command = "install_adminer_plugin", id = %id);
+                    Ok(R::AdminerPlugins {
+                        report: i.install_adminer_plugin(&id)?,
+                    })
+                }
+                C::SetAdminerPluginEnabled { id, enabled } => {
+                    tracing::info!(command = "set_adminer_plugin_enabled", id = %id, enabled);
+                    Ok(R::AdminerPlugins {
+                        report: i.set_adminer_plugin_enabled(&id, enabled)?,
+                    })
+                }
+                C::ImportAdminerPlugin { path } => {
+                    tracing::info!(command = "import_adminer_plugin");
+                    Ok(R::AdminerPlugins {
+                        report: i.import_adminer_plugin(&path)?,
+                    })
+                }
+                C::RemoveAdminerPlugin { id } => {
+                    tracing::info!(command = "remove_adminer_plugin", id = %id);
+                    Ok(R::AdminerPlugins {
+                        report: i.remove_adminer_plugin(&id)?,
+                    })
+                }
 
                 C::SetCustomInstall { id, label, path } => {
                     i.custom_installs.lock().unwrap().set(&id, &label, &path)?;

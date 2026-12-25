@@ -13,7 +13,7 @@ Feature release. Full notes: [`release-notes/v2.17.0.md`](./release-notes/v2.17.
 - One-click MCP setup in **Settings → MCP** to preview and configure Claude Desktop, Cursor, VS Code, Windsurf, and Claude Code automatically.
 - On-demand `cloudflared` downloading in **Tunnels → Providers** so public sharing works without installing tunnel tools separately.
 - **Bedrock (WordPress)** and **CodeIgniter 4** starter recipes in **Quick Apps**.
-- On-demand **Adminer** web database UI in **Databases** for MariaDB, MySQL, PostgreSQL, and SQLite.
+- On-demand **Adminer** web database UI in **Databases** for MariaDB, MySQL, PostgreSQL, SQLite, Redis, and MongoDB, with built-in plugin and driver management preserved across updates.
 - **MySQL 8.4 LTS** runtime, supervised service (default port `3307`), and database management tab alongside MariaDB.
 - One-click **Laravel Reverb** setup in a project's **Workers** tab to wire `.env`, proxy WebSockets, and start the Reverb server.
 - Opt-in **Live reload** toggle in **Site Settings** to watch project files and refresh browser tabs or hot-swap CSS automatically.

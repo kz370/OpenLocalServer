@@ -731,6 +731,9 @@ pub enum CoreResponse {
     AdminerStatus {
         status: crate::adminer::AdminerStatus,
     },
+    AdminerPlugins {
+        report: crate::adminer::AdminerPluginsReport,
+    },
     ReverbStatus {
         status: crate::reverb::ReverbStatus,
     },

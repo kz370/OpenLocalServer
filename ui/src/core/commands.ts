@@ -508,6 +508,11 @@ export type CoreCommand =
   | { type: 'remove_mcp_client_setup'; client_id: string }
   | { type: 'adminer_status' }
   | { type: 'open_adminer'; engine: string; database?: string | null; path?: string | null }
+  | { type: 'list_adminer_plugins' }
+  | { type: 'install_adminer_plugin'; id: string }
+  | { type: 'set_adminer_plugin_enabled'; id: string; enabled: boolean }
+  | { type: 'import_adminer_plugin'; path: string }
+  | { type: 'remove_adminer_plugin'; id: string }
   | { type: 'get_reverb_status'; project_id: string }
   | { type: 'setup_reverb'; project_id: string; port?: number | null; install_package?: boolean }
   | { type: 'remove_reverb'; project_id: string }

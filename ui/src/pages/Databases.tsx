@@ -15,6 +15,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Puzzle,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
@@ -27,6 +28,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { PageLayout } from '@/components/PageLayout'
 import { Spinner } from '@/components/Spinner'
 import { ErrorCard } from '@/components/ErrorCard'
+import { AdminerPluginsDialog } from '@/components/AdminerPluginsDialog'
 import { MigrateDialog } from '@/components/MigrateDialog'
 import { ServicePortDialog } from '@/components/ServicePortDialog'
 import { ServiceMark, TechIcon } from '@/components/TechIcon'
@@ -472,12 +474,12 @@ function toolChoices(engine: string, dbTools: DbTool[], externalTools: ExternalT
     }
   }
 
-  if (['mariadb', 'mysql', 'postgres', 'sqlite'].includes(engine)) {
+  if (['mariadb', 'mysql', 'postgres', 'sqlite', 'redis', 'mongodb'].includes(engine)) {
     map.set('adminer', {
       id: 'adminer',
       name: 'Adminer (Web UI)',
       found_path: 'adminer.php',
-      engines: ['mariadb', 'mysql', 'postgres', 'sqlite'],
+      engines: ['mariadb', 'mysql', 'postgres', 'sqlite', 'redis', 'mongodb'],
       available: true,
       launchMode: 'args',
     })
@@ -513,7 +515,7 @@ function AdminerButton({
       <Button
         size="sm"
         variant="outline"
-        className="h-7 px-2 text-xs shrink-0"
+        className="h-8 gap-1.5 px-2.5 text-xs shrink-0"
         title={title}
         disabled={busy !== null}
         onClick={() =>
@@ -539,14 +541,15 @@ function OpenDatabaseButton({ engine, database = null, path = null, dbTools, ext
   const isAvailable = selectedChoice ? selectedChoice.available : true
 
   return (
-    <span className="inline-flex shrink-0 items-center gap-1">
+    <span className="inline-flex shrink-0 items-center gap-2">
       {showToolSelect && (
-        <span className="inline-flex items-center gap-1.5">
-          <span className="text-xs text-muted-foreground">Open with</span>
+        <span className="inline-flex items-center gap-2">
+          <span className="text-xs text-muted-foreground whitespace-nowrap">Open with</span>
           <Select
             aria-label={`Open ${engine} databases with`}
             title={`Open ${engine} databases with`}
-            className="h-7 w-44 sm:w-48 shrink-0 text-xs"
+            className="w-44 sm:w-48 shrink-0"
+            triggerClassName="h-8 rounded-md px-2.5 text-xs"
             value={selectedTool}
             onChange={(event) => { void setDefaultTool(engine, event.target.value).catch((e) => setError(e as Diagnostic)) }}
           >
@@ -567,7 +570,7 @@ function OpenDatabaseButton({ engine, database = null, path = null, dbTools, ext
       <Button
         size="sm"
         variant="secondary"
-        className="size-7 shrink-0 p-0"
+        className="size-8 shrink-0 p-0"
         aria-label={`Open ${database ?? path ?? 'database'} with ${toolName}`}
         title={!isAvailable ? `${toolName} executable not found. Fix path under External tools.` : `Open ${database ?? path ?? 'database'} with ${toolName}`}
         disabled={busy !== null || !isAvailable}
@@ -730,12 +733,13 @@ function SqlEngine({ engine, service, onRefreshServices, ...toolProps }: { engin
               <div className="flex flex-wrap items-center gap-2">
                 <AdminerButton engine={engine} adminerStatus={toolProps.adminerStatus} refreshAdminer={toolProps.refreshAdminer} />
                 {dbChoices.length > 0 && (
-                  <span className="inline-flex shrink-0 items-center gap-1.5">
-                    <span className="text-xs text-muted-foreground">Open with</span>
+                  <span className="inline-flex shrink-0 items-center gap-2">
+                    <span className="text-xs text-muted-foreground whitespace-nowrap">Open with</span>
                     <Select
                       aria-label={`Open ${ENGINE_NAMES[engine]} databases with`}
                       title={`Open ${ENGINE_NAMES[engine]} databases with`}
-                      className="h-7 w-44 sm:w-48 shrink-0 text-xs"
+                      className="w-44 sm:w-48 shrink-0"
+                      triggerClassName="h-8 rounded-md px-2.5 text-xs"
                       value={toolProps.defaultTools[engine] ?? ''}
                       onChange={(event) => void toolProps.setDefaultTool(engine, event.target.value).catch((e) => setError(e as Diagnostic))}
                     >
@@ -825,14 +829,14 @@ function SqlEngine({ engine, service, onRefreshServices, ...toolProps }: { engin
                     <Fragment key={d}>
                       <div className="flex items-center justify-between gap-2 px-3 py-1.5 min-w-0">
                         <span className="truncate text-sm font-medium min-w-0 flex-1">{d}</span>
-                        <span className="flex shrink-0 items-center gap-1">
-                          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" title="Back up this database" disabled={busy !== null} onClick={() => { setBusyDb(d); void run('backup', async () => { const r = await runCommand({ type: 'backup_database', engine, database: d }); if (r.type === 'text') notify.success(`Backup saved to ${r.text}`); await refresh() }).finally(() => setBusyDb(null)) }}>
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs" title="Back up this database" disabled={busy !== null} onClick={() => { setBusyDb(d); void run('backup', async () => { const r = await runCommand({ type: 'backup_database', engine, database: d }); if (r.type === 'text') notify.success(`Backup saved to ${r.text}`); await refresh() }).finally(() => setBusyDb(null)) }}>
                             {busyDb === d ? <Spinner /> : <Archive className="size-3.5" />} Back up
                           </Button>
                           <Button
                             size="sm"
-                            variant={openDb === d ? 'secondary' : 'ghost'}
-                            className="size-7 shrink-0 p-0"
+                            variant={openDb === d ? 'secondary' : 'outline'}
+                            className="size-8 shrink-0 p-0"
                             aria-label={`Connection details for ${d}`}
                             aria-expanded={openDb === d}
                             title="Show connection details (host, port, user, URI)"
@@ -997,7 +1001,10 @@ function Mongo({ service, onRefreshServices, ...toolProps }: { service?: Service
             Health: {service?.running ? (service.healthy ? <Badge variant="success" className="shrink-0 whitespace-nowrap">answering</Badge> : <Badge variant="warning" className="shrink-0 whitespace-nowrap">not answering</Badge>) : <Badge variant="secondary" className="shrink-0 whitespace-nowrap">stopped</Badge>}
             <div className="mt-1 text-xs text-muted-foreground">Logs are on the Logs page (source: MongoDB).</div>
           </div>
-          <OpenDatabaseButton engine="mongodb" {...toolProps} />
+          <div className="flex flex-wrap items-center gap-2">
+            <AdminerButton engine="mongodb" adminerStatus={toolProps.adminerStatus} refreshAdminer={toolProps.refreshAdminer} />
+            <OpenDatabaseButton engine="mongodb" {...toolProps} />
+          </div>
         </CardContent>
       </Card>
     </div>
@@ -1023,7 +1030,10 @@ function Redis({ service, onRefreshServices, ...toolProps }: { service?: Service
             Health: {service?.running ? (service.healthy ? <Badge variant="success" className="shrink-0 whitespace-nowrap">answering</Badge> : <Badge variant="warning" className="shrink-0 whitespace-nowrap">not answering</Badge>) : <Badge variant="secondary" className="shrink-0 whitespace-nowrap">stopped</Badge>}
             <div className="mt-1 text-xs text-muted-foreground">Logs are on the Logs page (source: Redis).</div>
           </div>
-          <OpenDatabaseButton engine="redis" {...toolProps} />
+          <div className="flex flex-wrap items-center gap-2">
+            <AdminerButton engine="redis" adminerStatus={toolProps.adminerStatus} refreshAdminer={toolProps.refreshAdminer} />
+            <OpenDatabaseButton engine="redis" {...toolProps} />
+          </div>
         </CardContent>
       </Card>
       <Card>
@@ -1136,12 +1146,13 @@ function Sqlite(toolProps: DatabaseToolProps) {
                 </div>
                 <div className="truncate font-mono text-xs text-muted-foreground">{d.path} · {formatBytes(d.size_bytes)} · {d.backups.length} backup(s)</div>
               </div>
-              <div className="flex shrink-0 items-center gap-1">
-                <Button size="sm" variant="ghost" onClick={() => run('check', async () => { const r = await runCommand({ type: 'check_sqlite', path: d.path }); if (r.type === 'integrity') setMsg(r.result.ok ? `${d.name}: integrity check passed.` : `${d.name}: ${r.result.detail}`) })}>Integrity</Button>
-                <Button size="sm" variant="ghost" onClick={() => run('backup', async () => { const r = await runCommand({ type: 'backup_sqlite', path: d.path }); if (r.type === 'text') setMsg(`Backed up to ${r.text}`); await refresh() })}>Backup</Button>
-                <Button size="sm" variant="ghost" disabled={d.backups.length === 0} onClick={() => run('restore', async () => { if (!(await confirmAction('Restore the newest backup? The current file is backed up first.'))) return; const r = await runCommand({ type: 'restore_sqlite', path: d.path, backup: d.backups[0] }); if (r.type === 'text') setMsg(`Restored. Previous file saved as ${r.text || '(none)'}`); await refresh() })}>Restore</Button>
+              <div className="flex flex-wrap shrink-0 items-center gap-2">
+                <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs" onClick={() => run('check', async () => { const r = await runCommand({ type: 'check_sqlite', path: d.path }); if (r.type === 'integrity') setMsg(r.result.ok ? `${d.name}: integrity check passed.` : `${d.name}: ${r.result.detail}`) })}>Integrity</Button>
+                <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs" onClick={() => run('backup', async () => { const r = await runCommand({ type: 'backup_sqlite', path: d.path }); if (r.type === 'text') setMsg(`Backed up to ${r.text}`); await refresh() })}>Backup</Button>
+                <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs" disabled={d.backups.length === 0} onClick={() => run('restore', async () => { if (!(await confirmAction('Restore the newest backup? The current file is backed up first.'))) return; const r = await runCommand({ type: 'restore_sqlite', path: d.path, backup: d.backups[0] }); if (r.type === 'text') setMsg(`Restored. Previous file saved as ${r.text || '(none)'}`); await refresh() })}>Restore</Button>
+                <span aria-hidden className="mx-0.5 hidden h-4 w-px bg-border sm:inline-block" />
                 <OpenDatabaseButton engine="sqlite" path={d.path} {...toolProps} />
-                <Button size="sm" variant="ghost" title="Forget (the file stays on disk)" onClick={() => confirmThen(`Forget ${d.name}? The file stays on disk.`, () => run('forget', async () => { await runCommand({ type: 'forget_sqlite', path: d.path }); await refresh() }))}>
+                <Button size="sm" variant="ghost" className="size-8 shrink-0 p-0 text-muted-foreground hover:text-destructive" title="Forget (the file stays on disk)" onClick={() => confirmThen(`Forget ${d.name}? The file stays on disk.`, () => run('forget', async () => { await runCommand({ type: 'forget_sqlite', path: d.path }); await refresh() }))}>
                   <Trash2 className="size-3.5" />
                 </Button>
               </div>
@@ -1175,6 +1186,7 @@ interface ToolsProps {
 }
 
 function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAdminer, onToolsUpdated }: ToolsProps) {
+  const [adminerPluginsOpen, setAdminerPluginsOpen] = useState(false)
   const [tools, setTools] = useState<ExternalTool[]>(externalTools)
   const [presetSearch, setPresetSearch] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -1505,13 +1517,25 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                Lightweight browser UI for MariaDB, MySQL, PostgreSQL, and SQLite. Downloaded once on first use and served locally over loopback PHP.
+                Lightweight browser UI for MariaDB, MySQL, PostgreSQL, SQLite, Redis, and MongoDB (via driver plugins). Downloaded once on first use and served locally over loopback PHP.
               </p>
             </div>
           </div>
-          <AdminerButton engine={adminerEngine} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              className="h-8 gap-1.5 px-2.5 text-xs"
+              onClick={() => setAdminerPluginsOpen(true)}
+              title="Install, enable, or import Adminer plugins and driver plugins"
+            >
+              <Puzzle className="size-3.5 opacity-70" /> Plugins &amp; drivers
+            </Button>
+            <AdminerButton engine={adminerEngine} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />
+          </div>
         </CardContent>
       </Card>
+      <AdminerPluginsDialog open={adminerPluginsOpen} onClose={() => setAdminerPluginsOpen(false)} />
 
       {/* Main 2-column Grid: Left = Presets Gallery, Right = Register/Edit Form */}
       <div className="grid items-start gap-6 lg:grid-cols-12">

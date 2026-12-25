@@ -11,6 +11,7 @@ import { PatchReplaceDialog, type PatchReplacePrompt } from '@/components/PatchR
 import { ScrollableList } from '@/components/ScrollableList'
 import { Spinner } from '@/components/Spinner'
 import { ErrorCard } from '@/components/ErrorCard'
+import { AdminerPluginsDialog } from '@/components/AdminerPluginsDialog'
 import { PhpExtensionsDialog } from '@/components/PhpExtensionsDialog'
 import { XdebugDialog } from '@/components/XdebugDialog'
 import { Badge } from '@/components/ui/badge'
@@ -134,6 +135,7 @@ export function RuntimesPage() {
   const [customLabel, setCustomLabel] = useState('')
   const [extVersion, setExtVersion] = useState<string | null>(null)
   const [xdebugVersion, setXdebugVersion] = useState<string | null>(null)
+  const [adminerPluginsOpen, setAdminerPluginsOpen] = useState(false)
   const lastProgressPaint = useRef(0)
   const vmPlacement = useVmShortcutPlacement()
   const showVmOnRuntimes = vmPlacement === 'runtimes' || vmPlacement === 'both'
@@ -1157,6 +1159,17 @@ export function RuntimesPage() {
                         </Button>
                       )
                     })()}
+                    {g.id === 'adminer' && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 px-2.5 text-xs font-normal text-muted-foreground hover:text-foreground shrink-0"
+                        onClick={() => setAdminerPluginsOpen(true)}
+                        title="Install, enable, or import Adminer plugins and driver plugins"
+                      >
+                        <Puzzle className="size-3.5 opacity-70" /> Plugins
+                      </Button>
+                    )}
                     <Button
                       size="sm"
                       variant="secondary"
@@ -1399,7 +1412,20 @@ export function RuntimesPage() {
                 <h3 className="text-[13px] font-semibold leading-none">Installed versions</h3>
                 <p className="text-xs text-muted-foreground">The default is used unless a project or site pins another version.</p>
               </div>
-              <Badge variant="secondary" className="shrink-0 rounded-full px-2 text-[11px] font-normal text-muted-foreground">{installedRows.length} {installedRows.length === 1 ? 'version' : 'versions'}</Badge>
+              <div className="flex shrink-0 items-center gap-2">
+                {managedGroup.id === 'adminer' && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1.5 px-2.5 text-xs font-normal"
+                    onClick={() => setAdminerPluginsOpen(true)}
+                    title="Plugins & drivers live outside version folders so they stay enabled when updating Adminer"
+                  >
+                    <Puzzle className="size-3.5 opacity-70" /> Plugins &amp; drivers
+                  </Button>
+                )}
+                <Badge variant="secondary" className="shrink-0 rounded-full px-2 text-[11px] font-normal text-muted-foreground">{installedRows.length} {installedRows.length === 1 ? 'version' : 'versions'}</Badge>
+              </div>
             </div>
             <div className="overflow-hidden rounded-lg border border-border/60">
               {installedRows.length === 0 ? <p className="px-3 py-4 text-center text-[13px] text-muted-foreground">No versions installed.</p> : installedRows.map((row) => {
@@ -1471,6 +1497,11 @@ export function RuntimesPage() {
 
       <PhpExtensionsDialog key={extVersion ?? ''} version={extVersion} onClose={() => setExtVersion(null)} />
       <XdebugDialog key={'x' + (xdebugVersion ?? '')} version={xdebugVersion} onClose={() => setXdebugVersion(null)} />
+      <AdminerPluginsDialog
+        open={adminerPluginsOpen}
+        layer={managedGroup ? 'top' : 'default'}
+        onClose={() => setAdminerPluginsOpen(false)}
+      />
       <PatchReplaceDialog
         prompt={patchPrompt?.prompt ?? null}
         busy={patchPromptBusy}

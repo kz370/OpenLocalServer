@@ -461,6 +461,6 @@ Inner::add_domain and Inner::update_domain | use | detection::detect document ro
 Runtimes page | confirms_then_calls | list_runtime_processes and remove_runtime{stop_running}
 Settings (McpClientsCard) -> runCommand {list,preview,apply,remove}_mcp_client_* -> mcp_setup -> AI client JSON files + secrets::get_secret
 Tunnels (Providers) -> runCommand install_runtime{id:"cloudflared"} -> RuntimeManager; Inner::provider_program -> runtimes.binary_path("cloudflared")
-Databases -> runCommand adminer_status/open_adminer -> adminer.rs -> RuntimeManager("adminer") + ProcessSupervisor(php -S) + Inner::open_url
+Databases / Runtimes (AdminerPluginsDialog) -> runCommand adminer_status/open_adminer/{list,install,set,import,remove}_adminer_plugin -> adminer.rs -> RuntimeManager("adminer") + data/services/adminer/adminer-plugins/ + ProcessSupervisor(php -S) + Inner::open_url
 WorkersPanel -> runCommand {get,setup,remove}_reverb* -> reverb.rs -> envfile + DomainStore(SiteBlocks.mappings) + WorkerStore + apache/nginx/caddy WS proxy
 DomainDialog / Sites -> Domain.live_reload / set_site_live_reload -> livereload.rs -> PhpPools(ols-livereload.php) + WebManager(live_reload_port) + notify watcher

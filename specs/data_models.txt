@@ -160,7 +160,7 @@ PHP site `root` rule: saved as `<project>/public` when detection reports a `publ
 - **2.17.0 models:**
   - `ProviderInfo` gains `{installable: bool, available_version?: String, installed_by_ols: bool}`.
   - `McpClientStatus {id, name, config_path, detected, configured, needs_update, parse_error?}` and `McpClientPreview {client_id, client_name, config_path, before_json, after_json, includes_secret, warning?}` (`mcp_setup.rs`).
-  - `AdminerStatus {installed, version?, available_version?, running_url?, php_available}` (`adminer.rs`).
+  - `AdminerStatus {installed, version?, available_version?, running_url?, php_available}`, `AdminerPluginEntry {id, name, kind, description, filename, installed, enabled, custom, note?}`, and `AdminerPluginsReport {plugins_dir, adminer_version?, plugins[]}` (`adminer.rs`).
   - `ReverbStatus {is_laravel, package_installed, has_worker, worker_running, worker_id?, proxy_configured, env_configured, port, host, scheme, app_id?, domain_hostname?}` (`reverb.rs`).
   - `Domain.live_reload: bool` (default false, omitted when false) and `DomainSummary.live_reload: bool`; `SiteSpec` gains `{live_reload: bool, live_reload_port: Option<u16>}`; PHP map `services/php/ols-livereload.php` (`livereload.rs`).
   - `eol.json` adds `"mysql"` cycles (`26.10`, `26.7`, `9.7`, `8.4`, `8.0`, `5.7`). Service `"mysql"` defaults to port `3307` (`services/mysql/<series>/data`).

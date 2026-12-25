@@ -417,6 +417,20 @@ pub enum CoreCommand {
         database: Option<String>,
         path: Option<String>,
     },
+    ListAdminerPlugins,
+    InstallAdminerPlugin {
+        id: String,
+    },
+    SetAdminerPluginEnabled {
+        id: String,
+        enabled: bool,
+    },
+    ImportAdminerPlugin {
+        path: String,
+    },
+    RemoveAdminerPlugin {
+        id: String,
+    },
     SetCustomInstall {
         id: String,
         label: String,
