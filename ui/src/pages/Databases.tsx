@@ -34,6 +34,7 @@ import { ErrorCard } from '@/components/ErrorCard'
 import { AdminerPluginsDialog } from '@/components/AdminerPluginsDialog'
 import { MigrateDialog } from '@/components/MigrateDialog'
 import { ServicePortDialog } from '@/components/ServicePortDialog'
+import { StopIcon } from '@/components/StopIcon'
 import { ServiceMark, TechIcon } from '@/components/TechIcon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -507,7 +508,7 @@ function ServiceBanner({
                   size="sm"
                   variant={isRunning ? 'outline' : 'default'}
                   className={cn(
-                    'h-8 px-3.5 text-xs font-medium shrink-0',
+                    'h-8 gap-1.5 px-3.5 text-xs font-medium shrink-0',
                     isRunning && 'border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 hover:text-amber-500',
                   )}
                   disabled={isPending}
@@ -519,8 +520,8 @@ function ServiceBanner({
                     })
                   }}
                 >
-                  {isPending && <Spinner />}
-                  {isPending ? (isStarting ? 'Starting…' : 'Stopping…') : isRunning ? 'Stop' : 'Start'}
+                  {isPending ? <Spinner className="size-3.5" /> : isRunning ? <StopIcon className="size-3.5" /> : <Play className="size-3.5" />}
+                  <span>{isPending ? (isStarting ? 'Starting…' : 'Stopping…') : isRunning ? 'Stop' : 'Start'}</span>
                 </Button>
               )}
             </div>
