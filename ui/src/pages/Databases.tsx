@@ -157,6 +157,11 @@ export function DatabasesPage() {
     }
   }, 4000)
 
+  const adminerHeaderEngine =
+    tab === 'mariadb' || tab === 'mysql' || tab === 'postgres' || tab === 'sqlite'
+      ? tab
+      : services.find((s) => s.running && (s.id === 'mariadb' || s.id === 'mysql' || s.id === 'postgres'))?.id ?? 'mariadb'
+
   return (
     <PageLayout
       mode="scroll"
@@ -167,9 +172,12 @@ export function DatabasesPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Databases</h1>
           <p className="text-sm text-muted-foreground">Create databases and users, see connection details, and open them in your own tool.</p>
         </div>
-        <Button variant="secondary" onClick={() => setMigrating(true)}>
-          <Import /> Import databases
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <AdminerButton engine={adminerHeaderEngine} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />
+          <Button variant="secondary" onClick={() => setMigrating(true)}>
+            <Import /> Import databases
+          </Button>
+        </div>
       </div>
       }
       toolbar={
@@ -201,6 +209,9 @@ export function DatabasesPage() {
         <Tools
           dbTools={dbTools}
           externalTools={externalTools}
+          adminerStatus={adminerStatus}
+          adminerEngine={adminerHeaderEngine}
+          refreshAdminer={refreshAdminer}
           onToolsUpdated={(tools) => {
             setExternalTools(tools)
             externalToolsCache.set(tools)
@@ -1020,10 +1031,13 @@ const TOOL_ENGINES = [
 interface ToolsProps {
   dbTools: DbTool[]
   externalTools: ExternalTool[]
+  adminerStatus: AdminerStatus | null
+  adminerEngine: string
+  refreshAdminer: () => Promise<void>
   onToolsUpdated: (tools: ExternalTool[]) => void
 }
 
-function Tools({ dbTools, externalTools, onToolsUpdated }: ToolsProps) {
+function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAdminer, onToolsUpdated }: ToolsProps) {
   const [tools, setTools] = useState<ExternalTool[]>(externalTools)
   const [presetSearch, setPresetSearch] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -1331,6 +1345,36 @@ function Tools({ dbTools, externalTools, onToolsUpdated }: ToolsProps) {
       </div>
 
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
+
+      {/* Built-in On-Demand Web Client (Adminer) */}
+      <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+              <TechIcon id="adminer" className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold">Adminer (Built-in Web UI)</span>
+                {adminerStatus?.installed ? (
+                  <Badge variant="success">Installed {adminerStatus.version ?? ''}</Badge>
+                ) : (
+                  <Badge variant="outline">
+                    On-demand{adminerStatus?.available_version ? ` · ${adminerStatus.available_version}` : ''}
+                  </Badge>
+                )}
+                {!adminerStatus?.php_available && (
+                  <Badge variant="warning">Requires PHP</Badge>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Lightweight browser UI for MariaDB, MySQL, PostgreSQL, and SQLite. Downloaded once on first use and served locally over loopback PHP.
+              </p>
+            </div>
+          </div>
+          <AdminerButton engine={adminerEngine} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />
+        </CardContent>
+      </Card>
 
       {/* Main 2-column Grid: Left = Presets Gallery, Right = Register/Edit Form */}
       <div className="grid items-start gap-6 lg:grid-cols-12">

@@ -1050,8 +1050,18 @@
     ],
     "mysql": [
       {
-        "cycle": "9.7",
+        "cycle": "26.10",
         "active_until": null,
+        "eol": null
+      },
+      {
+        "cycle": "26.7",
+        "active_until": "2026-10-20",
+        "eol": "2026-10-20"
+      },
+      {
+        "cycle": "9.7",
+        "active_until": "2031-04-30",
         "eol": "2034-04-30"
       },
       {

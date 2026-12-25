@@ -56,7 +56,7 @@ const DB_GUI_TOOL_IDS = new Set([
   'adminer',
   'phpmyadmin',
 ])
-const ONLINE_CATALOGS = new Set(['nginx', 'node', 'mariadb', 'php', 'apache', 'composer', 'mongodb', 'postgres', 'redis', 'memcached', 'mailpit', 'python'])
+const ONLINE_CATALOGS = new Set(['nginx', 'node', 'mariadb', 'mysql', 'php', 'apache', 'composer', 'mongodb', 'postgres', 'redis', 'memcached', 'mailpit', 'python', 'cloudflared'])
 const ONLINE_CATALOG_CACHE_KEY = 'ols.runtime-catalogs'
 const ONLINE_CATALOG_CACHE_TTL = 24 * 60 * 60 * 1000
 

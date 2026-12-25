@@ -183,13 +183,25 @@ const CATALOG: &[PackageManifest] = &[
     PackageManifest {
         id: "mysql",
         name: "MySQL",
-        version: "8.4.13",
+        version: "8.4.13.1",
         platform: "windows",
         architecture: "x64",
-        url: "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-winx64.zip",
-        // Direct HTTPS download from cdn.mysql.com cross-checked against mysql-8.4.13-winx64.zip.md5 (7b94489d5524dea9b27097068bea25a8).
-        sha256: "e9cd98b1d23f122987b1afca26ad942efec5891481103d48ae3cde237fa3ea54",
-        archive_root: "mysql-8.4.13-winx64",
+        url: "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13.1-winx64.zip",
+        // Direct HTTPS download from cdn.mysql.com cross-checked against mysql-8.4.13.1-winx64.zip.md5 (d05e97a33b1bb0f49d88f09447bc3f9c).
+        sha256: "b96b13299bd0e74deaf543ae77d7aea5dac57bfae24ae30902d8899912a43382",
+        archive_root: "mysql-8.4.13.1-winx64",
+        binary: "bin/mysqld.exe",
+    },
+    PackageManifest {
+        id: "mysql",
+        name: "MySQL",
+        version: "9.7.4.1",
+        platform: "windows",
+        architecture: "x64",
+        url: "https://cdn.mysql.com/Downloads/MySQL-9.7/mysql-9.7.4.1-winx64.zip",
+        // Direct HTTPS download from cdn.mysql.com cross-checked against mysql-9.7.4.1-winx64.zip.md5 (a00c88c6c714867dcfaa2733d1ef2c5d).
+        sha256: "1989c9a63674c01b0851523f6eaf21f1f4e233e678858423b5b9b6a24420b546",
+        archive_root: "mysql-9.7.4.1-winx64",
         binary: "bin/mysqld.exe",
     },
     PackageManifest {

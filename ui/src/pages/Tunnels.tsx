@@ -27,6 +27,7 @@ import { ErrorCard } from '@/components/ErrorCard'
 import { asDiagnostic } from '@/lib/diagnostic'
 import { Spinner } from '@/components/Spinner'
 import { StopIcon } from '@/components/StopIcon'
+import { TechIcon } from '@/components/TechIcon'
 import { Badge } from '@/components/ui/badge'
 import { QrButton, QrFor } from '@/components/QrCode'
 import { Button } from '@/components/ui/button'
@@ -336,6 +337,7 @@ function TunnelCard({
       <CardContent className="flex flex-col gap-2 p-3">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <div className="flex min-w-0 items-center gap-2">
+            <TechIcon id={t.config.provider === 'localtunnel' ? 'proxy' : t.config.provider} className="size-4 shrink-0" />
             <span className="truncate text-sm font-semibold">{t.config.name}</span>
             <Badge variant={badge.variant}>{badge.label}</Badge>
             {t.has_password && (
@@ -946,6 +948,7 @@ function Providers({ providers, onChanged }: { providers: TunnelProvider[]; onCh
           <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
             <div className="min-w-0">
               <p className="flex items-center gap-2 text-sm font-medium">
+                <TechIcon id={p.id === 'localtunnel' ? 'proxy' : p.id} className="size-4 shrink-0" />
                 {p.name}
                 {p.path ? <Badge variant="success">found</Badge> : <Badge variant="outline">not installed</Badge>}
                 {p.installed_by_ols && <Badge variant="secondary">managed</Badge>}

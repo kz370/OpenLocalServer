@@ -154,6 +154,24 @@ be updated."
                 .ok_or_else(|| format!("MariaDB {version} has no published SHA-256"))?;
             (format!("https://archive.mariadb.org/mariadb-{version}/winx64-packages/mariadb-{version}-winx64.zip"), sha.to_string(), format!("mariadb-{version}-winx64"), "bin/mariadbd.exe")
         }
+        "mysql" => {
+            let branch = mariadb_branch(version);
+            let url = format!(
+                "https://cdn.mysql.com/Downloads/MySQL-{branch}/mysql-{version}-winx64.zip"
+            );
+            http.head(&url)
+                .send()
+                .await
+                .map_err(|e| e.to_string())?
+                .error_for_status()
+                .map_err(|e| format!("MySQL {version} Windows x64 archive unavailable: {e}"))?;
+            (
+                url,
+                String::new(),
+                format!("mysql-{version}-winx64"),
+                "bin/mysqld.exe",
+            )
+        }
         "apache" => {
             let page = fetch_text(http, "https://www.apachelounge.com/download/").await?;
             let url = linked_download_url(&page, "httpd-", version).ok_or_else(|| {
