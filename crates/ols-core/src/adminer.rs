@@ -473,6 +473,237 @@ fn looks_like_driver_plugin(source: &str) -> bool {
     source.contains("SqlDriver::$drivers") || source.contains("add_driver(")
 }
 
+fn is_scalar_or_nullable_type_token(tok: &str) -> bool {
+    let parts: Vec<&str> = tok.split('|').collect();
+    if parts.is_empty() {
+        return false;
+    }
+    if parts.len() == 1 {
+        let single = parts[0];
+        if single == "?array" {
+            return true;
+        }
+        let stripped = single.strip_prefix('?').unwrap_or(single);
+        if single.starts_with('?') && stripped == "array" {
+            return true;
+        }
+        return matches!(
+            stripped,
+            "string"
+                | "int"
+                | "bool"
+                | "float"
+                | "mixed"
+                | "iterable"
+                | "object"
+                | "false"
+                | "true"
+                | "null"
+        );
+    }
+    parts.iter().all(|part| {
+        let stripped = part.strip_prefix('?').unwrap_or(part);
+        matches!(
+            stripped,
+            "string"
+                | "int"
+                | "bool"
+                | "float"
+                | "mixed"
+                | "iterable"
+                | "object"
+                | "false"
+                | "true"
+                | "null"
+                | "array"
+        )
+    })
+}
+
+fn strip_scalar_param_types(params: &str) -> String {
+    let bytes = params.as_bytes();
+    let mut out = String::with_capacity(params.len());
+    let mut i = 0usize;
+    let n = bytes.len();
+    let mut in_str: Option<u8> = None;
+
+    while i < n {
+        let b = bytes[i];
+        if let Some(q) = in_str {
+            let start = i;
+            if b == b'\\' && i + 1 < n {
+                let ch_len = params[i + 1..].chars().next().map_or(1, char::len_utf8);
+                i += 1 + ch_len;
+            } else {
+                if b == q {
+                    in_str = None;
+                }
+                i += params[i..].chars().next().map_or(1, char::len_utf8);
+            }
+            out.push_str(&params[start..i]);
+            continue;
+        }
+
+        if b == b'\'' || b == b'"' {
+            in_str = Some(b);
+            out.push(b as char);
+            i += 1;
+            continue;
+        }
+
+        let prev_ok = i == 0
+            || !bytes[i - 1].is_ascii_alphanumeric()
+                && bytes[i - 1] != b'_'
+                && bytes[i - 1] != b'$'
+                && bytes[i - 1] != b'\\';
+        if prev_ok && (b == b'?' || b.is_ascii_alphabetic()) {
+            let mut end = i;
+            while end < n {
+                let c = bytes[end];
+                if c.is_ascii_alphanumeric() || c == b'_' || c == b'|' || c == b'?' {
+                    end += 1;
+                } else {
+                    break;
+                }
+            }
+            let tok = &params[i..end];
+            if is_scalar_or_nullable_type_token(tok) {
+                let mut ws = end;
+                while ws < n && bytes[ws].is_ascii_whitespace() {
+                    ws += 1;
+                }
+                if ws > end {
+                    let after = &params[ws..];
+                    if after.starts_with('$')
+                        || after.starts_with("&$")
+                        || after.starts_with("...$")
+                    {
+                        // Skip the incompatible type hint + its trailing whitespace, keeping `$var`.
+                        i = ws;
+                        continue;
+                    }
+                }
+            }
+        }
+
+        let ch_len = params[i..].chars().next().map_or(1, char::len_utf8);
+        out.push_str(&params[i..i + ch_len]);
+        i += ch_len;
+    }
+
+    out
+}
+
+/// Normalizes parameter type hints on Adminer plugins/drivers so they match compiled `adminer.php`
+/// where base classes (`SqlDb`, `SqlDriver`, `Adminer`) strip scalar/nullable parameter types.
+pub fn normalize_compiled_plugin_php(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut out = String::with_capacity(source.len());
+    let mut i = 0usize;
+    let n = bytes.len();
+
+    while i < n {
+        let Some(rel) = source[i..].find("function") else {
+            out.push_str(&source[i..]);
+            break;
+        };
+        let fn_pos = i + rel;
+        let boundary_before = fn_pos == 0
+            || (!bytes[fn_pos - 1].is_ascii_alphanumeric() && bytes[fn_pos - 1] != b'_');
+        let after_fn = fn_pos + "function".len();
+        let ws_after = after_fn < n && bytes[after_fn].is_ascii_whitespace();
+        if !boundary_before || !ws_after {
+            out.push_str(&source[i..after_fn]);
+            i = after_fn;
+            continue;
+        }
+
+        let mut cur = after_fn;
+        while cur < n && bytes[cur].is_ascii_whitespace() {
+            cur += 1;
+        }
+        let name_start = cur;
+        while cur < n && (bytes[cur].is_ascii_alphanumeric() || bytes[cur] == b'_') {
+            cur += 1;
+        }
+        if cur == name_start {
+            out.push_str(&source[i..cur]);
+            i = cur;
+            continue;
+        }
+        while cur < n && bytes[cur].is_ascii_whitespace() {
+            cur += 1;
+        }
+        if cur >= n || bytes[cur] != b'(' {
+            out.push_str(&source[i..cur]);
+            i = cur;
+            continue;
+        }
+
+        let params_start = cur + 1;
+        out.push_str(&source[i..params_start]);
+
+        let mut j = params_start;
+        let mut depth = 1usize;
+        let mut in_str: Option<u8> = None;
+        while j < n && depth > 0 {
+            let b = bytes[j];
+            if let Some(q) = in_str {
+                if b == b'\\' && j + 1 < n {
+                    let ch_len = source[j + 1..].chars().next().map_or(1, char::len_utf8);
+                    j += 1 + ch_len;
+                    continue;
+                }
+                if b == q {
+                    in_str = None;
+                }
+            } else if b == b'\'' || b == b'"' {
+                in_str = Some(b);
+            } else if b == b'(' {
+                depth += 1;
+            } else if b == b')' {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            j += source[j..].chars().next().map_or(1, char::len_utf8);
+        }
+
+        let params = &source[params_start..j];
+        out.push_str(&strip_scalar_param_types(params));
+        i = j;
+    }
+
+    out
+}
+
+fn normalize_existing_plugins_in_dir(plugins_dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(plugins_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let file_name = entry.file_name();
+        let Some(name) = file_name.to_str() else {
+            continue;
+        };
+        if !(name.ends_with(".php") || name.ends_with(".php.disabled")) {
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let normalized = normalize_compiled_plugin_php(&raw);
+        if normalized != raw {
+            let _ = std::fs::write(&path, normalized.as_bytes());
+        }
+    }
+}
+
 fn format_custom_name(id: &str) -> String {
     id.split(['-', '_', '.'])
         .filter(|s| !s.is_empty())
@@ -803,7 +1034,9 @@ impl Inner {
     }
 
     pub fn list_adminer_plugins(&self) -> AdminerPluginsReport {
-        let _ = self.ensure_adminer_plugins_dir();
+        if let Ok(dir) = self.ensure_adminer_plugins_dir() {
+            normalize_existing_plugins_in_dir(&dir);
+        }
         let plugins_dir = self.adminer_plugins_dir();
         let adminer_version = self
             .runtimes
@@ -829,6 +1062,7 @@ impl Inner {
         let url = format!("{ADMINER_PLUGIN_RAW_BASE}{}", item.repo_path);
         let bytes = download_plugin_bytes(&url, item.name)?;
         verify_sha256_bytes(item.sha256, &bytes)?;
+        let normalized = normalize_compiled_plugin_php(&String::from_utf8_lossy(&bytes));
 
         let dir = self.ensure_adminer_plugins_dir()?;
         let target = dir.join(format!("{}.php", item.id));
@@ -836,7 +1070,7 @@ impl Inner {
         let tmp = dir.join(format!("{}.php.tmp", item.id));
         ensure_path_inside_dir(&dir, &target)?;
 
-        std::fs::write(&tmp, &bytes).map_err(|e| {
+        std::fs::write(&tmp, normalized.as_bytes()).map_err(|e| {
             CoreError::failed_fix(
                 "Could not save Adminer plugin",
                 e.to_string(),
@@ -964,8 +1198,10 @@ impl Inner {
         let disabled = dir.join(format!("{clean_id}.php.disabled"));
         let tmp = dir.join(format!("{clean_id}.php.tmp"));
         ensure_path_inside_dir(&dir, &target)?;
+        let normalized = normalize_compiled_plugin_php(&String::from_utf8_lossy(&bytes));
 
-        std::fs::write(&tmp, &bytes).map_err(|e| CoreError::ServiceError(e.to_string()))?;
+        std::fs::write(&tmp, normalized.as_bytes())
+            .map_err(|e| CoreError::ServiceError(e.to_string()))?;
         std::fs::rename(&tmp, &target).map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
             CoreError::ServiceError(e.to_string())
@@ -1009,7 +1245,9 @@ impl Inner {
                 "Check write permissions in the OLS services folder.",
             )
         })?;
-        let _ = self.ensure_adminer_plugins_dir()?;
+        if let Ok(plugins_dir) = self.ensure_adminer_plugins_dir() {
+            normalize_existing_plugins_in_dir(&plugins_dir);
+        }
         let index_path = serve_dir.join("index.php");
         std::fs::write(&index_path, render_wrapper_php(adminer_php)).map_err(|e| {
             CoreError::failed_fix(
@@ -1219,5 +1457,30 @@ mod tests {
             .find(|p| p.id == "my-custom-driver")
             .unwrap();
         assert!(custom.installed && custom.enabled && custom.custom && custom.kind == "driver");
+    }
+
+    #[test]
+    fn normalizes_driver_parameter_types_for_compiled_adminer() {
+        let raw = r#"<?php
+class Db extends SqlDb {
+    function attach(array $server, string $username, #[\SensitiveParameter] string $password): string {
+        return '';
+    }
+}
+class Driver extends SqlDriver {
+    function operators(?array $tableStatus): array { return []; }
+    function select(string $table, array $select, array $where, array $group, array $order = [], int $limit = 1, ?int $page = 0, bool $print = false): Result {
+        return new Result();
+    }
+}
+"#;
+        let normalized = normalize_compiled_plugin_php(raw);
+        assert!(normalized.contains(
+            "function attach(array $server, $username, #[\\SensitiveParameter] $password): string"
+        ));
+        assert!(normalized.contains("function operators($tableStatus): array"));
+        assert!(normalized.contains(
+            "function select($table, array $select, array $where, array $group, array $order = [], $limit = 1, $page = 0, $print = false): Result"
+        ));
     }
 }

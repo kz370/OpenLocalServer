@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -26,6 +27,8 @@ export function AdminerPluginsDialog({
   const [report, setReport] = useState<AdminerPluginsReport | null>(null)
   const [kindFilter, setKindFilter] = useState<KindFilter>('all')
   const [search, setSearch] = useState('')
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number; current: string } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -34,6 +37,8 @@ export function AdminerPluginsDialog({
     if (!open) return
     setError(null)
     setNotice(null)
+    setSelectedIds(new Set())
+    setBatchProgress(null)
     void runCommand({ type: 'list_adminer_plugins' })
       .then((res) => {
         if (res.type === 'adminer_plugins') setReport(res.report)
@@ -57,6 +62,53 @@ export function AdminerPluginsDialog({
       setError([d.problem, d.cause, d.fix].filter(Boolean).join(' '))
     } finally {
       setBusy(null)
+    }
+  }
+
+  function toggleSelected(id: string, checked?: boolean) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      const shouldSelect = checked ?? !next.has(id)
+      if (shouldSelect) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  async function installSelected() {
+    const entries = (report?.plugins ?? []).filter((p) => !p.installed && selectedIds.has(p.id))
+    if (entries.length === 0) return
+    setError(null)
+    setNotice(null)
+    let installedCount = 0
+    const failed: string[] = []
+
+    for (let idx = 0; idx < entries.length; idx++) {
+      const entry = entries[idx]
+      setBusy(entry.id)
+      setBatchProgress({ done: idx, total: entries.length, current: entry.name })
+      try {
+        const res = await runCommand({ type: 'install_adminer_plugin', id: entry.id })
+        if (res.type === 'adminer_plugins') setReport(res.report)
+        installedCount++
+        setSelectedIds((prev) => {
+          const next = new Set(prev)
+          next.delete(entry.id)
+          return next
+        })
+      } catch (err) {
+        const d = err as Diagnostic
+        failed.push(`${entry.filename}: ${d.cause || d.problem}`)
+      }
+    }
+
+    setBusy(null)
+    setBatchProgress(null)
+    if (installedCount > 0) {
+      setNotice(`Installed and enabled ${installedCount} of ${entries.length} selected ${entries.length === 1 ? 'item' : 'items'}.`)
+    }
+    if (failed.length > 0) {
+      setError(failed.join(' | '))
     }
   }
 
@@ -112,6 +164,14 @@ export function AdminerPluginsDialog({
     })
   }, [report, kindFilter, search])
 
+  const installableShown = useMemo(() => shown.filter((p) => !p.installed), [shown])
+  const allShownSelected = installableShown.length > 0 && installableShown.every((p) => selectedIds.has(p.id))
+  const selectedInstallableCount = useMemo(
+    () => (report?.plugins ?? []).filter((p) => !p.installed && selectedIds.has(p.id)).length,
+    [report, selectedIds],
+  )
+  const isBusy = busy !== null || batchProgress !== null
+
   return (
     <Dialog
       open={open}
@@ -157,7 +217,7 @@ export function AdminerPluginsDialog({
               size="sm"
               variant="secondary"
               className="h-8 gap-1.5 text-xs"
-              disabled={busy !== null}
+              disabled={isBusy}
               onClick={() => void handleImport()}
             >
               {busy === 'import' ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
@@ -201,79 +261,165 @@ export function AdminerPluginsDialog({
           </div>
         </div>
 
-        {notice && <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground">{notice}</p>}
+        {(installableShown.length > 0 || selectedInstallableCount > 0) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground select-none hover:text-foreground">
+              <Checkbox
+                checked={allShownSelected}
+                disabled={isBusy}
+                onChange={(checked) => {
+                  setSelectedIds((prev) => {
+                    const next = new Set(prev)
+                    for (const item of installableShown) {
+                      if (checked) next.add(item.id)
+                      else next.delete(item.id)
+                    }
+                    return next
+                  })
+                }}
+              />
+              <span>
+                Select all available shown ({installableShown.length})
+              </span>
+            </label>
+            <div className="flex items-center gap-2">
+              {selectedInstallableCount > 0 && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2 text-xs"
+                    disabled={isBusy}
+                    onClick={() => setSelectedIds(new Set())}
+                  >
+                    Clear
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="h-7 gap-1.5 px-3 text-xs"
+                    disabled={isBusy}
+                    onClick={() => void installSelected()}
+                  >
+                    {batchProgress ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
+                    {batchProgress
+                      ? `Installing ${batchProgress.done + 1}/${batchProgress.total}…`
+                      : `Install selected (${selectedInstallableCount})`}
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {batchProgress && (
+          <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground">
+            Downloading and verifying <span className="font-medium">{batchProgress.current}</span> ({batchProgress.done + 1} of {batchProgress.total})…
+          </p>
+        )}
+        {notice && !batchProgress && <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground">{notice}</p>}
         {error && <p className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">{error}</p>}
 
         <div className="max-h-[420px] divide-y divide-border overflow-y-auto rounded-lg border border-border">
-          {shown.map((entry) => (
-            <div key={entry.id} className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-sm font-medium">{entry.name}</span>
-                  <Badge variant={entry.kind === 'driver' ? 'default' : 'secondary'} className="h-4 px-1.5 text-[10px]">
-                    {entry.kind === 'driver' ? 'Driver' : 'Plugin'}
-                  </Badge>
-                  {entry.custom && (
-                    <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
-                      Custom
-                    </Badge>
-                  )}
-                  <span className="font-mono text-[11px] text-muted-foreground">{entry.filename}</span>
-                </div>
-                <p className="text-xs text-muted-foreground">{entry.description}</p>
-                {entry.note && <p className="text-[11px] text-amber-600 dark:text-amber-400">{entry.note}</p>}
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2">
-                {entry.installed ? (
-                  <>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-muted-foreground">{entry.enabled ? 'Enabled' : 'Disabled'}</span>
-                      <Switch
-                        checked={entry.enabled}
-                        disabled={busy !== null}
-                        onChange={(v) =>
-                          void act(
-                            entry.id,
-                            () => runCommand({ type: 'set_adminer_plugin_enabled', id: entry.id, enabled: v }),
-                            `${entry.filename} ${v ? 'enabled' : 'disabled'}.`,
-                          )
-                        }
-                        label={`Toggle ${entry.name}`}
+          {shown.map((entry) => {
+            const checked = !entry.installed && selectedIds.has(entry.id)
+            return (
+              <div
+                key={entry.id}
+                className={cn(
+                  'flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 transition-colors',
+                  !entry.installed && 'cursor-pointer hover:bg-muted/30',
+                  checked && 'bg-primary/5',
+                )}
+                onClick={!entry.installed && !isBusy ? () => toggleSelected(entry.id) : undefined}
+              >
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  {!entry.installed ? (
+                    <span
+                      className="pt-0.5 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Checkbox
+                        checked={checked}
+                        disabled={isBusy}
+                        label={`Select ${entry.name}`}
+                        onChange={(v) => toggleSelected(entry.id, v)}
                       />
+                    </span>
+                  ) : (
+                    <span aria-hidden className="w-4 shrink-0" />
+                  )}
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-medium">{entry.name}</span>
+                      <Badge variant={entry.kind === 'driver' ? 'default' : 'secondary'} className="h-4 px-1.5 text-[10px]">
+                        {entry.kind === 'driver' ? 'Driver' : 'Plugin'}
+                      </Badge>
+                      {entry.custom && (
+                        <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                          Custom
+                        </Badge>
+                      )}
+                      <span className="font-mono text-[11px] text-muted-foreground">{entry.filename}</span>
                     </div>
+                    <p className="text-xs text-muted-foreground">{entry.description}</p>
+                    {entry.note && <p className="text-[11px] text-amber-600 dark:text-amber-400">{entry.note}</p>}
+                  </div>
+                </div>
+
+                <div
+                  className="flex shrink-0 items-center gap-2"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {entry.installed ? (
+                    <>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-muted-foreground">{entry.enabled ? 'Enabled' : 'Disabled'}</span>
+                        <Switch
+                          checked={entry.enabled}
+                          disabled={isBusy}
+                          onChange={(v) =>
+                            void act(
+                              entry.id,
+                              () => runCommand({ type: 'set_adminer_plugin_enabled', id: entry.id, enabled: v }),
+                              `${entry.filename} ${v ? 'enabled' : 'disabled'}.`,
+                            )
+                          }
+                          label={`Toggle ${entry.name}`}
+                        />
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="size-8 p-0 text-muted-foreground hover:text-destructive"
+                        disabled={isBusy}
+                        title={`Remove ${entry.filename}`}
+                        onClick={() => void handleRemove(entry)}
+                      >
+                        {busy === entry.id ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+                      </Button>
+                    </>
+                  ) : (
                     <Button
                       size="sm"
-                      variant="ghost"
-                      className="size-8 p-0 text-muted-foreground hover:text-destructive"
-                      disabled={busy !== null}
-                      title={`Remove ${entry.filename}`}
-                      onClick={() => void handleRemove(entry)}
+                      variant="outline"
+                      className="h-8 gap-1.5 px-3 text-xs"
+                      disabled={isBusy}
+                      onClick={() =>
+                        void act(
+                          entry.id,
+                          () => runCommand({ type: 'install_adminer_plugin', id: entry.id }),
+                          `Installed and enabled ${entry.filename}.`,
+                        )
+                      }
                     >
-                      {busy === entry.id ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+                      {busy === entry.id ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
+                      Install
                     </Button>
-                  </>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-8 gap-1.5 px-3 text-xs"
-                    disabled={busy !== null}
-                    onClick={() =>
-                      void act(
-                        entry.id,
-                        () => runCommand({ type: 'install_adminer_plugin', id: entry.id }),
-                        `Installed and enabled ${entry.filename}.`,
-                      )
-                    }
-                  >
-                    {busy === entry.id ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
-                    Install
-                  </Button>
-                )}
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
           {report && shown.length === 0 && (
             <p className="px-4 py-6 text-center text-xs text-muted-foreground">No Adminer plugins or drivers match your filter.</p>
           )}

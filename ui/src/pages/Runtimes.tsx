@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { open } from '@tauri-apps/plugin-dialog'
-import { ArrowUpCircle, ArrowUpRight, Bug, Check, Download, FolderSearch, Pause, Play, Puzzle, Search, Settings2, Square, Trash2, X } from 'lucide-react'
+import { ArrowUpCircle, ArrowUpRight, Bell, BellOff, Bug, Check, Download, FolderSearch, Pause, Play, Puzzle, Search, Settings2, Square, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import vmIcon from '@/version-manager/vm-icon.png'
 import { findPatchUpdates } from '@/version-manager/api'
@@ -22,6 +22,7 @@ import { Select } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { TechIcon } from '@/components/TechIcon'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Switch } from '@/components/ui/switch'
 import { type CatalogEntry, type CustomInstall, type Diagnostic, type EolItem, type RuntimeEvent, runCommand } from '@/core'
 import { eolLabel, formatBytes, usePoll } from '@/lib/hooks'
 import { createPersistentCache } from '@/lib/cache'
@@ -96,6 +97,8 @@ interface Group {
 
 const runtimeCatalogCache = createPersistentCache<CatalogEntry[]>('runtimes_catalog', [])
 const customInstallsCache = createPersistentCache<CustomInstall[]>('runtimes_custom', [])
+const hiddenUpdatesCache = createPersistentCache<string[]>('runtimes_hidden_updates', [])
+const HIDDEN_UPDATES_KEY = 'ui.runtimes.hidden_updates'
 let cachedCatalogStatus: Record<string, CatalogStatus> = {}
 let cachedVerifiedKeys: Set<string> = new Set()
 let cachedHasLoaded = false
@@ -137,6 +140,7 @@ export function RuntimesPage() {
   const [extVersion, setExtVersion] = useState<string | null>(null)
   const [xdebugVersion, setXdebugVersion] = useState<string | null>(null)
   const [adminerPluginsOpen, setAdminerPluginsOpen] = useState(false)
+  const [hiddenUpdates, setHiddenUpdates] = useState<string[]>(hiddenUpdatesCache.get)
 
   useEffect(() => {
     if (takePendingAdminerPlugins()) setAdminerPluginsOpen(true)
@@ -144,11 +148,38 @@ export function RuntimesPage() {
     if (pendingManage) setManageId(pendingManage)
     const unsubAdminer = onOpenAdminerPlugins(() => setAdminerPluginsOpen(true))
     const unsubManage = onOpenRuntimeManage((id) => setManageId(id))
+    void runCommand({ type: 'get_setting', key: HIDDEN_UPDATES_KEY })
+      .then((res) => {
+        if (res.type === 'setting' && Array.isArray(res.value)) {
+          const clean = res.value.filter((v): v is string => typeof v === 'string')
+          setHiddenUpdates(clean)
+          hiddenUpdatesCache.set(clean)
+        }
+      })
+      .catch(() => undefined)
     return () => {
       unsubAdminer()
       unsubManage()
     }
   }, [])
+
+  const hiddenUpdatesSet = useMemo(() => new Set(hiddenUpdates), [hiddenUpdates])
+
+  async function toggleRuntimeUpdatesHidden(id: string, hide: boolean) {
+    const previous = hiddenUpdates
+    const next = hide
+      ? (previous.includes(id) ? previous : [...previous, id])
+      : previous.filter((item) => item !== id)
+    setHiddenUpdates(next)
+    hiddenUpdatesCache.set(next)
+    try {
+      await runCommand({ type: 'set_setting', key: HIDDEN_UPDATES_KEY, value: next })
+    } catch (err) {
+      setHiddenUpdates(previous)
+      hiddenUpdatesCache.set(previous)
+      setError(err as Diagnostic)
+    }
+  }
   const lastProgressPaint = useRef(0)
   const vmPlacement = useVmShortcutPlacement()
   const showVmOnRuntimes = vmPlacement === 'runtimes' || vmPlacement === 'both'
@@ -682,11 +713,11 @@ export function RuntimesPage() {
 
   const updatesAvailableCount = useMemo(() => {
     let count = 0
-    for (const status of groupStatuses.values()) {
-      if (status.statusKind === 'update_available' && status.targetUpdateVersion) count++
+    for (const [id, status] of groupStatuses.entries()) {
+      if (!hiddenUpdatesSet.has(id) && status.statusKind === 'update_available' && status.targetUpdateVersion) count++
     }
     return count
-  }, [groupStatuses])
+  }, [groupStatuses, hiddenUpdatesSet])
 
   const installedRuntimesCount = useMemo(() => {
     let count = 0
@@ -699,6 +730,7 @@ export function RuntimesPage() {
   const tabGroups = useMemo(() => {
     if (filter === 'updates') {
       return groups.filter((g) => {
+        if (hiddenUpdatesSet.has(g.id)) return false
         const s = groupStatuses.get(g.id)
         return s?.statusKind === 'update_available' && s?.targetUpdateVersion
       })
@@ -710,7 +742,7 @@ export function RuntimesPage() {
       })
     }
     return groups
-  }, [groups, filter, groupStatuses])
+  }, [groups, filter, groupStatuses, hiddenUpdatesSet])
 
   const filteredGroups = useMemo(
     () => tabGroups.filter((g) => matchesRuntimeSearch({
@@ -723,6 +755,7 @@ export function RuntimesPage() {
 
   const handleUpdateAll = async () => {
     const updatable = groups.filter((g) => {
+      if (hiddenUpdatesSet.has(g.id)) return false
       const s = groupStatuses.get(g.id)
       return s?.statusKind === 'update_available' && s?.targetUpdateVersion
     })
@@ -1115,6 +1148,20 @@ export function RuntimesPage() {
                       const updateKey = `${g.id}@${updateVersion}`
                       const updateEvt = progress[updateKey]
                       const isUpdating = pending.has(updateKey) || updateEvt?.kind === 'progress'
+                      const updatesHidden = hiddenUpdatesSet.has(g.id)
+                      if (updatesHidden) {
+                        return (
+                          <>
+                            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                              <span className="size-2 rounded-full bg-muted-foreground/40 shrink-0" />
+                              <span>Updates hidden</span>
+                            </span>
+                            <span className="pl-3.5 text-[11px] text-muted-foreground">
+                              Latest: {updateVersion}
+                            </span>
+                          </>
+                        )
+                      }
                       return (
                         <>
                           <span className="flex items-center gap-1.5 text-xs">
@@ -1145,7 +1192,7 @@ export function RuntimesPage() {
                 </TableCell>
                 <TableCell className="py-3 text-right align-middle">
                   <div className="flex flex-wrap items-center justify-end gap-2">
-                    {status.statusKind === 'update_available' && status.targetUpdateVersion && (() => {
+                    {status.statusKind === 'update_available' && status.targetUpdateVersion && !hiddenUpdatesSet.has(g.id) && (() => {
                       const updateVersion = status.targetUpdateVersion
                       const isMajor = status.isMajorUpgrade
                       const updateKey = `${g.id}@${updateVersion}`
@@ -1172,6 +1219,18 @@ export function RuntimesPage() {
                         </Button>
                       )
                     })()}
+                    {(status.totalInstalled > 0 || hiddenUpdatesSet.has(g.id)) && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="size-8 p-0 text-muted-foreground hover:text-foreground shrink-0"
+                        title={hiddenUpdatesSet.has(g.id) ? `Show update notices for ${g.name}` : `Hide update notices for ${g.name}`}
+                        aria-label={hiddenUpdatesSet.has(g.id) ? `Show update notices for ${g.name}` : `Hide update notices for ${g.name}`}
+                        onClick={() => void toggleRuntimeUpdatesHidden(g.id, !hiddenUpdatesSet.has(g.id))}
+                      >
+                        {hiddenUpdatesSet.has(g.id) ? <BellOff className="size-3.5 text-amber-500" /> : <Bell className="size-3.5 opacity-60" />}
+                      </Button>
+                    )}
                     {g.id === 'adminer' && (
                       <Button
                         size="sm"
@@ -1224,15 +1283,25 @@ export function RuntimesPage() {
           <section className="rounded-lg border border-border/60 bg-background/40 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-[13px] font-semibold leading-none">Install a version</h3>
-              <label className="flex items-center gap-1.5 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-300 select-none">
-                <input
-                  type="checkbox"
-                  checked={showPrerelease}
-                  onChange={(e) => setShowPrerelease(e.target.checked)}
-                  className="size-3.5 rounded border-border accent-primary cursor-pointer"
-                />
-                <span>Show pre-release versions</span>
-              </label>
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 select-none">
+                  <span>Show update notices</span>
+                  <Switch
+                    checked={!hiddenUpdatesSet.has(managedGroup.id)}
+                    onChange={(show) => void toggleRuntimeUpdatesHidden(managedGroup.id, !show)}
+                    label={`Show update notices for ${managedGroup.name}`}
+                  />
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-300 select-none">
+                  <input
+                    type="checkbox"
+                    checked={showPrerelease}
+                    onChange={(e) => setShowPrerelease(e.target.checked)}
+                    className="size-3.5 rounded border-border accent-primary cursor-pointer"
+                  />
+                  <span>Show pre-release versions</span>
+                </label>
+              </div>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
               Vendor SHA-256 checksums are verified when published. {managedGroup.name} archives come directly from the vendor over HTTPS.
