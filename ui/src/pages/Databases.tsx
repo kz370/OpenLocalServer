@@ -3,6 +3,9 @@ import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs'
 import {
   AlertCircle,
   Archive,
+  Check,
+  ChevronDown,
+  Copy,
   Download,
   ExternalLink,
   Eye,
@@ -23,7 +26,7 @@ import {
   Upload,
   Wrench,
 } from 'lucide-react'
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { PageLayout } from '@/components/PageLayout'
 import { Spinner } from '@/components/Spinner'
@@ -40,6 +43,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Field, Select, Tabs } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { ToolArgsEditor } from '@/components/ToolArgsEditor'
+import { FloatingMenu, type MenuAnchor, type MenuItem } from '@/components/ui/menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
   type AdminerStatus,
@@ -62,6 +66,7 @@ import { waitForService } from '@/lib/wait'
 import { confirmAction, confirmThen } from '@/lib/confirm'
 import { onOpenDatabasesTab, takePendingDatabasesTab } from '@/lib/nav'
 import { notify } from '@/lib/notify'
+import { cn } from '@/lib/utils'
 import presetsCatalog from '@/data/presets.json'
 import {
   argsAreEmpty,
@@ -118,7 +123,7 @@ const hiddenTabsCache = createPersistentCache<HideableTab[]>('databases_hidden_t
 const confirmOpenDbCache = createPersistentCache<boolean>('settings_confirm_open_db', true)
 const OPEN_WITH_CONFIRM_KEY = 'database.open_with.confirmation.enabled'
 
-export function DatabasesPage() {
+export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | null) => void } = {}) {
   const [tab, setTab] = useState<Tab>('mariadb')
   const [hiddenTabs, setHiddenTabs] = useState<HideableTab[]>(hiddenTabsCache.get)
   const [tabMenuOpen, setTabMenuOpen] = useState(false)
@@ -368,10 +373,10 @@ export function DatabasesPage() {
       <MigrateDialog open={migrating} onClose={() => setMigrating(false)} />
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
       <div className="flex flex-col gap-6">
-      {(tab === 'mariadb' || tab === 'mysql' || tab === 'postgres') && <SqlEngine key={tab} engine={tab} service={services.find((s) => s.id === tab)} onRefreshServices={refreshServices} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
-      {tab === 'mongodb' && <Mongo service={services.find((s) => s.id === 'mongodb')} onRefreshServices={refreshServices} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
-      {tab === 'redis' && <Redis service={services.find((s) => s.id === 'redis')} onRefreshServices={refreshServices} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
-      {tab === 'memcached' && <Memcached service={services.find((s) => s.id === 'memcached')} onRefreshServices={refreshServices} />}
+      {(tab === 'mariadb' || tab === 'mysql' || tab === 'postgres') && <SqlEngine key={tab} engine={tab} service={services.find((s) => s.id === tab)} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
+      {tab === 'mongodb' && <Mongo service={services.find((s) => s.id === 'mongodb')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
+      {tab === 'redis' && <Redis service={services.find((s) => s.id === 'redis')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
+      {tab === 'memcached' && <Memcached service={services.find((s) => s.id === 'memcached')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} />}
       {tab === 'sqlite' && <Sqlite dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
       {tab === 'tools' && (
         <Tools
@@ -391,9 +396,27 @@ export function DatabasesPage() {
   )
 }
 
-function ServiceBanner({ service, name, onRefreshServices }: { service?: ServiceStatus; name: string; onRefreshServices: () => Promise<void> }) {
+function ServiceBanner({
+  service,
+  name,
+  onRefreshServices,
+  onOpenLogs,
+  connectionUri,
+  buildNote,
+  toolProps,
+}: {
+  service?: ServiceStatus
+  name: string
+  onRefreshServices: () => Promise<void>
+  onOpenLogs?: (source?: string | null) => void
+  connectionUri?: string | null
+  buildNote?: string | null
+  toolProps?: DatabaseToolProps
+}) {
   const { error, setError, run } = useAction()
   const [editingPort, setEditingPort] = useState(false)
+  const [copiedUri, setCopiedUri] = useState(false)
+  const [showBuildInfo, setShowBuildInfo] = useState(false)
   const serviceStatuses = useServiceStatuses()
   if (!service) return null
   const state = getServiceLifecycleState(service, serviceStatuses)
@@ -402,17 +425,28 @@ function ServiceBanner({ service, name, onRefreshServices }: { service?: Service
   const isPending = isStarting || isStopping
   const isRunning = state === 'running' || (isStopping && service.running)
   const configurablePort = service.id in DEFAULT_SERVICE_PORTS
+  const shownConnection = connectionUri || service.connection
+
+  async function copyConnection() {
+    if (!shownConnection) return
+    try {
+      await navigator.clipboard.writeText(shownConnection)
+      setCopiedUri(true)
+      window.setTimeout(() => setCopiedUri(false), 1500)
+      notify.success(`Copied ${name} connection string.`)
+    } catch {
+      notify.info(shownConnection)
+    }
+  }
+
   return (
     <>
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
       <ServicePortDialog service={editingPort ? service : null} onClose={() => setEditingPort(false)} onSaved={onRefreshServices} />
       <Card>
-        {/* flex-wrap + min-w-0 + shrink-0 on the badge: a squeezed flex row used to
-            wrap "● Running on port 3306" out of its pill and push the connection URI
-            past the card edge. */}
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-4">
-          <div className="min-w-0 flex-1 text-sm">
-            <div className="flex flex-wrap items-center gap-2">
+        <CardContent className="flex flex-col gap-3.5 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5 text-sm">
               <ServiceMark
                 id={service.id}
                 state={
@@ -431,7 +465,7 @@ function ServiceBanner({ service, name, onRefreshServices }: { service?: Service
                             : 'stopped'
                 }
               />
-              <span className="font-medium">{name}</span>
+              <span className="font-semibold">{name}</span>
               {!service.installed ? (
                 <Badge variant="outline" className="shrink-0 whitespace-nowrap">not installed (Runtimes page)</Badge>
               ) : isStarting ? (
@@ -448,34 +482,110 @@ function ServiceBanner({ service, name, onRefreshServices }: { service?: Service
               {service.installed && configurablePort && service.port !== null && (
                 <Button
                   size="sm"
-                  variant="ghost"
-                  className="h-7 px-2 font-mono text-xs text-muted-foreground hover:text-foreground"
-                  title={`Change ${name} port`}
+                  variant="outline"
+                  className="size-8 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+                  title={`Change ${name} port (current: ${service.original_port ?? service.port})`}
+                  aria-label={`Change ${name} port`}
                   onClick={() => setEditingPort(true)}
                 >
                   <Pencil className="size-3.5" />
-                  Port {service.original_port ?? service.port}
                 </Button>
               )}
             </div>
-            {service.connection && <div className="mt-1 min-w-0 break-all font-mono text-xs text-muted-foreground">{service.connection}</div>}
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {service.installed && toolProps && (
+                <OpenDatabaseButton
+                  engine={service.id}
+                  variant="split"
+                  serviceRunning={isRunning}
+                  serviceName={name}
+                  {...toolProps}
+                />
+              )}
+              {service.installed && (
+                <Button
+                  size="sm"
+                  variant={isRunning ? 'outline' : 'default'}
+                  className={cn(
+                    'h-8 px-3.5 text-xs font-medium shrink-0',
+                    isRunning && 'border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 hover:text-amber-500',
+                  )}
+                  disabled={isPending}
+                  onClick={async () => {
+                    if (isRunning && !(await confirmAction(`Stop ${service.name}? Anything connected to it will be disconnected.`))) return
+                    await run('svc', async () => {
+                      await runCommand({ type: isRunning ? 'stop_service' : 'start_service', id: service.id })
+                      await waitForService(service.id, isRunning ? 'stopped' : 'running')
+                    })
+                  }}
+                >
+                  {isPending && <Spinner />}
+                  {isPending ? (isStarting ? 'Starting…' : 'Stopping…') : isRunning ? 'Stop' : 'Start'}
+                </Button>
+              )}
+            </div>
           </div>
-          {service.installed && (
-            <Button
-              size="sm"
-              className="shrink-0"
-              disabled={isPending}
-              onClick={async () => {
-                if (isRunning && !(await confirmAction(`Stop ${service.name}? Anything connected to it will be disconnected.`))) return
-                await run('svc', async () => {
-                  await runCommand({ type: isRunning ? 'stop_service' : 'start_service', id: service.id })
-                  await waitForService(service.id, isRunning ? 'stopped' : 'running')
-                })
-              }}
-            >
-              {isPending && <Spinner />}
-              {isPending ? (isStarting ? 'Starting…' : 'Stopping…') : isRunning ? 'Stop' : 'Start'}
-            </Button>
+
+          {shownConnection && (
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/40 px-3.5 py-2">
+              <code className="min-w-0 truncate font-mono text-xs text-foreground/90" title={shownConnection}>
+                {shownConnection}
+              </code>
+              <Button
+                size="sm"
+                variant="outline"
+                className="size-8 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+                title="Copy connection string"
+                aria-label="Copy connection string"
+                onClick={() => void copyConnection()}
+              >
+                {copiedUri ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
+              </Button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className={cn(
+                  'size-2 rounded-full shrink-0',
+                  isRunning
+                    ? service.healthy !== false
+                      ? 'bg-emerald-500'
+                      : 'bg-amber-500'
+                    : 'bg-muted-foreground/40',
+                )}
+              />
+              <span>
+                Health: {isRunning ? (service.healthy !== false ? 'answering' : 'not answering') : 'stopped'}
+              </span>
+            </span>
+            {onOpenLogs && (
+              <button
+                type="button"
+                onClick={() => onOpenLogs(service.id)}
+                className="cursor-pointer font-medium text-sky-500 hover:text-sky-400 hover:underline"
+              >
+                View logs
+              </button>
+            )}
+            {buildNote && (
+              <button
+                type="button"
+                onClick={() => setShowBuildInfo((v) => !v)}
+                aria-expanded={showBuildInfo}
+                className="inline-flex cursor-pointer items-center gap-1 text-muted-foreground hover:text-foreground"
+              >
+                <Info className="size-3.5" />
+                <span>About this build</span>
+              </button>
+            )}
+          </div>
+
+          {buildNote && showBuildInfo && (
+            <p className="rounded-md border border-border/50 bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
+              {buildNote}
+            </p>
           )}
         </CardContent>
       </Card>
@@ -591,11 +701,13 @@ function OpenDatabaseButton({
   externalTools,
   defaultTools,
   setDefaultTool,
+  adminerStatus,
   confirmOpenDb,
   setConfirmOpenDb,
   serviceRunning = true,
   serviceName,
   showToolSelect = true,
+  variant = 'inline',
 }: DatabaseToolProps & {
   engine: string
   database?: string | null
@@ -603,16 +715,26 @@ function OpenDatabaseButton({
   serviceRunning?: boolean
   serviceName?: string
   showToolSelect?: boolean
+  variant?: 'inline' | 'split'
 }) {
   const { busy, error, setError, run } = useAction()
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
   const [dontAskAgain, setDontAskAgain] = useState(false)
+  const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null)
+  const splitRef = useRef<HTMLDivElement>(null)
   const choices = toolChoices(engine, dbTools, externalTools)
   const selectedTool = defaultTools[engine] ?? ''
   const selectedChoice = choices.find((tool) => tool.id === selectedTool)
   const toolName = selectedChoice?.name ?? 'tool'
   const isAvailable = selectedChoice ? selectedChoice.available : true
   const targetLabel = database ?? path ?? serviceName ?? engine
+  const splitButtonLabel = selectedTool === 'adminer'
+    ? adminerStatus?.installed
+      ? 'Open in Adminer'
+      : 'Get Adminer'
+    : selectedChoice
+      ? `Open in ${selectedChoice.name}`
+      : 'Open with tool'
 
   async function launchTool() {
     await run('open', async () => {
@@ -646,60 +768,127 @@ function OpenDatabaseButton({
     })
   }
 
+  function requestOpen() {
+    if (!serviceRunning || busy !== null || !isAvailable) return
+    if (!confirmOpenDb) {
+      void launchTool()
+      return
+    }
+    setDontAskAgain(false)
+    setConfirmDialogOpen(true)
+  }
+
+  const launchTitle = !serviceRunning
+    ? `Start ${serviceName ?? engine} first before opening it`
+    : !isAvailable
+      ? `${toolName} executable not found. Fix path under External tools.`
+      : `Open ${targetLabel} with ${toolName}`
+
+  const menuItems: MenuItem[] = [
+    {
+      label: 'Automatic tool',
+      icon: selectedTool === '' ? <Check className="size-3.5 text-primary" /> : <span className="size-3.5" />,
+      onSelect: () => {
+        void setDefaultTool(engine, '').catch((e) => setError(e as Diagnostic))
+      },
+    },
+    ...choices.map((tool): MenuItem => ({
+      label: tool.name,
+      hint: !tool.available ? 'Not found' : undefined,
+      disabled: !tool.available,
+      icon: selectedTool === tool.id ? <Check className="size-3.5 text-primary" /> : <span className="size-3.5" />,
+      onSelect: () => {
+        void setDefaultTool(engine, tool.id).catch((e) => setError(e as Diagnostic))
+      },
+    })),
+  ]
+
   return (
     <>
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
-      <span className="inline-flex shrink-0 items-center gap-2">
-        {showToolSelect && (
-          <span className="inline-flex items-center gap-2">
-            <span className="text-xs text-muted-foreground whitespace-nowrap">Open with</span>
-            <Select
-              aria-label={`Open ${engine} databases with`}
-              title={`Open ${engine} databases with`}
-              className="w-44 sm:w-48 shrink-0"
-              triggerClassName="h-8 rounded-md px-2.5 text-xs"
-              value={selectedTool}
-              onChange={(event) => { void setDefaultTool(engine, event.target.value).catch((e) => setError(e as Diagnostic)) }}
+      {variant === 'split' ? (
+        <>
+          <div
+            ref={splitRef}
+            className="inline-flex h-8 shrink-0 items-stretch overflow-hidden rounded-md border border-border bg-secondary text-secondary-foreground shadow-xs"
+          >
+            <button
+              type="button"
+              disabled={busy !== null || !isAvailable || !serviceRunning}
+              title={launchTitle}
+              onClick={requestOpen}
+              className="inline-flex cursor-pointer items-center gap-1.5 px-3 text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <option value="">Automatic tool</option>
-              {choices.map((tool) => (
-                <option
-                  key={tool.id}
-                  value={tool.id}
-                  disabled={!tool.available}
-                  title={!tool.available ? `${tool.name} (Executable not found)` : undefined}
-                >
-                  {tool.name} {!tool.available ? '(Executable not found)' : ''}
-                </option>
-              ))}
-            </Select>
-          </span>
-        )}
-        <Button
-          size="sm"
-          variant="secondary"
-          className="size-8 shrink-0 p-0"
-          aria-label={`Open ${targetLabel} with ${toolName}`}
-          title={
-            !serviceRunning
-              ? `Start ${serviceName ?? engine} first before opening it`
-              : !isAvailable
-                ? `${toolName} executable not found. Fix path under External tools.`
-                : `Open ${targetLabel} with ${toolName}`
-          }
-          disabled={busy !== null || !isAvailable || !serviceRunning}
-          onClick={() => {
-            if (!confirmOpenDb) {
-              void launchTool()
-              return
-            }
-            setDontAskAgain(false)
-            setConfirmDialogOpen(true)
-          }}
-        >
-          {busy === 'open' ? <Spinner /> : <ExternalLink className="size-3.5" />}
-        </Button>
-      </span>
+              {busy === 'open' ? <Spinner className="size-3.5" /> : <ExternalLink className="size-3.5" />}
+              <span>{busy === 'open' ? 'Opening…' : splitButtonLabel}</span>
+            </button>
+            <span aria-hidden className="w-px bg-border" />
+            <button
+              type="button"
+              aria-label={`Choose tool for ${serviceName ?? engine}`}
+              title="Choose database tool"
+              onClick={() => {
+                if (menuAnchor) {
+                  setMenuAnchor(null)
+                  return
+                }
+                const rect = splitRef.current?.getBoundingClientRect()
+                if (rect) setMenuAnchor({ type: 'button', rect, element: splitRef.current })
+              }}
+              className="inline-flex w-8 cursor-pointer items-center justify-center transition-colors hover:bg-accent hover:text-accent-foreground"
+            >
+              <ChevronDown className="size-3.5 opacity-80" />
+            </button>
+          </div>
+          {menuAnchor && (
+            <FloatingMenu
+              items={menuItems}
+              anchor={menuAnchor}
+              placement="bottom-end"
+              onClose={() => setMenuAnchor(null)}
+            />
+          )}
+        </>
+      ) : (
+        <span className="inline-flex shrink-0 items-center gap-2">
+          {showToolSelect && (
+            <span className="inline-flex items-center gap-2">
+              <span className="text-xs text-muted-foreground whitespace-nowrap">Open with</span>
+              <Select
+                aria-label={`Open ${engine} databases with`}
+                title={`Open ${engine} databases with`}
+                className="w-44 sm:w-48 shrink-0"
+                triggerClassName="h-8 rounded-md px-2.5 text-xs"
+                value={selectedTool}
+                onChange={(event) => { void setDefaultTool(engine, event.target.value).catch((e) => setError(e as Diagnostic)) }}
+              >
+                <option value="">Automatic tool</option>
+                {choices.map((tool) => (
+                  <option
+                    key={tool.id}
+                    value={tool.id}
+                    disabled={!tool.available}
+                    title={!tool.available ? `${tool.name} (Executable not found)` : undefined}
+                  >
+                    {tool.name} {!tool.available ? '(Executable not found)' : ''}
+                  </option>
+                ))}
+              </Select>
+            </span>
+          )}
+          <Button
+            size="sm"
+            variant="secondary"
+            className="size-8 shrink-0 p-0"
+            aria-label={`Open ${targetLabel} with ${toolName}`}
+            title={launchTitle}
+            disabled={busy !== null || !isAvailable || !serviceRunning}
+            onClick={requestOpen}
+          >
+            {busy === 'open' ? <Spinner /> : <ExternalLink className="size-3.5" />}
+          </Button>
+        </span>
+      )}
       <Dialog
         open={confirmDialogOpen}
         layer="confirm"
@@ -812,7 +1001,7 @@ function ConnectionDetails({ engine, database, path = null }: { engine: string; 
 
 const ENGINE_NAMES = { mariadb: 'MariaDB', mysql: 'MySQL', postgres: 'PostgreSQL' } as const
 
-function SqlEngine({ engine, service, onRefreshServices, ...toolProps }: { engine: 'mariadb' | 'mysql' | 'postgres'; service?: ServiceStatus; onRefreshServices: () => Promise<void> } & DatabaseToolProps) {
+function SqlEngine({ engine, service, onRefreshServices, onOpenLogs, ...toolProps }: { engine: 'mariadb' | 'mysql' | 'postgres'; service?: ServiceStatus; onRefreshServices: () => Promise<void>; onOpenLogs?: (source?: string | null) => void } & DatabaseToolProps) {
   const [dbs, setDbs] = useState<string[]>(() => sqlDbsCache.get()[engine] ?? [])
   const [users, setUsers] = useState<DbUser[]>(() => sqlUsersCache.get()[engine] ?? [])
   const [newDb, setNewDb] = useState('')
@@ -855,7 +1044,13 @@ function SqlEngine({ engine, service, onRefreshServices, ...toolProps }: { engin
 
   return (
     <div className="flex flex-col gap-4">
-      <ServiceBanner service={service} name={ENGINE_NAMES[engine]} onRefreshServices={onRefreshServices} />
+      <ServiceBanner
+        service={service}
+        name={ENGINE_NAMES[engine]}
+        onRefreshServices={onRefreshServices}
+        onOpenLogs={onOpenLogs}
+        toolProps={toolProps}
+      />
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
       {running && (
         <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -1123,38 +1318,29 @@ function SqlEngine({ engine, service, onRefreshServices, ...toolProps }: { engin
   )
 }
 
-function Mongo({ service, onRefreshServices, ...toolProps }: { service?: ServiceStatus; onRefreshServices: () => Promise<void> } & DatabaseToolProps) {
+function Mongo({ service, onRefreshServices, onOpenLogs, ...toolProps }: { service?: ServiceStatus; onRefreshServices: () => Promise<void>; onOpenLogs?: (source?: string | null) => void } & DatabaseToolProps) {
+  const [info, setInfo] = useState<ConnectionInfo | null>(null)
+  useEffect(() => {
+    runCommand({ type: 'get_connection_info', engine: 'mongodb', database: null, path: null })
+      .then((r) => r.type === 'connection' && setInfo(r.info))
+      .catch(() => undefined)
+  }, [service?.port])
   return (
     <div className="flex flex-col gap-4">
-      <ServiceBanner service={service} name="MongoDB" onRefreshServices={onRefreshServices} />
-      <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-4 text-sm">
-          <div className="min-w-0">
-            Health: {service?.running ? (service.healthy ? <Badge variant="success" className="shrink-0 whitespace-nowrap">answering</Badge> : <Badge variant="warning" className="shrink-0 whitespace-nowrap">not answering</Badge>) : <Badge variant="secondary" className="shrink-0 whitespace-nowrap">stopped</Badge>}
-            <div className="mt-1 text-xs text-muted-foreground">Logs are on the Logs page (source: MongoDB).</div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <AdminerButton
-              engine="mongodb"
-              serviceRunning={Boolean(service?.running)}
-              serviceName="MongoDB"
-              adminerStatus={toolProps.adminerStatus}
-              refreshAdminer={toolProps.refreshAdminer}
-            />
-            <OpenDatabaseButton
-              engine="mongodb"
-              serviceRunning={Boolean(service?.running)}
-              serviceName="MongoDB"
-              {...toolProps}
-            />
-          </div>
-        </CardContent>
-      </Card>
+      <ServiceBanner
+        service={service}
+        name="MongoDB"
+        onRefreshServices={onRefreshServices}
+        onOpenLogs={onOpenLogs}
+        connectionUri={info?.uri}
+        buildNote="Local MongoDB server managed from the Runtimes page, listening on 127.0.0.1 only."
+        toolProps={toolProps}
+      />
     </div>
   )
 }
 
-function Redis({ service, onRefreshServices, ...toolProps }: { service?: ServiceStatus; onRefreshServices: () => Promise<void> } & DatabaseToolProps) {
+function Redis({ service, onRefreshServices, onOpenLogs, ...toolProps }: { service?: ServiceStatus; onRefreshServices: () => Promise<void>; onOpenLogs?: (source?: string | null) => void } & DatabaseToolProps) {
   const [info, setInfo] = useState<ConnectionInfo | null>(null)
   const { error, setError } = useAction()
   useEffect(() => {
@@ -1165,45 +1351,22 @@ function Redis({ service, onRefreshServices, ...toolProps }: { service?: Service
   }, [service?.port])
   return (
     <div className="flex flex-col gap-4">
-      <ServiceBanner service={service} name="Redis" onRefreshServices={onRefreshServices} />
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
-      <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-4 text-sm">
-          <div className="min-w-0">
-            Health: {service?.running ? (service.healthy ? <Badge variant="success" className="shrink-0 whitespace-nowrap">answering</Badge> : <Badge variant="warning" className="shrink-0 whitespace-nowrap">not answering</Badge>) : <Badge variant="secondary" className="shrink-0 whitespace-nowrap">stopped</Badge>}
-            <div className="mt-1 text-xs text-muted-foreground">Logs are on the Logs page (source: Redis).</div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <AdminerButton
-              engine="redis"
-              serviceRunning={Boolean(service?.running)}
-              serviceName="Redis"
-              adminerStatus={toolProps.adminerStatus}
-              refreshAdminer={toolProps.refreshAdminer}
-            />
-            <OpenDatabaseButton
-              engine="redis"
-              serviceRunning={Boolean(service?.running)}
-              serviceName="Redis"
-              {...toolProps}
-            />
-          </div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardContent className="flex flex-col gap-2 pt-4 text-sm">
-          {info && <div className="min-w-0 rounded-lg bg-muted/40 p-3 font-mono text-xs break-all">host {info.host} · port {info.port}<br />{info.uri}</div>}
-          <p className="text-xs text-muted-foreground">
-            Runs the Windows build of Redis from the Runtimes page (the community redis-windows project). It listens on 127.0.0.1 only. Logs are on the Logs page (source: Redis).
-          </p>
-        </CardContent>
-      </Card>
+      <ServiceBanner
+        service={service}
+        name="Redis"
+        onRefreshServices={onRefreshServices}
+        onOpenLogs={onOpenLogs}
+        connectionUri={info?.uri}
+        buildNote="Runs the Windows build of Redis from the Runtimes page (the community redis-windows project). It listens on 127.0.0.1 only."
+        toolProps={toolProps}
+      />
     </div>
   )
 }
 
 /** A key/value cache: no GUI tool ships for it, so the panel is status + connection only. */
-function Memcached({ service, onRefreshServices }: { service?: ServiceStatus; onRefreshServices: () => Promise<void> }) {
+function Memcached({ service, onRefreshServices, onOpenLogs }: { service?: ServiceStatus; onRefreshServices: () => Promise<void>; onOpenLogs?: (source?: string | null) => void }) {
   const [info, setInfo] = useState<ConnectionInfo | null>(null)
   const { error, setError } = useAction()
   useEffect(() => {
@@ -1214,36 +1377,15 @@ function Memcached({ service, onRefreshServices }: { service?: ServiceStatus; on
   }, [service?.port])
   return (
     <div className="flex flex-col gap-4">
-      <ServiceBanner service={service} name="Memcached" onRefreshServices={onRefreshServices} />
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
-      <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-4 text-sm">
-          <div className="min-w-0">
-            Health:{' '}
-            {service?.running ? (
-              service.healthy ? <Badge variant="success" className="shrink-0 whitespace-nowrap">answering</Badge> : <Badge variant="warning" className="shrink-0 whitespace-nowrap">not answering</Badge>
-            ) : (
-              <Badge variant="secondary" className="shrink-0 whitespace-nowrap">stopped</Badge>
-            )}
-            <div className="mt-1 text-xs text-muted-foreground">Logs are on the Logs page (source: Memcached).</div>
-          </div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardContent className="flex flex-col gap-2 pt-4 text-sm">
-          {info && (
-            <div className="min-w-0 rounded-lg bg-muted/40 p-3 font-mono text-xs break-all">
-              host {info.host} · port {info.port}
-              <br />
-              {info.uri}
-            </div>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Runs the Windows build of Memcached from the Runtimes page (the community native port). It listens on 127.0.0.1 only and keeps
-            everything in RAM, so its memory cap lives in Settings → Resources.
-          </p>
-        </CardContent>
-      </Card>
+      <ServiceBanner
+        service={service}
+        name="Memcached"
+        onRefreshServices={onRefreshServices}
+        onOpenLogs={onOpenLogs}
+        connectionUri={info?.uri}
+        buildNote="Runs the Windows build of Memcached from the Runtimes page (the community native port). It listens on 127.0.0.1 only and keeps everything in RAM, so its memory cap lives in Settings → Resources."
+      />
     </div>
   )
 }

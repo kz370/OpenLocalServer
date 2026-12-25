@@ -388,7 +388,7 @@ export default function App() {
                   />
                 )}
                 {page === 'tunnels' && <TunnelsPage />}
-                {page === 'databases' && <DatabasesPage />}
+                {page === 'databases' && <DatabasesPage onOpenLogs={openLogs} />}
                 {page === 'services' && <ServicesPage onOpenLogs={openLogs} />}
                 {page === 'runtimes' && <RuntimesPage />}
                 {page === 'profiles' && <ProfilesPage />}
