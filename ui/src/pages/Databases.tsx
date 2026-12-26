@@ -26,6 +26,7 @@ import {
   Plus,
   Puzzle,
   RotateCcw,
+  Search,
   SlidersHorizontal,
   Sparkles,
   Trash2,
@@ -1969,6 +1970,7 @@ function SqlEngine({ engine, service, onRefreshServices, onOpenLogs, ...toolProp
   const [dbUser, setDbUser] = useState({ user: '', password: '' })
   const [user, setUser] = useState({ user: '', password: '', database: '' })
   const [openDb, setOpenDb] = useState<string | null>(null)
+  const [dbFilter, setDbFilter] = useState('')
   const [backups, setBackups] = useState<DbBackup[]>(() => sqlBackupsCache.get()[engine] ?? [])
   const [busyDb, setBusyDb] = useState<string | null>(null)
   const [busyBackup, setBusyBackup] = useState<string | null>(null)
@@ -2118,35 +2120,79 @@ function SqlEngine({ engine, service, onRefreshServices, onOpenLogs, ...toolProp
                   </div>
                 )}
               </div>
-              {dbs.length > 0 && (
-                <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-                  {dbs.map((d) => (
-                    <Fragment key={d}>
-                      <div className="flex items-center justify-between gap-2 px-3 py-1.5 min-w-0">
-                        <span className="truncate text-sm font-medium min-w-0 flex-1">{d}</span>
-                        <span className="flex shrink-0 items-center gap-1.5">
-                          <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs" title="Back up this database" disabled={busy !== null} onClick={() => { setBusyDb(d); void run('backup', async () => { const r = await runCommand({ type: 'backup_database', engine, database: d }); if (r.type === 'text') notify.success(`Backup saved to ${r.text}`); await refresh() }).finally(() => setBusyDb(null)) }}>
-                            {busyDb === d ? <Spinner /> : <Archive className="size-3.5" />} Back up
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant={openDb === d ? 'secondary' : 'outline'}
-                            className="size-8 shrink-0 p-0"
-                            aria-label={`Connection details for ${d}`}
-                            aria-expanded={openDb === d}
-                            title="Show connection details (host, port, user, URI)"
-                            onClick={() => setOpenDb(openDb === d ? null : d)}
+              {dbs.length > 0 && (() => {
+                const q = dbFilter.trim().toLowerCase()
+                const filteredDbs = q ? dbs.filter((d) => d.toLowerCase().includes(q)) : dbs
+                return (
+                  <>
+                    <div className="relative flex items-center">
+                      <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" aria-hidden />
+                      <Input
+                        type="search"
+                        value={dbFilter}
+                        onChange={(e) => setDbFilter(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape' && dbFilter) {
+                            e.preventDefault()
+                            setDbFilter('')
+                          }
+                        }}
+                        placeholder={`Filter ${dbs.length} databases…`}
+                        aria-label="Filter databases"
+                        className={cn('h-8 pl-8 text-xs', q ? 'pr-20' : 'pr-3')}
+                      />
+                      {q && (
+                        <div className="absolute right-2 flex items-center gap-1.5">
+                          <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
+                            {filteredDbs.length}/{dbs.length}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setDbFilter('')}
+                            aria-label="Clear database filter"
+                            className="flex size-4 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground"
                           >
-                            <Info className="size-3.5" />
-                          </Button>
-                          <OpenDatabaseButton engine={engine} database={d} {...toolProps} showToolSelect={false} />
-                        </span>
+                            <X className="size-3" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    {filteredDbs.length > 0 ? (
+                      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+                        {filteredDbs.map((d) => (
+                          <Fragment key={d}>
+                            <div className="flex items-center justify-between gap-2 px-3 py-1.5 min-w-0">
+                              <span className="truncate text-sm font-medium min-w-0 flex-1">{d}</span>
+                              <span className="flex shrink-0 items-center gap-1.5">
+                                <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs" title="Back up this database" disabled={busy !== null} onClick={() => { setBusyDb(d); void run('backup', async () => { const r = await runCommand({ type: 'backup_database', engine, database: d }); if (r.type === 'text') notify.success(`Backup saved to ${r.text}`); await refresh() }).finally(() => setBusyDb(null)) }}>
+                                  {busyDb === d ? <Spinner /> : <Archive className="size-3.5" />} Back up
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant={openDb === d ? 'secondary' : 'outline'}
+                                  className="size-8 shrink-0 p-0"
+                                  aria-label={`Connection details for ${d}`}
+                                  aria-expanded={openDb === d}
+                                  title="Show connection details (host, port, user, URI)"
+                                  onClick={() => setOpenDb(openDb === d ? null : d)}
+                                >
+                                  <Info className="size-3.5" />
+                                </Button>
+                                <OpenDatabaseButton engine={engine} database={d} {...toolProps} showToolSelect={false} />
+                              </span>
+                            </div>
+                            {openDb === d && <ConnectionDetails engine={engine} database={d} />}
+                          </Fragment>
+                        ))}
                       </div>
-                      {openDb === d && <ConnectionDetails engine={engine} database={d} />}
-                    </Fragment>
-                  ))}
-                </div>
-              )}
+                    ) : (
+                      <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
+                        No databases match &ldquo;{dbFilter.trim()}&rdquo;.
+                      </p>
+                    )}
+                  </>
+                )
+              })()}
               {dbs.length === 0 && <p className="text-sm text-muted-foreground">No databases yet.</p>}
             </CardContent>
           </Card>
