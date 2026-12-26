@@ -806,6 +806,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   display: inline-flex;
   align-items: center;
   flex-basis: auto;
+  margin-top: 6px;
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -1500,6 +1501,51 @@ input[type="submit"][name="truncate"]:hover {{
 }}
 
 /* Small screens */
+@media (min-width: 801px) {{
+  /* Fit table pages to the viewport so rows scroll inside .scrollable instead of scrolling the page. */
+  body:has(#content .scrollable) {{
+    overflow: hidden;
+  }}
+  #content:has(.scrollable) {{
+    height: 100vh;
+    padding: 60px 24px 14px;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }}
+  #content:has(.scrollable) > * {{
+    flex-shrink: 0;
+  }}
+  #content:has(.scrollable) > p.links,
+  #content:has(.scrollable) form > fieldset {{
+    align-self: flex-start;
+  }}
+  #content:has(.scrollable) > div:has(.scrollable),
+  #content:has(.scrollable) > form:has(.scrollable) {{
+    flex: 1 0 0;
+    min-height: 360px;
+    display: flex;
+    flex-direction: column;
+  }}
+  #content:has(.scrollable) > div:has(.scrollable) > form:has(.scrollable) {{
+    flex: 1 1 0;
+    min-height: 280px;
+    display: flex;
+    flex-direction: column;
+  }}
+  #content:has(.scrollable) .scrollable {{
+    flex: 1 1 0;
+    min-height: 180px;
+    max-height: none;
+    overflow: auto;
+  }}
+  #content:has(.scrollable) form > .footer {{
+    flex-shrink: 0;
+    position: static;
+    margin-top: 10px;
+  }}
+}}
+
 @media (max-width: 800px) {{
   #menu {{
     position: static;

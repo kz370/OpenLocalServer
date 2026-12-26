@@ -142,6 +142,8 @@ type DatabaseToolProps = {
 
 /** §31–39, §102: SQL databases and users, MongoDB connection info, SQLite files, and external tools. */
 const dbServicesCache = createPersistentCache<ServiceStatus[]>('databases_services', [])
+// Never trust persisted `running: true` across app restarts/dev reloads; wait for the first live `list_services` check.
+let dbServicesVerified = false
 const dbToolsCache = createPersistentCache<DbTool[]>('databases_tools', [])
 const externalToolsCache = createPersistentCache<ExternalTool[]>('databases_external_tools', [])
 const defaultToolsCache = createPersistentCache<Record<string, string>>('databases_default_tools', {})
@@ -172,7 +174,9 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
   tabOrderRef.current = tabOrder
   const suppressTabClickRef = useRef(false)
   const [migrating, setMigrating] = useState(false)
-  const [services, setServices] = useState<ServiceStatus[]>(dbServicesCache.get)
+  const [services, setServices] = useState<ServiceStatus[]>(() =>
+    dbServicesVerified ? dbServicesCache.get() : dbServicesCache.get().map((s) => ({ ...s, running: false })),
+  )
   const [dbTools, setDbTools] = useState<DbTool[]>(dbToolsCache.get)
   const [externalTools, setExternalTools] = useState<ExternalTool[]>(externalToolsCache.get)
   const [defaultTools, setDefaultTools] = useState<Record<string, string>>(defaultToolsCache.get)
@@ -278,6 +282,7 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
   const refreshServices = async () => {
     const r = await runCommand({ type: 'list_services' })
     if (r.type === 'services') {
+      dbServicesVerified = true
       setServices(r.services)
       dbServicesCache.set(r.services)
     }
@@ -1988,7 +1993,30 @@ function SqlEngine({ engine, service, onRefreshServices, onOpenLogs, ...toolProp
     }
   }
   useEffect(() => {
-    refresh().catch((e) => setError(e))
+    if (!running) {
+      setError(null)
+      return
+    }
+    let cancelled = false
+    refresh().catch((e) => {
+      if (cancelled) return
+      const d = e as Diagnostic | undefined
+      const msg = `${d?.problem ?? ''} ${d?.cause ?? ''}`.toLowerCase()
+      if (
+        msg.includes('10061')
+        || msg.includes('cannot connect to')
+        || msg.includes('connection refused')
+        || msg.includes("can't connect to server")
+        || msg.includes('could not connect to server')
+      ) {
+        void onRefreshServices()
+        return
+      }
+      setError(e)
+    })
+    return () => {
+      cancelled = true
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running])
 
