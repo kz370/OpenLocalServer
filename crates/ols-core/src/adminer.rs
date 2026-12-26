@@ -761,7 +761,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   position: fixed;
   top: 0;
   bottom: 0;
-  left: 0;
+  inset-inline-start: 0;
   width: 248px;
   margin: 0;
   padding: 14px 12px 12px;
@@ -775,7 +775,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   background: var(--ols-sidebar);
   backdrop-filter: blur(22px) saturate(140%);
   -webkit-backdrop-filter: blur(22px) saturate(140%);
-  border-right: 1px solid var(--ols-sidebar-border);
+  border-inline-end: 1px solid var(--ols-sidebar-border);
   box-shadow: 4px 0 28px rgba(0, 0, 0, {glow_a});
   z-index: 20;
 }}
@@ -1048,9 +1048,36 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   box-shadow: inset 2px 0 0 var(--ols-primary);
 }}
 
+html[lang="ar"] #menu h1::after {{
+  content: "سمة OLS";
+  padding: 8px 24px 0 2px;
+  background-position: calc(100% - 1px) calc(50% + 4px);
+}}
+html[lang="ar"] #menu::after {{
+  content: "Adminer · بتصميم OpenLocalServer";
+}}
+html[dir="rtl"] #tables li a.active,
+html[dir="rtl"] #menu .active {{
+  box-shadow: inset -2px 0 0 var(--ols-primary);
+}}
+html[dir="rtl"] #tables li a {{
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: end;
+}}
+html[dir="rtl"] select:not([multiple]):not([size]),
+html[dir="rtl"] select[size="1"] {{
+  padding-right: 9px !important;
+  padding-left: 28px !important;
+  background-position: left 9px center !important;
+}}
+html[dir="rtl"] #menu {{
+  box-shadow: -4px 0 28px rgba(0, 0, 0, {glow_a});
+}}
 /* Main content area */
 #content {{
-  margin: 0 0 0 248px;
+  margin: 0;
+  margin-inline-start: 248px;
   padding: 64px 24px 56px;
   min-height: 100vh;
   min-width: 0;
@@ -1061,11 +1088,11 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
 #breadcrumb {{
   position: fixed;
   top: 0;
-  left: 248px;
-  right: 0;
+  inset-inline-start: 248px;
+  inset-inline-end: 0;
   height: 48px;
   margin: 0;
-  padding: 0 170px 0 24px;
+  padding-inline: 24px 170px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1121,7 +1148,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
 .logout {{
   position: fixed;
   top: 8px;
-  right: 18px;
+  inset-inline-end: 18px;
   margin: 0;
   padding: 0;
   background: transparent !important;
@@ -1162,7 +1189,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   color: var(--fg);
   background: var(--ols-card);
   border: 1px solid var(--ols-border);
-  border-left: 3px solid var(--ols-primary);
+  border-inline-start: 3px solid var(--ols-primary);
   border-radius: var(--ols-radius);
   backdrop-filter: blur(18px) saturate(135%);
   -webkit-backdrop-filter: blur(18px) saturate(135%);
@@ -1180,7 +1207,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   padding: 6px 10px 6px 14px;
   background: var(--ols-card);
   border: 1px solid var(--ols-border);
-  border-left: 3px solid var(--ols-primary);
+  border-inline-start: 3px solid var(--ols-primary);
   border-radius: var(--ols-radius);
   backdrop-filter: blur(18px) saturate(135%);
   -webkit-backdrop-filter: blur(18px) saturate(135%);
@@ -1997,8 +2024,8 @@ th.ols-cell-editing {{
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
-  padding-left: 8px;
-  border-left: 1px solid color-mix(in srgb, var(--ols-border) 70%, transparent);
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid color-mix(in srgb, var(--ols-border) 70%, transparent);
 }}
 .ols-inline-sql button,
 .ols-inline-sql a {{
@@ -2051,7 +2078,7 @@ table.ols-resizable thead tr:first-child > td {{
 .ols-col-resizer {{
   position: absolute;
   top: 0;
-  right: -3px;
+  inset-inline-end: -3px;
   width: 8px;
   height: 100%;
   cursor: col-resize;
@@ -2251,7 +2278,7 @@ thead tr:hover td.hover {{
   border: none !important;
   border-bottom: 1px solid var(--ols-border) !important;
   padding: 9px 12px;
-  text-align: left;
+  text-align: start;
   box-shadow: none;
 }}
 thead tr:last-child > th,
@@ -2512,6 +2539,7 @@ tr.checked td.hover.check.sticky {{
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+  max-width: 100%;
   padding: 7px 12px;
   background: {dock_bg};
   backdrop-filter: blur(22px) saturate(145%);
@@ -2538,19 +2566,19 @@ tr.checked td.hover.check.sticky {{
   vertical-align: middle;
 }}
 .footer fieldset + fieldset {{
-  padding-left: 12px;
-  border-left: 1px solid color-mix(in srgb, var(--ols-border) 70%, transparent);
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid color-mix(in srgb, var(--ols-border) 70%, transparent);
 }}
 @media (max-width: 1120px) {{
   .footer fieldset + fieldset {{
-    padding-left: 0;
-    border-left: none;
+    padding-inline-start: 0;
+    border-inline-start: none;
   }}
 }}
 #content .footer legend,
 .footer legend {{
-  /* float:left disables Chromium's rendered-legend block layout so legend stays inline inside flexbox. */
-  float: left !important;
+  /* float:inline-start disables Chromium's rendered-legend block layout in both LTR and RTL. */
+  float: inline-start !important;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2636,7 +2664,7 @@ tr.checked td.hover.check.sticky {{
 }}
 .footer .ols-btn-wrap > svg {{
   position: absolute;
-  left: 9px;
+  inset-inline-start: 9px;
   top: 50%;
   transform: translateY(-50%);
   width: 13px;
@@ -2651,8 +2679,8 @@ tr.checked td.hover.check.sticky {{
   transform: translateY(calc(-50% + 1px));
 }}
 .footer .ols-btn-wrap > input[type="submit"] {{
-  padding-left: 26px !important;
-  padding-right: 10px !important;
+  padding-inline-start: 26px !important;
+  padding-inline-end: 10px !important;
 }}
 .footer .ols-btn-wrap:has(input.default) > svg {{
   color: var(--ols-primary-fg) !important;
@@ -2729,9 +2757,9 @@ mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 
   min-width: 0;
   gap: 0;
   margin: 0 !important;
-  padding: 0 12px 0 0 !important;
+  padding-inline: 0 12px !important;
   border: none !important;
-  border-right: 1px solid color-mix(in srgb, var(--ols-border) 70%, transparent) !important;
+  border-inline-end: 1px solid color-mix(in srgb, var(--ols-border) 70%, transparent) !important;
   border-radius: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
@@ -2750,8 +2778,8 @@ mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 
   min-width: 0;
 }}
 .ols-select-bar > fieldset:last-of-type {{
-  border-right: none !important;
-  padding-right: 0 !important;
+  border-inline-end: none !important;
+  padding-inline-end: 0 !important;
 }}
 .ols-select-bar > fieldset > legend {{
   float: none !important;
@@ -2811,8 +2839,8 @@ mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 
 }}
 @media (max-width: 1079px) {{
   .ols-select-bar > fieldset {{
-    border-right: none !important;
-    padding-right: 0 !important;
+    border-inline-end: none !important;
+    padding-inline-end: 0 !important;
   }}
 }}
 .ols-select-bar label {{
@@ -3215,7 +3243,7 @@ input[type="submit"][name="truncate"]:hover {{
     height: auto;
     max-height: none;
     overflow: visible;
-    border-right: none;
+    border-inline-end: none;
     border-bottom: 1px solid var(--ols-sidebar-border);
     box-shadow: 0 4px 20px rgba(0, 0, 0, {glow_b});
   }}
@@ -3224,7 +3252,7 @@ input[type="submit"][name="truncate"]:hover {{
   }}
   #breadcrumb {{
     position: static;
-    left: 0;
+    inset-inline-start: 0;
     padding: 0 16px;
   }}
   .logout {{
@@ -3234,7 +3262,7 @@ input[type="submit"][name="truncate"]:hover {{
     border-bottom: 1px solid var(--ols-sidebar-border);
   }}
   #content {{
-    margin-left: 0 !important;
+    margin-inline-start: 0 !important;
     padding: 16px 16px 40px;
   }}
   thead {{
@@ -3276,6 +3304,120 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
 
   var STOP = function (e) { e.stopPropagation(); };
   var globalInputs = [];
+  var isRtl = (document.documentElement.getAttribute('dir') || '').toLowerCase() === 'rtl';
+  var lang = (document.documentElement.getAttribute('lang') || 'en').toLowerCase().split('-')[0];
+  var I18N = {
+    en: {
+      filterTables: 'Filter tables… (Alt+T)',
+      quickSearch: 'Quick search all columns… (Alt+/)',
+      quickSearchAria: 'Quick search all columns',
+      filterCol: 'Filter {col}',
+      filterPlaceholder: 'Filter…',
+      hideColFilters: 'Hide column filters',
+      showColFilters: 'Column filters',
+      clear: 'Clear',
+      rows: '{n} rows',
+      rowsFiltered: '{shown} / {total} rows',
+      viewData: 'View data',
+      viewDataTitle: 'Browse rows in {table}',
+      query: 'Query',
+      queryTitle: 'Open SQL query editor',
+      tables: 'Tables',
+      importTab: 'Import',
+      showStructure: 'Show structure',
+      alterTable: 'Alter table',
+      newItem: 'New item',
+      run: 'Run',
+      runTitle: 'Run query (Ctrl+Enter)',
+      cancel: 'Cancel',
+      save: 'Save',
+      saving: 'Saving…',
+      deleting: 'Deleting…',
+      del: 'Delete',
+      editSql: 'Edit SQL query',
+      queryTab: 'Query tab',
+      editTitle: 'Edit: {table}',
+      editRow: 'Edit row',
+      editSub: 'Modify row fields and save without leaving this table.',
+      openFullPage: 'Open full page',
+      loadingRow: 'Loading row…',
+      unsavedChanges: 'Unsaved changes',
+      unsavedSub: 'You modified "{col}". Save or discard your edit before leaving this row.',
+      unsavedSubGeneric: 'Save or discard your edit before leaving this row.',
+      previous: 'Previous',
+      yourEdit: 'Your edit',
+      empty: '(empty)',
+      keepEditing: 'Keep editing',
+      discard: 'Discard',
+      signInTitle: 'Sign in to Adminer',
+      signInSub: 'Enter your server, port, and database credentials.',
+      serverHost: 'Server host',
+      portLabel: 'Port',
+      resizeTip: 'Drag to resize · Double-click to reset columns',
+      confirmDelete: 'Delete this row?'
+    },
+    ar: {
+      filterTables: 'تصفية الجداول… (Alt+T)',
+      quickSearch: 'بحث سريع في كل الأعمدة… (Alt+/)',
+      quickSearchAria: 'بحث سريع في كل الأعمدة',
+      filterCol: 'تصفية {col}',
+      filterPlaceholder: 'تصفية…',
+      hideColFilters: 'إخفاء فلاتر الأعمدة',
+      showColFilters: 'فلاتر الأعمدة',
+      clear: 'مسح',
+      rows: '{n} صف',
+      rowsFiltered: '{shown} / {total} صف',
+      viewData: 'عرض البيانات',
+      viewDataTitle: 'عرض الصفوف في {table}',
+      query: 'استعلام',
+      queryTitle: 'فتح محرر استعلام SQL',
+      tables: 'الجداول',
+      importTab: 'استيراد',
+      showStructure: 'عرض البنية',
+      alterTable: 'تعديل الجدول',
+      newItem: 'سجل جديد',
+      run: 'تشغيل',
+      runTitle: 'تشغيل الاستعلام (Ctrl+Enter)',
+      cancel: 'إلغاء',
+      save: 'حفظ',
+      saving: 'جارٍ الحفظ…',
+      deleting: 'جارٍ الحذف…',
+      del: 'حذف',
+      editSql: 'تعديل استعلام SQL',
+      queryTab: 'تبويب الاستعلام',
+      editTitle: 'تعديل: {table}',
+      editRow: 'تعديل السجل',
+      editSub: 'عدّل الحقول واحفظ دون مغادرة الجدول.',
+      openFullPage: 'فتح الصفحة الكاملة',
+      loadingRow: 'جارٍ تحميل السجل…',
+      unsavedChanges: 'تغييرات غير محفوظة',
+      unsavedSub: 'لقد عدّلت "{col}". احفظ أو تجاهل التعديل قبل مغادرة هذا الصف.',
+      unsavedSubGeneric: 'احفظ أو تجاهل التعديل قبل مغادرة هذا الصف.',
+      previous: 'السابق',
+      yourEdit: 'تعديلك',
+      empty: '(فارغ)',
+      keepEditing: 'متابعة التعديل',
+      discard: 'تجاهل',
+      signInTitle: 'تسجيل الدخول إلى Adminer',
+      signInSub: 'أدخل الخادم والمنفذ وبيانات قاعدة البيانات.',
+      serverHost: 'عنوان الخادم',
+      portLabel: 'المنفذ',
+      resizeTip: 'اسحب لتغيير العرض · انقر مرتين لإعادة الضبط',
+      confirmDelete: 'هل تريد حذف هذا السجل؟'
+    }
+  };
+  function t(key, vars) {
+    var dict = I18N[lang] || I18N.en;
+    var s = dict[key] || I18N.en[key] || key;
+    if (vars) {
+      for (var k in vars) {
+        if (Object.prototype.hasOwnProperty.call(vars, k)) {
+          s = s.replace('{' + k + '}', String(vars[k]));
+        }
+      }
+    }
+    return s;
+  }
 
   function isSummaryRow(row, isCheckable) {
     if (row.querySelector('[id^="sum-"]')) return true;
@@ -3464,13 +3606,13 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       links.className = 'links';
       var structA = document.createElement('a');
       structA.href = makeUrl('table');
-      structA.textContent = 'Show structure';
+      structA.textContent = t('showStructure');
       var alterA = document.createElement('a');
       alterA.href = makeUrl('create');
-      alterA.textContent = 'Alter table';
+      alterA.textContent = t('alterTable');
       var newA = document.createElement('a');
       newA.href = makeUrl('edit');
-      newA.textContent = 'New item';
+      newA.textContent = t('newItem');
       links.appendChild(structA);
       links.appendChild(alterA);
       links.appendChild(newA);
@@ -3485,7 +3627,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     }
     var existing = links.querySelector('a[href*="select="]');
     if (existing) {
-      existing.textContent = 'View data';
+      existing.textContent = t('viewData');
       if (links.firstElementChild !== existing) {
         links.insertBefore(existing, links.firstElementChild);
       }
@@ -3493,8 +3635,8 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     }
     var a = document.createElement('a');
     a.href = makeUrl('select');
-    a.textContent = 'View data';
-    a.title = 'Browse rows in ' + table;
+    a.textContent = t('viewData');
+    a.title = t('viewDataTitle', { table: table });
     links.insertBefore(a, links.firstElementChild);
   }
 
@@ -3519,18 +3661,18 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       if (params.has('db')) {
         var tablesA = document.createElement('a');
         tablesA.href = tablesUrl;
-        tablesA.textContent = 'Tables';
+        tablesA.textContent = t('tables');
         tablesA.dataset.olsTab = 'tables';
         links.appendChild(tablesA);
       }
       var queryA = document.createElement('a');
       queryA.href = sqlUrl;
-      queryA.textContent = 'Query';
-      queryA.title = 'Open SQL query editor';
+      queryA.textContent = t('query');
+      queryA.title = t('queryTitle');
       links.appendChild(queryA);
       var importA = document.createElement('a');
       importA.href = importUrl;
-      importA.textContent = 'Import';
+      importA.textContent = t('importTab');
       links.appendChild(importA);
       var header = title.parentElement;
       if (!header || !header.classList.contains('ols-page-header')) {
@@ -3549,8 +3691,8 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     }
     var qLink = document.createElement('a');
     qLink.href = sqlUrl;
-    qLink.textContent = 'Query';
-    qLink.title = 'Open SQL query editor';
+    qLink.textContent = t('query');
+    qLink.title = t('queryTitle');
     var viewData = null;
     for (var j = 0; j < anchors.length; j++) {
       if (hasParam(anchors[j].getAttribute('href') || '', 'select')) {
@@ -3712,20 +3854,20 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
 
     var quickInput = document.createElement('input');
     quickInput.type = 'search';
-    quickInput.placeholder = 'Quick search all columns… (Alt+/)';
-    quickInput.setAttribute('aria-label', 'Quick search all columns');
+    quickInput.placeholder = t('quickSearch');
+    quickInput.setAttribute('aria-label', t('quickSearchAria'));
     globalInputs.push(quickInput);
 
     var toggleBtn = document.createElement('button');
     toggleBtn.type = 'button';
     toggleBtn.className = 'ols-search-btn';
     toggleBtn.setAttribute('aria-pressed', 'true');
-    toggleBtn.textContent = 'Hide column filters';
+    toggleBtn.textContent = t('hideColFilters');
 
     var clearBtn = document.createElement('button');
     clearBtn.type = 'button';
     clearBtn.className = 'ols-search-btn';
-    clearBtn.textContent = 'Clear';
+    clearBtn.textContent = t('clear');
     clearBtn.hidden = true;
 
     var meta = document.createElement('span');
@@ -3754,8 +3896,8 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
         var label = cleanLabel(hc);
         var inp = document.createElement('input');
         inp.type = 'search';
-        inp.placeholder = label ? 'Filter ' + label : 'Filter…';
-        inp.setAttribute('aria-label', label ? 'Filter ' + label : 'Filter column');
+        inp.placeholder = label ? t('filterCol', { col: label }) : t('filterPlaceholder');
+        inp.setAttribute('aria-label', label ? t('filterCol', { col: label }) : t('filterPlaceholder'));
         inp.dataset.col = String(colOffset);
         inp.addEventListener('click', STOP);
         inp.addEventListener('dblclick', STOP);
@@ -3773,11 +3915,11 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
 
     function updateMeta(shown, total, active) {
       if (active) {
-        meta.textContent = shown + ' / ' + total + ' rows';
+        meta.textContent = t('rowsFiltered', { shown: shown, total: total });
         meta.classList.add('is-filtered');
         clearBtn.hidden = false;
       } else {
-        meta.textContent = total + ' rows';
+        meta.textContent = t('rows', { n: total });
         meta.classList.remove('is-filtered');
         clearBtn.hidden = true;
       }
@@ -3874,7 +4016,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       var hide = !filterRow.classList.contains('is-hidden');
       filterRow.classList.toggle('is-hidden', hide);
       toggleBtn.setAttribute('aria-pressed', hide ? 'false' : 'true');
-      toggleBtn.textContent = hide ? 'Column filters' : 'Hide column filters';
+      toggleBtn.textContent = hide ? t('showColFilters') : t('hideColFilters');
     });
 
     // Show initial row count without scanning cell text (lazy index builds on first keystroke).
@@ -3933,8 +4075,8 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
 
     var inp = document.createElement('input');
     inp.type = 'search';
-    inp.placeholder = 'Filter tables… (Alt+T)';
-    inp.setAttribute('aria-label', 'Filter sidebar tables');
+    inp.placeholder = t('filterTables');
+    inp.setAttribute('aria-label', t('filterTables'));
     sidebarFilterInput = inp;
 
     var countBadge = document.createElement('span');
@@ -4338,7 +4480,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       (function (hc, cIdx) {
         var handle = document.createElement('span');
         handle.className = 'ols-col-resizer';
-        handle.title = 'Drag to resize · Double-click to reset columns';
+        handle.title = t('resizeTip');
         handle.addEventListener('click', STOP);
         handle.addEventListener('dblclick', function (e) {
           e.preventDefault();
@@ -4367,7 +4509,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
           }
 
           function onMove(mv) {
-            var dx = mv.clientX - startX;
+            var dx = (mv.clientX - startX) * (isRtl ? -1 : 1);
             if (Math.abs(dx) > 2) dragMoved = true;
             nextW = Math.max(44, Math.min(1600, startW + dx));
             if (!raf) raf = requestAnimationFrame(apply);
@@ -4456,10 +4598,10 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     var headText = document.createElement('div');
     var title = document.createElement('h3');
     title.className = 'ols-modal-title';
-    title.textContent = tbl ? 'Edit: ' + tbl : 'Edit row';
+    title.textContent = tbl ? t('editTitle', { table: tbl }) : t('editRow');
     var sub = document.createElement('p');
     sub.className = 'ols-modal-sub';
-    sub.textContent = 'Modify row fields and save without leaving this table.';
+    sub.textContent = t('editSub');
     headText.appendChild(title);
     headText.appendChild(sub);
     var closeBtn = document.createElement('button');
@@ -4475,7 +4617,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     body.className = 'ols-modal-body';
     var loading = document.createElement('div');
     loading.className = 'ols-modal-status';
-    loading.textContent = 'Loading row…';
+    loading.textContent = t('loadingRow');
     body.appendChild(loading);
 
     var foot = document.createElement('div');
@@ -4485,7 +4627,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     var fullLink = document.createElement('button');
     fullLink.type = 'button';
     fullLink.className = 'ols-modal-link';
-    fullLink.textContent = 'Open full page';
+    fullLink.textContent = t('openFullPage');
     fullLink.addEventListener('click', function () {
       window.location.href = targetUrl.href;
     });
@@ -4493,14 +4635,14 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     cancelBtn.type = 'button';
     var xIconFoot = makeIcon('x');
     if (xIconFoot) cancelBtn.appendChild(xIconFoot);
-    cancelBtn.appendChild(document.createTextNode('Cancel'));
+    cancelBtn.appendChild(document.createTextNode(t('cancel')));
     var saveBtn = document.createElement('button');
     saveBtn.type = 'button';
     saveBtn.className = 'ols-btn-save';
     saveBtn.disabled = true;
     var sIcon = makeIcon('save');
     if (sIcon) saveBtn.appendChild(sIcon);
-    saveBtn.appendChild(document.createTextNode('Save'));
+    saveBtn.appendChild(document.createTextNode(t('save')));
 
     foot.appendChild(footLeft);
     foot.appendChild(fullLink);
@@ -4632,9 +4774,9 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
           delBtn.className = 'ols-btn-discard';
           var tIcon = makeIcon('trash');
           if (tIcon) delBtn.appendChild(tIcon);
-          delBtn.appendChild(document.createTextNode('Delete'));
+          delBtn.appendChild(document.createTextNode(t('del')));
           delBtn.addEventListener('click', function () {
-            if (!window.confirm('Delete this row?')) return;
+            if (!window.confirm(t('confirmDelete'))) return;
             submitAction(['delete', remoteDel.getAttribute('value') || 'Delete']);
           });
           footLeft.appendChild(delBtn);
@@ -4703,8 +4845,8 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       if (!editLink.querySelector('svg')) {
         var editIcon = makeIcon('edit');
         if (editIcon) {
-          editLink.setAttribute('title', 'Edit SQL query');
-          editLink.setAttribute('aria-label', 'Edit SQL query');
+          editLink.setAttribute('title', t('editSql'));
+          editLink.setAttribute('aria-label', t('editSql'));
           editLink.textContent = '';
           editLink.appendChild(editIcon);
         }
@@ -4767,24 +4909,24 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
 
           var runBtn = document.createElement('button');
           runBtn.type = 'submit';
-          runBtn.title = 'Run query (Ctrl+Enter)';
+          runBtn.title = t('runTitle');
           var runIcon = makeIcon('play');
           if (runIcon) runBtn.appendChild(runIcon);
-          runBtn.appendChild(document.createTextNode('Run'));
+          runBtn.appendChild(document.createTextNode(t('run')));
 
           var cancelBtn = document.createElement('button');
           cancelBtn.type = 'button';
-          cancelBtn.title = 'Cancel (Esc)';
+          cancelBtn.title = t('cancel') + ' (Esc)';
           var cancelIcon = makeIcon('x');
           if (cancelIcon) cancelBtn.appendChild(cancelIcon);
-          cancelBtn.appendChild(document.createTextNode('Cancel'));
+          cancelBtn.appendChild(document.createTextNode(t('cancel')));
 
           var tabLink = document.createElement('a');
           tabLink.href = fullUrl;
-          tabLink.title = 'Open full Query editor';
+          tabLink.title = t('queryTitle');
           var tabIcon = makeIcon('terminal');
           if (tabIcon) tabLink.appendChild(tabIcon);
-          tabLink.appendChild(document.createTextNode('Query tab'));
+          tabLink.appendChild(document.createTextNode(t('queryTab')));
 
           var closeEditor = function () {
             form.remove();
@@ -4854,7 +4996,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
 
     function formatCompareValue(raw) {
       if (raw === null || raw === undefined || raw === '') {
-        return { text: '(empty)', empty: true, meta: '' };
+        return { text: t('empty'), empty: true, meta: '' };
       }
       var s = String(raw);
       var trimmed = s.trim();
@@ -4905,12 +5047,12 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       var headText = document.createElement('div');
       var title = document.createElement('h3');
       title.className = 'ols-modal-title';
-      title.textContent = 'Unsaved changes';
+      title.textContent = t('unsavedChanges');
       var sub = document.createElement('p');
       sub.className = 'ols-modal-sub';
       sub.textContent = editState.colName
-        ? 'You modified "' + editState.colName + '". Save or discard your edit before leaving this row.'
-        : 'Save or discard your edit before leaving this row.';
+        ? t('unsavedSub', { col: editState.colName })
+        : t('unsavedSubGeneric');
       headText.appendChild(title);
       headText.appendChild(sub);
       head.appendChild(headText);
@@ -4942,8 +5084,8 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
         return pane;
       };
 
-      grid.appendChild(makePane('Previous', 'is-prev', prevFmt));
-      grid.appendChild(makePane('Your edit', 'is-next', nextFmt));
+      grid.appendChild(makePane(t('previous'), 'is-prev', prevFmt));
+      grid.appendChild(makePane(t('yourEdit'), 'is-next', nextFmt));
       body.appendChild(grid);
 
       var foot = document.createElement('div');
@@ -4953,21 +5095,21 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       keepBtn.type = 'button';
       var keepIcon = makeIcon('x');
       if (keepIcon) keepBtn.appendChild(keepIcon);
-      keepBtn.appendChild(document.createTextNode('Keep editing'));
+      keepBtn.appendChild(document.createTextNode(t('keepEditing')));
 
       var discardBtn = document.createElement('button');
       discardBtn.type = 'button';
       discardBtn.className = 'ols-btn-discard';
       var trashIcon = makeIcon('trash');
       if (trashIcon) discardBtn.appendChild(trashIcon);
-      discardBtn.appendChild(document.createTextNode('Discard'));
+      discardBtn.appendChild(document.createTextNode(t('discard')));
 
       var saveBtn = document.createElement('button');
       saveBtn.type = 'button';
       saveBtn.className = 'ols-btn-save';
       var saveIcon = makeIcon('save');
       if (saveIcon) saveBtn.appendChild(saveIcon);
-      saveBtn.appendChild(document.createTextNode('Save'));
+      saveBtn.appendChild(document.createTextNode(t('save')));
 
       var closeModal = function (refocus, onDone) {
         if (backdrop.dataset.olsClosing === '1') return;
@@ -5277,12 +5419,12 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     var textWrap = document.createElement('div');
     var h2 = document.getElementById('title') || content.querySelector(':scope > h2');
     if (h2) {
-      h2.textContent = 'Sign in to Adminer';
+      h2.textContent = t('signInTitle');
       textWrap.appendChild(h2);
     }
     var sub = document.createElement('p');
     sub.className = 'ols-login-sub';
-    sub.textContent = 'Enter your server, port, and database credentials.';
+    sub.textContent = t('signInSub');
     textWrap.appendChild(sub);
     head.appendChild(iconWrap);
     head.appendChild(textWrap);
@@ -5310,7 +5452,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     hostInput.type = 'text';
     hostInput.placeholder = '127.0.0.1';
     hostInput.autocomplete = 'off';
-    hostInput.setAttribute('aria-label', 'Server host');
+    hostInput.setAttribute('aria-label', t('serverHost'));
 
     var portInput = document.createElement('input');
     portInput.type = 'text';
@@ -5318,7 +5460,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     portInput.maxLength = 5;
     portInput.className = 'ols-port-input';
     portInput.autocomplete = 'off';
-    portInput.setAttribute('aria-label', 'Port');
+    portInput.setAttribute('aria-label', t('portLabel'));
     portInput.title = 'Database port (e.g. 3315 for MariaDB, 3307 for MySQL, 5432 for PostgreSQL)';
 
     var splitHostPort = function (raw) {
@@ -5599,7 +5741,7 @@ fn verify_sha256_bytes(expected_hex: &str, bytes: &[u8]) -> Result<(), CoreError
     if !actual.eq_ignore_ascii_case(expected_hex) {
         return Err(CoreError::failed_fix(
             "Plugin integrity verification failed",
-            format!("SHA-256 mismatch (expected {expected_hex}, got {actual})."),
+            format!("SHA-256 mismatch.\nExpected: {expected_hex}\nGot: {actual}"),
             "Retry the download or inspect your network proxy.",
         ));
     }

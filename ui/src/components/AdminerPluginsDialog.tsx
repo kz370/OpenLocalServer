@@ -554,7 +554,11 @@ export function AdminerPluginsDialog({
           </p>
         )}
         {notice && !batchProgress && <p className="shrink-0 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground">{notice}</p>}
-        {error && <p className="shrink-0 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">{error}</p>}
+        {error && (
+          <p className="shrink-0 whitespace-pre-line break-words [overflow-wrap:anywhere] rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 font-mono text-[11px] leading-relaxed text-destructive">
+            {error}
+          </p>
+        )}
 
         <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto overscroll-contain ols-scroll rounded-lg border border-border">
           {shown.map((entry) => {

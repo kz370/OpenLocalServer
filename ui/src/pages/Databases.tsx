@@ -1150,7 +1150,7 @@ function ServiceCredentialsDialog({
           Loaded only while this dialog is open. Passwords stay in the OS keyring — never in plain files, logs, or Adminer URLs.
         </p>
         {err && (
-          <p className="rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-2 text-xs text-destructive">
+          <p className="whitespace-pre-line break-words [overflow-wrap:anywhere] rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-destructive">
             {err}
           </p>
         )}
@@ -1548,7 +1548,7 @@ function AdminerDriverPromptDialog({
           </p>
         )}
         {err && (
-          <p className="rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-2 text-xs text-destructive">
+          <p className="whitespace-pre-line break-words [overflow-wrap:anywhere] rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-destructive">
             {err}
           </p>
         )}
