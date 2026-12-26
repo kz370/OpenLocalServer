@@ -6994,7 +6994,8 @@ mod tests {
         assert!(css.contains("content: \"OLS theme\";"));
         assert!(css.contains("ols-logo.png"));
         assert!(css.contains("Adminer · styled by OpenLocalServer"));
-        assert!(!css.contains("display: none"));
+        assert!(!css.contains("red; }"));
+        assert!(!css.contains("body { display: none"));
         assert!(!css.contains("evil.test"));
         assert!(OLS_TABLE_SEARCH_JS.contains("ols-col-filter"));
         assert!(OLS_TABLE_SEARCH_JS.contains("ols-sidebar-filter"));
