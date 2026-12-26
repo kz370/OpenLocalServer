@@ -1002,9 +1002,24 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
 
 #tables li a.select {{
   flex: 0 0 auto;
-  padding: 4px 6px;
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
   color: var(--ols-muted-fg);
+  opacity: 0.65;
+}}
+#tables li a.select:hover {{
+  opacity: 1;
+  color: var(--ols-primary);
+  background: color-mix(in srgb, var(--ols-primary) 14%, transparent) !important;
+}}
+#tables li a.select svg {{
+  width: 12px;
+  height: 12px;
 }}
 
 #tables li a.structure, #tables li a:last-child, #logins li a {{
@@ -1179,30 +1194,47 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
 }}
 #content .ols-page-header p.links {{
   margin: 0 !important;
-  padding: 0 !important;
-  background: transparent !important;
-  border: none !important;
+  padding: 3px !important;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  background: var(--ols-muted) !important;
+  border: 1px solid var(--ols-border) !important;
+  border-radius: calc(var(--ols-radius) - 1px) !important;
   box-shadow: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  gap: 2px;
 }}
 #content .ols-page-header p.links a {{
-  padding: 4px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
   font-size: 12px;
+  font-weight: 500;
+  color: var(--ols-muted-fg) !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: calc(var(--ols-radius) - 3px);
+  text-decoration: none !important;
+  transition: background-color 120ms ease, color 120ms ease;
 }}
-
-#content .ols-page-header p.links a.ols-tab-data {{
+#content .ols-page-header p.links a:hover {{
+  color: var(--fg) !important;
+  background: color-mix(in srgb, var(--fg) 8%, transparent) !important;
+}}
+#content .ols-page-header p.links a.ols-tab-active {{
+  color: var(--ols-primary-fg) !important;
+  background: var(--ols-primary) !important;
   font-weight: 600;
-  color: var(--ols-primary);
-  background: color-mix(in srgb, var(--ols-primary) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ols-primary) 30%, transparent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--ols-primary) 26%, transparent);
 }}
-#content .ols-page-header p.links a.ols-tab-data:hover,
-#content .ols-page-header p.links a.ols-tab-data.active {{
-  background: var(--ols-primary);
-  color: var(--ols-primary-fg);
-  border-color: transparent;
+#content .ols-page-header p.links a svg {{
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  opacity: 0.9;
 }}
 
 .ols-sr-only {{
@@ -2120,6 +2152,93 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     return false;
   }
 
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var ICONS = {
+    data: [['rect', { x: 3, y: 4, width: 18, height: 16, rx: 2 }], ['path', { d: 'M3 10h18M9 4v16' }]],
+    structure: [['rect', { x: 3, y: 3, width: 18, height: 18, rx: 2 }], ['path', { d: 'M3 9h18M3 15h18M12 9v12' }]],
+    edit: [['path', { d: 'M12 20h9' }], ['path', { d: 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z' }]],
+    plus: [['rect', { x: 3, y: 3, width: 18, height: 18, rx: 2 }], ['path', { d: 'M12 8v8M8 12h8' }]],
+    schema: [['circle', { cx: 6, cy: 6, r: 2.5 }], ['circle', { cx: 18, cy: 6, r: 2.5 }], ['circle', { cx: 12, cy: 18, r: 2.5 }], ['path', { d: 'M8.5 6h7M7.2 8.2l3.6 7.6M16.8 8.2l-3.6 7.6' }]],
+    shield: [['path', { d: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z' }]],
+    code: [['path', { d: 'm16 18 6-6-6-6M8 6l-6 6 6 6' }]],
+    clock: [['circle', { cx: 12, cy: 12, r: 9 }], ['path', { d: 'M12 7v5l3 2' }]],
+    activity: [['path', { d: 'M22 12h-4l-3 9L9 3l-3 9H2' }]],
+    sliders: [['path', { d: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6' }]],
+    db: [['ellipse', { cx: 12, cy: 5, rx: 8, ry: 3 }], ['path', { d: 'M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3' }]]
+  };
+
+  function makeIcon(key) {
+    var parts = ICONS[key];
+    if (!parts) return null;
+    var svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    for (var i = 0; i < parts.length; i++) {
+      var el = document.createElementNS(SVG_NS, parts[i][0]);
+      var attrs = parts[i][1];
+      for (var k in attrs) {
+        if (Object.prototype.hasOwnProperty.call(attrs, k)) el.setAttribute(k, String(attrs[k]));
+      }
+      svg.appendChild(el);
+    }
+    return svg;
+  }
+
+  function iconKeyForTab(a) {
+    var href = a.getAttribute('href') || '';
+    var txt = (a.textContent || '').toLowerCase();
+    if (href.indexOf('select=') !== -1 || txt.indexOf('view data') !== -1) return 'data';
+    if (href.indexOf('table=') !== -1 || txt.indexOf('structure') !== -1) return 'structure';
+    if (href.indexOf('create=') !== -1 || href.indexOf('database=') !== -1 || txt.indexOf('alter') !== -1) return 'edit';
+    if (href.indexOf('edit=') !== -1 || txt.indexOf('new ') !== -1 || txt.indexOf('create') !== -1) return 'plus';
+    if (href.indexOf('schema=') !== -1 || txt.indexOf('schema') !== -1) return 'schema';
+    if (href.indexOf('privileges=') !== -1 || txt.indexOf('privilege') !== -1) return 'shield';
+    if (href.indexOf('#routines') !== -1 || txt.indexOf('routine') !== -1) return 'code';
+    if (href.indexOf('#events') !== -1 || txt.indexOf('event') !== -1) return 'clock';
+    if (href.indexOf('processlist=') !== -1 || href.indexOf('status=') !== -1) return 'activity';
+    if (href.indexOf('variables=') !== -1) return 'sliders';
+    return 'db';
+  }
+
+  function decorateHeaderTabs() {
+    var links = document.querySelector('#content .ols-page-header p.links');
+    if (!links) return;
+    var params = new URLSearchParams(window.location.search || '');
+    var hash = window.location.hash || '';
+    var anchors = links.querySelectorAll('a');
+    var activeAnchor = null;
+
+    // Clear any stale Adminer bold/active styling so strictly ONE tab is highlighted.
+    for (var i = 0; i < anchors.length; i++) {
+      var a = anchors[i];
+      a.classList.remove('active', 'ols-tab-active', 'ols-tab-data');
+      var href = a.getAttribute('href') || '';
+      if (!activeAnchor) {
+        if (params.has('select') && href.indexOf('select=') !== -1) activeAnchor = a;
+        else if (params.has('table') && !params.has('select') && href.indexOf('table=') !== -1) activeAnchor = a;
+        else if (params.has('create') && href.indexOf('create=') !== -1) activeAnchor = a;
+        else if (params.has('edit') && href.indexOf('edit=') !== -1) activeAnchor = a;
+        else if (params.has('schema') && href.indexOf('schema=') !== -1) activeAnchor = a;
+        else if (params.has('database') && href.indexOf('database=') !== -1) activeAnchor = a;
+        else if (params.has('privileges') && href.indexOf('privileges=') !== -1) activeAnchor = a;
+        else if (params.has('processlist') && href.indexOf('processlist=') !== -1) activeAnchor = a;
+        else if (params.has('variables') && href.indexOf('variables=') !== -1) activeAnchor = a;
+        else if (params.has('status') && href.indexOf('status=') !== -1) activeAnchor = a;
+        else if (hash && href.indexOf(hash) !== -1) activeAnchor = a;
+      }
+      if (!a.querySelector('svg')) {
+        var icon = makeIcon(iconKeyForTab(a));
+        if (icon) a.insertBefore(icon, a.firstChild);
+      }
+    }
+    if (activeAnchor) activeAnchor.classList.add('ols-tab-active');
+  }
+
   function ensureViewDataTab() {
     var params = new URLSearchParams(window.location.search || '');
     var table =
@@ -2153,10 +2272,14 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       var structA = document.createElement('a');
       structA.href = makeUrl('table');
       structA.textContent = 'Show structure';
+      var alterA = document.createElement('a');
+      alterA.href = makeUrl('create');
+      alterA.textContent = 'Alter table';
       var newA = document.createElement('a');
       newA.href = makeUrl('edit');
       newA.textContent = 'New item';
       links.appendChild(structA);
+      links.appendChild(alterA);
       links.appendChild(newA);
       var header = title.parentElement;
       if (!header || !header.classList.contains('ols-page-header')) {
@@ -2170,8 +2293,6 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     var existing = links.querySelector('a[href*="select="]');
     if (existing) {
       existing.textContent = 'View data';
-      existing.classList.add('ols-tab-data');
-      if (params.has('select')) existing.classList.add('active');
       if (links.firstElementChild !== existing) {
         links.insertBefore(existing, links.firstElementChild);
       }
@@ -2180,7 +2301,6 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     var a = document.createElement('a');
     a.href = makeUrl('select');
     a.textContent = 'View data';
-    a.className = 'ols-tab-data' + (params.has('select') ? ' active' : '');
     a.title = 'Browse rows in ' + table;
     links.insertBefore(a, links.firstElementChild);
   }
@@ -2428,8 +2548,38 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     var list = document.getElementById('tables');
     if (!list || list.dataset.olsFilter === '1') return;
     var items = list.querySelectorAll(':scope > li');
-    if (items.length < 2) return;
+    if (items.length === 0) return;
     list.dataset.olsFilter = '1';
+
+    // Clicking a table name opens View data directly; left icon link opens Show structure.
+    var params = new URLSearchParams(window.location.search || '');
+    var activeTable = params.get('select') || params.get('table') || params.get('create') || params.get('edit') || '';
+    for (var s = 0; s < items.length; s++) {
+      var li = items[s];
+      var selLink = li.querySelector('a.select');
+      var nameLink = li.querySelector('a.structure, a.view') || li.querySelector('a:last-of-type');
+      if (selLink && nameLink && selLink !== nameLink) {
+        var viewHref = selLink.getAttribute('href');
+        var structHref = nameLink.getAttribute('href');
+        if (viewHref && structHref) {
+          nameLink.setAttribute('href', viewHref);
+          nameLink.setAttribute('title', 'View data: ' + (nameLink.textContent || '').trim());
+          selLink.setAttribute('href', structHref);
+          selLink.setAttribute('title', 'Show structure');
+          selLink.textContent = '';
+          var sIcon = makeIcon('structure');
+          if (sIcon) selLink.appendChild(sIcon);
+        }
+      }
+      if (nameLink) {
+        var nm = (nameLink.textContent || '').trim();
+        var isCur = activeTable && nm === activeTable;
+        nameLink.classList.toggle('active', Boolean(isCur));
+        if (selLink) selLink.classList.remove('active');
+      }
+    }
+
+    if (items.length < 2) return;
 
     var wrap = document.createElement('div');
     wrap.className = 'ols-sidebar-filter';
@@ -2632,6 +2782,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
   function scan() {
     compactDatabaseChrome();
     ensureViewDataTab();
+    decorateHeaderTabs();
     compactSelectBar();
     enhanceSidebarTablesFilter();
     var tables = document.querySelectorAll('#content table');
