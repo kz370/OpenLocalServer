@@ -596,6 +596,7 @@ pub fn render_glassy_css(t: &AdminerThemeTokens) -> String {
     let sticky_cell_bg = "color-mix(in srgb, var(--bg) 95%, var(--fg))";
     let dock_bg = "color-mix(in srgb, var(--bg) 93%, var(--fg))";
     let legend_bg = "color-mix(in srgb, var(--bg) 94%, var(--fg))";
+    let logo_variant = if t.is_dark { "dark" } else { "light" };
     let val_char = if t.is_dark { "#6ee7b7" } else { "#047857" };
     let val_date = if t.is_dark { "#93c5fd" } else { "#1d4ed8" };
     let val_enum = if t.is_dark { "#fcd34d" } else { "#b45309" };
@@ -815,7 +816,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   padding: 3px 8px 3px 23px;
   border-radius: 999px;
   color: var(--fg);
-  background: color-mix(in srgb, var(--ols-primary) 16%, transparent) url("ols-logo.png") 6px center / 13px 13px no-repeat;
+  background: color-mix(in srgb, var(--ols-primary) 16%, transparent) url("ols-logo.png?v={logo_variant}") 6px center / 13px 13px no-repeat;
   border: 1px solid color-mix(in srgb, var(--ols-primary) 38%, transparent);
 }}
 
@@ -1683,9 +1684,9 @@ mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 10px 14px;
+  gap: 12px 16px;
   margin: 0 0 10px;
-  padding: 10px 14px;
+  padding: 12px 16px;
   background: var(--ols-card);
   border: 1px solid var(--ols-border);
   border-radius: var(--ols-radius);
@@ -1697,9 +1698,9 @@ mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 
 .ols-select-bar > fieldset {{
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0;
   margin: 0 !important;
-  padding: 0 12px 0 0 !important;
+  padding: 0 16px 0 0 !important;
   border: none !important;
   border-right: 1px solid color-mix(in srgb, var(--ols-border) 70%, transparent) !important;
   border-radius: 0 !important;
@@ -1715,21 +1716,26 @@ mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 
 }}
 .ols-select-bar > fieldset > legend {{
   float: none !important;
+  display: block;
   padding: 0 !important;
-  margin: 0 !important;
+  margin: 0 0 7px 0 !important;
   background: transparent !important;
   font-size: 10px !important;
   font-weight: 600 !important;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--ols-muted-fg) !important;
-  line-height: 1.2;
+  line-height: 1.25;
 }}
-.ols-select-bar > fieldset > div {{
+.ols-select-bar > fieldset > div,
+.ols-select-bar > fieldset > div > div,
+.ols-select-bar > fieldset > div > p {{
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  margin: 0 !important;
+  padding: 0 !important;
   min-height: 30px;
 }}
 .ols-select-bar select,
@@ -1740,6 +1746,7 @@ mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 
 .ols-select-bar button {{
   height: 30px;
   font-size: 12px;
+  margin: 0 !important;
   box-sizing: border-box;
 }}
 .ols-select-bar label {{
@@ -3681,7 +3688,8 @@ impl Inner {
     }
 
     pub(crate) fn sync_adminer_theme_css(&self, serve_dir: &Path) {
-        const OLS_LOGO_PNG: &[u8] = include_bytes!("../../../src-tauri/icons/32x32.png");
+        const OLS_LOGO_LIGHT_PNG: &[u8] = include_bytes!("../../../src-tauri/icons/32x32.png");
+        const OLS_LOGO_DARK_PNG: &[u8] = include_bytes!("../../../src-tauri/icons/dark/32x32.png");
         let css_path = serve_dir.join("ols-glassy.css");
         let logo_path = serve_dir.join("ols-logo.png");
         let js_path = serve_dir.join("ols-table-search.js");
@@ -3706,7 +3714,12 @@ impl Inner {
             .get("adminer.theme_tokens")
             .map(AdminerThemeTokens::from_json)
             .unwrap_or_default();
-        if let Err(err) = std::fs::write(&logo_path, OLS_LOGO_PNG) {
+        let logo_bytes = if tokens.is_dark {
+            OLS_LOGO_DARK_PNG
+        } else {
+            OLS_LOGO_LIGHT_PNG
+        };
+        if let Err(err) = std::fs::write(&logo_path, logo_bytes) {
             tracing::warn!(error = %err, path = %logo_path.display(), "failed to write Adminer OLS logo");
         }
         if let Err(err) = std::fs::write(&css_path, render_glassy_css(&tokens)) {
