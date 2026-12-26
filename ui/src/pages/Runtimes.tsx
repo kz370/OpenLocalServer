@@ -1058,13 +1058,13 @@ export function RuntimesPage() {
       )}
 
       <ScrollableList resetKey={`${filter}:${search}`} overlay={loading && <RuntimeProgress />}>
-      <Table className="table-fixed" wrapperClassName={cn('overflow-visible rounded-none border-0 bg-transparent transition-opacity', loading && 'opacity-90')}>
+      <Table className="table-fixed" wrapperClassName={cn('@container/runtimes overflow-visible rounded-none border-0 bg-transparent transition-opacity', loading && 'opacity-90')}>
         <TableHeader sticky>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="h-9 w-[26%] text-[11px] font-medium uppercase tracking-wider">Runtime</TableHead>
-            <TableHead className="h-9 w-[29%] text-[11px] font-medium uppercase tracking-wider">Installed</TableHead>
-            <TableHead className="h-9 w-[25%] text-[11px] font-medium uppercase tracking-wider">Status</TableHead>
-            <TableHead className="h-9 w-[20%] text-right text-[11px] font-medium uppercase tracking-wider">Actions</TableHead>
+            <TableHead className="h-9 w-[26%] text-[11px] font-medium uppercase tracking-wider @[920px]/runtimes:w-[20%]">Runtime</TableHead>
+            <TableHead className="h-9 w-[29%] text-[11px] font-medium uppercase tracking-wider @[920px]/runtimes:w-[23%]">Installed</TableHead>
+            <TableHead className="h-9 w-[25%] text-[11px] font-medium uppercase tracking-wider @[920px]/runtimes:w-[19%]">Status</TableHead>
+            <TableHead className="h-9 w-[20%] text-right text-[11px] font-medium uppercase tracking-wider @[920px]/runtimes:w-[38%]">Actions</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -1231,18 +1231,19 @@ export function RuntimesPage() {
                     const updateEvt = progress[updateKey]
                     const isUpdating = showUpdate && (pending.has(updateKey) || updateEvt?.kind === 'progress')
                     return (
-                      <div className="flex flex-col items-end gap-1">
-                        <div className="flex items-center justify-end gap-1.5">
+                      <div className="flex flex-col items-end gap-2 @[920px]/runtimes:gap-0">
+                        <div className="flex items-center justify-end gap-1.5 @[920px]/runtimes:gap-2">
                           {g.id === 'adminer' && (
                             <Button
                               size="sm"
                               variant="ghost"
-                              className="size-8 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+                              className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:text-foreground @[920px]/runtimes:w-auto @[920px]/runtimes:gap-1.5 @[920px]/runtimes:px-2.5 @[920px]/runtimes:text-xs @[920px]/runtimes:font-normal"
                               onClick={() => setAdminerPluginsOpen(true)}
                               title="Install, enable, or import Adminer plugins and driver plugins"
                               aria-label="Adminer plugins and drivers"
                             >
-                              <Puzzle className="size-3.5 opacity-80" />
+                              <Puzzle className="size-3.5 shrink-0 opacity-80" />
+                              <span className="hidden @[920px]/runtimes:inline">Plugins</span>
                             </Button>
                           )}
                           {showUpdate && (
@@ -1250,7 +1251,7 @@ export function RuntimesPage() {
                               size="sm"
                               disabled={isUpdating}
                               className={cn(
-                                'size-8 shrink-0 p-0',
+                                'h-8 w-8 shrink-0 whitespace-nowrap p-0 @[920px]/runtimes:w-auto @[920px]/runtimes:gap-1.5 @[920px]/runtimes:px-3 @[920px]/runtimes:text-xs @[920px]/runtimes:font-medium',
                                 isMajor && 'border border-amber-500/40 bg-amber-500/10 text-amber-700 shadow-sm hover:bg-amber-500/20 hover:text-amber-800 dark:text-amber-300 dark:hover:text-amber-200',
                               )}
                               onClick={() => void handleUpdate(g, updateVersion, isMajor)}
@@ -1258,11 +1259,22 @@ export function RuntimesPage() {
                               aria-label={isMajor ? `Major update ${g.name} to ${updateVersion}` : `Update ${g.name} to ${updateVersion}`}
                             >
                               {isUpdating ? (
-                                <Spinner className="size-3.5" />
+                                <Spinner className="size-3.5 shrink-0" />
                               ) : isMajor ? (
-                                <AlertTriangle className="size-3.5" />
+                                <>
+                                  <AlertTriangle className="size-3.5 shrink-0 @[920px]/runtimes:hidden" />
+                                  <Download className="hidden size-3.5 shrink-0 @[920px]/runtimes:inline" />
+                                </>
                               ) : (
-                                <Download className="size-3.5" />
+                                <Download className="size-3.5 shrink-0" />
+                              )}
+                              <span className="hidden @[920px]/runtimes:inline">
+                                {isUpdating ? 'Updating…' : `Update ${updateVersion}`}
+                              </span>
+                              {isMajor && !isUpdating && (
+                                <Badge variant="warning" className="ml-0.5 hidden px-1 py-0 text-[9px] font-semibold uppercase leading-none @[920px]/runtimes:inline-flex">
+                                  Major
+                                </Badge>
                               )}
                             </Button>
                           )}
@@ -1283,18 +1295,19 @@ export function RuntimesPage() {
                           <Button
                             size="sm"
                             variant="secondary"
-                            className="size-8 shrink-0 p-0"
+                            className="h-8 w-8 shrink-0 p-0 @[920px]/runtimes:w-auto @[920px]/runtimes:min-w-[90px] @[920px]/runtimes:gap-1.5 @[920px]/runtimes:px-3 @[920px]/runtimes:text-xs @[920px]/runtimes:font-normal"
                             onClick={() => openVersions(g)}
                             title={`Manage ${g.name} versions`}
                             aria-label={`Manage ${g.name}`}
                           >
-                            <Settings2 className="size-3.5 opacity-80" />
+                            <Settings2 className="size-3.5 shrink-0 opacity-80" />
+                            <span className="hidden @[920px]/runtimes:inline">Manage</span>
                           </Button>
                         </div>
                         {showUpdate && (
                           <span
                             className={cn(
-                              'whitespace-nowrap text-[11px] font-medium leading-none tabular-nums',
+                              'whitespace-nowrap text-[11px] font-medium leading-none tabular-nums @[920px]/runtimes:hidden',
                               isMajor ? 'text-amber-600 dark:text-amber-400' : 'text-primary',
                             )}
                           >
