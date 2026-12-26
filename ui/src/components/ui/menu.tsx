@@ -11,7 +11,7 @@ import {
   type Placement,
   type VirtualElement,
 } from '@floating-ui/react'
-import { ChevronRight, MoreHorizontal } from 'lucide-react'
+import { Check, ChevronRight, MoreHorizontal } from 'lucide-react'
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,7 @@ export type MenuItem =
   | {
       label: string
       icon?: ReactNode
+      checked?: boolean
       onSelect?: () => void
       danger?: boolean
       tone?: 'amber'
@@ -57,12 +58,14 @@ export function FloatingMenu({
   anchor,
   header,
   placement,
+  matchAnchorWidth = false,
   onClose,
 }: {
   items: MenuItem[]
   anchor: MenuAnchor
   header?: ReactNode
   placement?: Placement
+  matchAnchorWidth?: boolean
   onClose: () => void
 }) {
   const [activeSubmenu, setActiveSubmenu] = useState<string | null>(null)
@@ -114,10 +117,14 @@ export function FloatingMenu({
       }),
       size({
         padding: VIEWPORT_PADDING,
-        apply({ availableHeight, availableWidth, elements }) {
+        apply({ rects, availableHeight, availableWidth, elements }) {
+          const matchedWidth = matchAnchorWidth && rects.reference.width > 0
+            ? Math.min(Math.floor(availableWidth), Math.round(rects.reference.width))
+            : null
           Object.assign(elements.floating.style, {
             maxHeight: `${Math.max(96, Math.floor(availableHeight))}px`,
             maxWidth: `${Math.max(192, Math.floor(availableWidth))}px`,
+            ...(matchedWidth !== null ? { width: `${matchedWidth}px`, minWidth: `${matchedWidth}px` } : {}),
           })
         },
       }),
@@ -162,7 +169,10 @@ export function FloatingMenu({
         }}
         onContextMenu={(e) => e.preventDefault()}
         {...getFloatingProps()}
-        className="z-[95] min-w-48 overflow-y-auto rounded-lg border border-border dark:border-white/15 bg-popover/95 backdrop-blur-md p-1 text-sm text-popover-foreground shadow-xl select-none focus:outline-none"
+        className={cn(
+          'z-[95] overflow-y-auto rounded-lg border border-border dark:border-white/15 bg-popover/95 backdrop-blur-md p-1 text-sm text-popover-foreground shadow-xl select-none focus:outline-none',
+          !matchAnchorWidth && 'min-w-48',
+        )}
       >
         {header && (
           <>
@@ -247,9 +257,11 @@ function MenuItemRow({
             <span className="block truncate text-[11px] leading-4 text-muted-foreground">{item.description}</span>
           )}
         </span>
-        {item.submenu && item.submenu.length > 0 && (
+        {item.submenu && item.submenu.length > 0 ? (
           <ChevronRight className="ml-auto size-3 opacity-60 shrink-0" />
-        )}
+        ) : item.checked ? (
+          <Check className="ml-auto size-3.5 text-primary shrink-0" />
+        ) : null}
       </button>
       {isSubmenuOpen && buttonRef.current && (
         <FloatingMenu

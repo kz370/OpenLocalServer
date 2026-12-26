@@ -7,7 +7,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { SwitchRow } from '@/components/ui/form'
 import { type Diagnostic, type PortConflictInfo, runCommand } from '@/core'
 import { setCached } from '@/lib/cache'
-import { notify, resolveNotificationsForService } from '@/lib/notify'
+import { notify, resolveNotificationsByPrefix, resolveNotificationsForService } from '@/lib/notify'
 import type { CompanionPortMove } from '@/lib/portConflict'
 
 const TEMP_PORT_START_TIMEOUT_MS = 20_000
@@ -101,6 +101,7 @@ export function PortConflictDialog({
     const handle = notify.progress(`Freeing port ${port}`, 'Waiting for Windows administrator approval (UAC)…')
     try {
       await runCommand({ type: 'free_port', port })
+      resolveNotificationsByPrefix(`port-free-failed:${port}`)
       handle.update({ statusText: `Restarting ${name} on port ${port}…` })
       await onFreed(port)
       if (serviceId) resolveNotificationsForService(serviceId)
@@ -109,7 +110,11 @@ export function PortConflictDialog({
     } catch (err) {
       const diag = err as Partial<Diagnostic>
       const msg = diag?.cause || diag?.problem || (err instanceof Error ? err.message : String(err))
-      handle.error(`Could not free port ${port}.`, { details: msg })
+      handle.error(`Could not free port ${port}.`, {
+        id: `port-free-failed:${port}`,
+        conditionKey: serviceId ? `port-free-failed:${port}:${serviceId}` : `port-free-failed:${port}`,
+        details: msg,
+      })
       setError(msg)
     } finally {
       setBusy(null)
@@ -152,6 +157,7 @@ export function PortConflictDialog({
 
     void Promise.race([Promise.resolve(onUseTempPort(nextPort)), timeoutPromise])
       .then(() => {
+        resolveNotificationsByPrefix(`port-free-failed:${originalPort}`)
         if (serviceId) resolveNotificationsForService(serviceId)
         handle.success(`${name} started on ${summary}.`)
       })

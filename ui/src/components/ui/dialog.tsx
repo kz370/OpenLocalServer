@@ -23,6 +23,7 @@ export function Dialog({
   wide,
   size,
   layer = 'default',
+  scrollBody = true,
 }: {
   open: boolean
   onClose: () => void
@@ -38,6 +39,8 @@ export function Dialog({
   size?: 'compact' | 'default' | 'form' | 'wide'
   /** Hierarchy layer: 'confirm' (z-90), 'ai' (z-80), 'top'/'sub' (z-70), 'default' (z-60, auto-promotes to z-70 if nested). */
   layer?: DialogLayer
+  /** Set to false when a dialog manages its own inner scrollable region (e.g. a fixed header/filter bar above a scrolling list). */
+  scrollBody?: boolean
 }) {
   const parentDepth = useContext(DialogDepthContext)
 
@@ -92,7 +95,7 @@ export function Dialog({
               <X className="size-4" />
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto px-5 py-4">
+          <div className={cn('flex-1 px-5 py-4', scrollBody ? 'overflow-y-auto' : 'flex min-h-0 flex-col overflow-hidden')}>
             <ErrorBoundary>{children}</ErrorBoundary>
           </div>
           {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">{footer}</div>}

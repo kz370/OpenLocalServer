@@ -20,6 +20,7 @@ import { MigrationGuardSettings } from '@/components/project/BackupsPanel'
 import { DumpViewerSettings } from '@/components/project/DumpsPanel'
 import { AboutCard, AutoBackupCard, ResourcesCard, SettingsBackupsCard } from '@/components/SettingsExtras'
 import { Spinner } from '@/components/Spinner'
+import { TechIcon } from '@/components/TechIcon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -59,6 +60,8 @@ async function getStringList(key: string): Promise<string[]> {
 
 const startupCache = createPersistentCache<StartupSettings | null>('settings_startup', null)
 const servicesCache = createPersistentCache<ServiceStatus[]>('settings_services', [])
+const adminerInstalledCache = createPersistentCache<boolean>('settings_adminer_installed', false)
+const adminerAutostartCache = createPersistentCache<boolean>('settings_adminer_autostart', false)
 const editorsCache = createPersistentCache<EditorInfo[]>('settings_editors', [])
 const helperCache = createPersistentCache<HelperService | null>('settings_helper', null)
 const versionCache = createPersistentCache<string>('settings_version', '')
@@ -86,6 +89,8 @@ const manualCache = createPersistentCache<string | null>('settings_manual', null
 export function SettingsPage() {
   const [startup, setStartup] = useState<StartupSettings | null>(startupCache.get)
   const [services, setServices] = useState<ServiceStatus[]>(servicesCache.get)
+  const [adminerInstalled, setAdminerInstalled] = useState(adminerInstalledCache.get)
+  const [adminerAutostart, setAdminerAutostart] = useState(adminerAutostartCache.get)
   const [editors, setEditors] = useState<EditorInfo[]>(editorsCache.get)
   const [refreshingEditors, setRefreshingEditors] = useState(false)
   const [showAddEditor, setShowAddEditor] = useState(false)
@@ -322,6 +327,19 @@ export function SettingsPage() {
           servicesCache.set(r.services)
         }
       })
+      void runCommand({ type: 'adminer_status' }).then((r) => {
+        if (r.type === 'adminer_status') {
+          setAdminerInstalled(r.status.installed)
+          adminerInstalledCache.set(r.status.installed)
+        }
+      }).catch(() => undefined)
+      void runCommand({ type: 'get_setting', key: 'adminer.autostart' }).then((r) => {
+        if (r.type === 'setting') {
+          const val = r.value === true
+          setAdminerAutostart(val)
+          adminerAutostartCache.set(val)
+        }
+      }).catch(() => undefined)
     }
   }, [section, settingsForm.syncSaved])
 
@@ -869,14 +887,16 @@ export function SettingsPage() {
           ))}
         </nav>
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
         {pageHeadings.length >= 3 && (
-          <div className="max-w-3xl shrink-0">
-            <OnThisPage root={contentRef} labels={pageHeadings} />
+          <div className="shrink-0 overflow-y-hidden pe-2 [scrollbar-gutter:stable]">
+            <div className="max-w-3xl">
+              <OnThisPage root={contentRef} labels={pageHeadings} />
+            </div>
           </div>
         )}
         <div className="ols-scroll min-h-0 flex-1">
-        <div ref={contentRef} className="flex min-w-0 max-w-3xl flex-col gap-5">
+          <div ref={contentRef} className="flex min-w-0 max-w-3xl flex-col gap-5">
           {activeNavItem && <SectionTabs item={activeNavItem} section={section} onChange={changeSection} />}
           {section === 'appearance' && <AppearanceSettings />}
           {section === 'sidebar' && <SidebarItemsSettings />}
@@ -1107,10 +1127,26 @@ export function SettingsPage() {
                 <SwitchRow checked={currentStartup.notifications} onChange={(v) => set({ notifications: v })} title="Desktop notifications" hint="When a process crashes, an install finishes, or a Quick App completes." />
                 <SettingRow stacked title="Start these services automatically" hint="A web server listed here has its config applied before it starts, so your sites answer as soon as the app opens.">
                   <div className="flex flex-col gap-2.5">
-                    {services.filter((s) => s.installed).map((s) => (
-                      <Toggle key={s.id} checked={currentStartup.autostart_services.includes(s.id)} onChange={(v) => toggleService(s.id, v)} label={s.name} />
+                    {services.filter((s) => s.installed && s.id !== 'adminer').map((s) => (
+                      <Toggle key={s.id} icon={<TechIcon id={s.id} className="size-4 shrink-0" />} checked={currentStartup.autostart_services.includes(s.id)} onChange={(v) => toggleService(s.id, v)} label={s.name} />
                     ))}
-                    {services.every((s) => !s.installed) && <span className="text-sm text-muted-foreground">No services installed yet.</span>}
+                    {adminerInstalled && (
+                      <Toggle
+                        icon={<TechIcon id="adminer" className="size-4 shrink-0" />}
+                        checked={adminerAutostart}
+                        onChange={(v) => {
+                          setAdminerAutostart(v)
+                          adminerAutostartCache.set(v)
+                          void runCommand({ type: 'set_setting', key: 'adminer.autostart', value: v }).catch((e) => {
+                            setAdminerAutostart(!v)
+                            adminerAutostartCache.set(!v)
+                            setError(asDiagnostic(e))
+                          })
+                        }}
+                        label="Adminer"
+                      />
+                    )}
+                    {services.every((s) => !s.installed) && !adminerInstalled && <span className="text-sm text-muted-foreground">No services installed yet.</span>}
                   </div>
                 </SettingRow>
               </CardContent>

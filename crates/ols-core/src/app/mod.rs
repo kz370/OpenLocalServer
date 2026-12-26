@@ -135,6 +135,8 @@ pub struct Inner {
     pub dump_servers: Mutex<HashMap<String, (crate::process::ProcessId, u16)>>,
     /// On-demand Adminer loopback PHP server, if running.
     pub adminer_server: Mutex<Option<(crate::process::ProcessId, u16)>>,
+    /// SHA-256 digest of the credential env passed to the running Adminer PHP server.
+    pub adminer_env_hash: Mutex<Option<String>>,
     /// Per-site Live Reload server and debounced file watcher.
     pub livereload: crate::livereload::LiveReloadManager,
     /// §178: the running certificate page for phones, if any.
@@ -350,6 +352,7 @@ impl Inner {
             php_upgrade: Mutex::new(HashMap::new()),
             dump_servers: Mutex::new(HashMap::new()),
             adminer_server: Mutex::new(None),
+            adminer_env_hash: Mutex::new(None),
             livereload: crate::livereload::LiveReloadManager::new(),
             ca_share: Mutex::new(None),
             mdns: Mutex::new(None),

@@ -17,6 +17,7 @@ import {
   evaluateNotificationConditions,
   notify,
   resolveNotificationByKey,
+  resolveNotificationsByPrefix,
   resolveNotificationsForService,
 } from '@/lib/notify'
 import {
@@ -1534,6 +1535,10 @@ export function handleBeforeCommand(command: CoreCommand) {
     }
 
     // 5. Start service
+    case 'free_port': {
+      resolveNotificationsByPrefix(`port-free-failed:${command.port}`)
+      break
+    }
     case 'start_service': {
       // If starting a web server, other running web servers may be re-evaluated
       setServiceIntent(command.id, 'running', { inFlightDelta: 1, starting: true })
@@ -1624,6 +1629,10 @@ export function handleCommandSuccess(command: CoreCommand, response: CoreRespons
       }
       break
     }
+    case 'free_port': {
+      resolveNotificationsByPrefix(`port-free-failed:${command.port}`)
+      break
+    }
     case 'start_service':
     case 'restart_service': {
       finishServiceCommandHold(command.id, true)
@@ -1699,6 +1708,45 @@ export function handleCommandSuccess(command: CoreCommand, response: CoreRespons
           isWebCurrentlyRunning = true
           evaluateNotificationConditions()
           emitStateChange()
+        } else if (command.type === 'apply_repair' && response.type === 'repair_report') {
+          const remainingIds = new Set(response.report.after.map((f) => f.id))
+          let unresolvedChanged = false
+          for (const id of [...unresolvedIssueIds]) {
+            if (!remainingIds.has(id)) {
+              unresolvedIssueIds.delete(id)
+              resolveNotificationByKey(`diagnostic:${id}`)
+              if (id.startsWith('service_unhealthy:')) {
+                resolveNotificationsForService(id.slice('service_unhealthy:'.length))
+              }
+              unresolvedChanged = true
+            }
+          }
+          if (unresolvedChanged) {
+            saveUnresolvedIssues()
+          }
+          for (const id of [...baselineIssueIds]) {
+            if (!remainingIds.has(id)) {
+              baselineIssueIds.delete(id)
+              resolveNotificationByKey(`diagnostic:${id}`)
+              if (id.startsWith('service_unhealthy:')) {
+                resolveNotificationsForService(id.slice('service_unhealthy:'.length))
+              }
+            }
+          }
+          if (!remainingIds.has('web_stopped')) {
+            resolveNotificationByKey('diagnostic:web_stopped')
+          }
+          if (!response.report.after.some((f) => f.id.startsWith('port_conflict:'))) {
+            resolveNotificationsByPrefix('diagnostic:port_conflict:')
+          }
+          if (response.report.after.length === 0) {
+            resolveNotificationsByPrefix('auto-fix:')
+          }
+          if (response.report.fixed > 0) {
+            void runCommand({ type: 'list_services' }).catch(() => null)
+          }
+          evaluateNotificationConditions()
+          emitStateChange()
         }
       }
       break
@@ -1735,6 +1783,10 @@ export function handleCommandError(command: CoreCommand, _error: Diagnostic) {
       for (const id of serviceIntents.keys()) {
         finishServiceCommandHold(id, false)
       }
+      break
+    }
+    case 'free_port': {
+      resolveNotificationsByPrefix(`port-free-failed:${command.port}`)
       break
     }
     case 'start_service':
@@ -2023,6 +2075,16 @@ export function evaluateDiagnosticsScan(findings: Finding[], healthProblems: Hea
     }
   }
 
+  if (!currentActiveIds.has('web_stopped')) {
+    resolveNotificationByKey('diagnostic:web_stopped')
+  }
+  if (!activeBarFindings.some((f) => f.id.startsWith('port_conflict:'))) {
+    resolveNotificationsByPrefix('diagnostic:port_conflict:')
+  }
+  if (activeBarFindings.length === 0) {
+    resolveNotificationsByPrefix('auto-fix:')
+  }
+
   // Filter findings eligible to create a diagnostics notification
   const eligibleFindings = activeBarFindings.filter((f) => {
     if (isStateOnlyStoppedFinding(f.id)) return false
@@ -2150,8 +2212,16 @@ export function initDiagnosticsNotificationMonitor() {
     // Safe problems fixed automatically (the desktop toast may be silenced by Windows).
     void listen<{ ok: boolean; problem: string; detail: string }>('ols:auto-fix-result', (event) => {
       const r = event.payload
-      if (r.ok) notify.success(`Fixed: ${r.problem}`)
-      else notify.error(`Automatic fix failed: ${r.problem}`, { details: r.detail })
+      if (r.ok) {
+        resolveNotificationByKey(`auto-fix:${r.problem}`)
+        notify.success(`Fixed: ${r.problem}`)
+      } else {
+        notify.error(`Automatic fix failed: ${r.problem}`, {
+          id: `auto-fix:${r.problem}`,
+          conditionKey: `auto-fix:${r.problem}`,
+          details: r.detail,
+        })
+      }
       requestDiagnosticsRescan()
     })
 

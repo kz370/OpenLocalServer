@@ -751,7 +751,7 @@ function ServicesWidget({
               </div>
 
               {!isCollapsed && (
-                <div>
+                <div className="dashboard-services-grid">
                   {group.services.map((s) => {
                     const serviceStatus = getServiceLifecycleState(s, serviceStatuses)
                     const isStarting =
@@ -776,7 +776,7 @@ function ServicesWidget({
                     return (
                       <div
                         key={s.id}
-                        className="grid grid-cols-[1fr_auto_minmax(64px,auto)_138px] items-center gap-2 px-3 h-10 border-t border-border/60 transition-colors hover:bg-muted/25 min-w-0 select-none"
+                        className="dashboard-service-row grid grid-cols-[1fr_auto_minmax(48px,auto)_138px] items-center gap-2 px-3 h-10 border-t border-border/60 transition-colors hover:bg-muted/25 min-w-0 select-none"
                       >
                         {/* Col 1: Icon + Name */}
                         <div className="flex items-center gap-2.5 min-w-0">

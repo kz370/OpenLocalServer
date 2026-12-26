@@ -38,6 +38,16 @@ export interface NumberInputProps extends Omit<React.InputHTMLAttributes<HTMLInp
  */
 const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
   ({ className, value, onChange, min, max, step = 1, label = 'value', id, disabled, ...props }, ref) => {
+    const inputRef = React.useRef<HTMLInputElement | null>(null)
+    const setRefs = React.useCallback(
+      (node: HTMLInputElement | null) => {
+        inputRef.current = node
+        if (typeof ref === 'function') ref(node)
+        else if (ref) ref.current = node
+      },
+      [ref],
+    )
+
     // The field keeps its own text while focused so a half-typed number is not
     // rewritten under the cursor; the number is parsed on every keystroke.
     const [text, setText] = React.useState(value === null ? '' : String(value))
@@ -66,6 +76,8 @@ const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
       onChange(Math.trunc(n))
     }
 
+    const bumpRef = React.useRef<(dir: 1 | -1) => void>(() => {})
+
     const bump = (dir: 1 | -1) => {
       if (disabled) return
       // Step from the number on screen, so the text, the value and the stepper
@@ -77,12 +89,25 @@ const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
       setText(String(next))
       onChange(next)
     }
+    bumpRef.current = bump
+
+    React.useEffect(() => {
+      const el = inputRef.current
+      if (!el || disabled) return
+      const onWheel = (e: WheelEvent) => {
+        if (document.activeElement !== el || e.deltaY === 0) return
+        e.preventDefault()
+        bumpRef.current(e.deltaY < 0 ? 1 : -1)
+      }
+      el.addEventListener('wheel', onWheel, { passive: false })
+      return () => el.removeEventListener('wheel', onWheel)
+    }, [disabled])
 
     return (
       <div className="relative inline-flex w-full min-w-0 items-center">
         <input
           id={id}
-          ref={ref}
+          ref={setRefs}
           type="text"
           inputMode="numeric"
           pattern="[0-9]*"

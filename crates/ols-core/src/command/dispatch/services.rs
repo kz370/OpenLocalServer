@@ -92,6 +92,9 @@ impl Core {
                         for s in &mut list {
                             s.sleeping = i.idle.is_sleeping(&s.id);
                         }
+                        if let Some(adminer) = i.adminer_service_status() {
+                            list.push(adminer);
+                        }
                         list
                     },
                 }),
@@ -128,6 +131,16 @@ impl Core {
                 }
                 C::StartService { id } => {
                     tracing::info!(command = "start_service", id = %id);
+                    if id == "adminer" {
+                        if i.start_adminer_if_installed()?.is_none() {
+                            return Err(CoreError::failed_fix(
+                                "Adminer is not installed",
+                                "The Adminer runtime has not been downloaded yet.",
+                                "Install Adminer from Runtimes or click Open in Adminer on the Databases page.",
+                            ));
+                        }
+                        return Ok(R::Ok);
+                    }
                     let auto_temp = i
                         .settings
                         .lock()
@@ -296,10 +309,18 @@ impl Core {
                 }
                 C::SetServicePort { id, port } => {
                     tracing::info!(command = "set_service_port", id = %id, port = ?port);
-                    i.services
+                    let default_port = i
+                        .services
                         .validate_custom_port(&id, port)
                         .map_err(CoreError::ServiceError)?;
+                    let target_port = port.unwrap_or(default_port);
                     let was_running = i.services.is_running(&id);
+                    let held_by_self =
+                        was_running && i.services.effective_port(&id) == Some(target_port);
+                    if !held_by_self && !crate::port::port_is_free(target_port) {
+                        let info = crate::port::inspect_port_conflict(target_port, &i.paths);
+                        return Err(CoreError::ServiceError(info.message));
+                    }
                     if was_running {
                         i.services.stop(&id).map_err(CoreError::ServiceError)?;
                     }
@@ -319,7 +340,9 @@ impl Core {
                     Ok(R::Ok)
                 }
                 C::StopService { id } => {
-                    if crate::web::SERVER_IDS.contains(&id.as_str()) {
+                    if id == "adminer" {
+                        i.stop_adminer_server();
+                    } else if crate::web::SERVER_IDS.contains(&id.as_str()) {
                         i.web.stop_server(&id);
                         i.services.clear_start_failure(&id);
                         crate::lan::reconcile(i);
@@ -338,6 +361,7 @@ impl Core {
                     i.stop_all_tunnels();
                     i.stop_all_workers();
                     i.web.stop();
+                    i.stop_adminer_server();
                     crate::lan::stop_all(i, false);
                     let mut failed = Vec::new();
                     for service in i.services.list() {

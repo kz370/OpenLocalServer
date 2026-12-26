@@ -42,7 +42,18 @@ export interface ProgressNotificationHandle {
   id: string
   update: (opts: { message?: string; statusText?: string; progress?: number | null }) => void
   success: (message: string, action?: NotificationAction) => void
-  error: (message: string, opts?: { details?: string | null; logSource?: string | null }) => void
+  error: (
+    message: string,
+    opts?: {
+      id?: string
+      conditionKey?: string
+      conditionKeys?: string[]
+      resolveWhen?: () => boolean
+      title?: string
+      details?: string | null
+      logSource?: string | null
+    },
+  ) => void
   dismiss: () => void
 }
 
@@ -515,6 +526,46 @@ export function resolveNotificationsForService(serviceId: string): boolean {
     }
   }
   for (const key of extraKeys) {
+    if (resolveNotificationByKey(key)) {
+      any = true
+    }
+  }
+  if (norm === 'nginx' || norm === 'apache' || norm === 'caddy') {
+    if (resolveNotificationByKey('diagnostic:web_stopped')) {
+      any = true
+    }
+    if (resolveNotificationsByPrefix('diagnostic:port_conflict:')) {
+      any = true
+    }
+  }
+  return any
+}
+
+/**
+ * Resolves every active toast or history entry whose `id` or `conditionKey` (or `conditionKeys`)
+ * starts with `prefix` (case-insensitive).
+ */
+export function resolveNotificationsByPrefix(prefix: string): boolean {
+  const norm = prefix.trim().toLowerCase()
+  if (!norm) return false
+  const keys = new Set<string>()
+  for (const item of [...toasts, ...history]) {
+    if (item.conditionKey && item.conditionKey.toLowerCase().startsWith(norm)) {
+      keys.add(item.conditionKey)
+    }
+    if (item.id && item.id.toLowerCase().startsWith(norm)) {
+      keys.add(item.id)
+    }
+    if (item.conditionKeys) {
+      for (const k of item.conditionKeys) {
+        if (k.toLowerCase().startsWith(norm)) {
+          keys.add(k)
+        }
+      }
+    }
+  }
+  let any = false
+  for (const key of keys) {
     if (resolveNotificationByKey(key)) {
       any = true
     }

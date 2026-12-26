@@ -35,6 +35,7 @@ It is actively developed, so feedback, suggestions, and bug reports are very wel
 ## Contents
 
 - [Download](#-download)
+- [System Requirements](#-system-requirements)
 - [Tour](#-tour)
 - [Features](#-features)
   - [Version Manager (`ols-vm.exe`)](#-version-manager-ols-vmexe)
@@ -73,6 +74,24 @@ Grab the latest installer (`OLS-2.17.0-setup.exe`) from the [Releases page](http
 - **What ships in the installer:** The desktop app (`OLS.exe`), the standalone **Version Manager** (`ols-vm.exe`), the CLI (`olsc.exe`), the elevated helper service (`ols-helper.exe`), the MCP server (`ols-mcp.exe`), and the CPU limiter (`cpulimit.exe`).
 - **Runtimes are downloaded on demand:** The app itself does not bundle third-party runtimes or databases. You download only the runtimes (PHP, Node.js, Python), web servers (Nginx, Apache, Caddy), and databases (MariaDB, MySQL, PostgreSQL, MongoDB, Redis) you need with SHA-256 verification, or point OLS to existing installations already on your computer. If an automatic download fails or you are offline, see [Troubleshooting & Manual Runtimes](./docs/TROUBLESHOOTING.md).
 - **SmartScreen notice:** Until the installer binary is code-signed, Windows SmartScreen may display a warning. Click **More info**, then **Run anyway**.
+
+---
+
+## 💻 System Requirements
+
+| Component | Minimum | Recommended |
+|---|---|---|
+| **Operating System** | Windows 10 (64-bit, 1809+) | Windows 11 (64-bit) |
+| **Memory (RAM)** | 4 GB | 8 GB+ (for databases, workers, or Docker) |
+| **Disk Space** | ~200 MB for OLS | 2–5 GB+ (depends on runtimes and databases you install) |
+| **Display** | 1120 × 680 | 1280 × 720 or higher |
+| **Runtime** | Microsoft Edge WebView2 | Pre-installed on Windows 11 & modern Windows 10 (installed by setup if missing) |
+| **Privileges** | Standard Windows user | Administrator (UAC) only for helper install, `hosts`/CA trust, or freeing elevated ports |
+| **Internet** | Offline after setup | Required only to download runtimes, updates, tunnels, or Adminer plugins |
+
+**Optional dependencies:**
+- **Docker Desktop** — only needed if you use the **Docker** page.
+- **Visual C++ 2015–2022 Redistributable (x64)** — only needed by certain PHP, Apache, or database binaries on fresh Windows installs.
 
 ---
 

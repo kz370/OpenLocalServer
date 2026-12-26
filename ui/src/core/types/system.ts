@@ -274,6 +274,7 @@ export interface AdminerStatus {
   available_version: string | null
   running_url: string | null
   php_available: boolean
+  theme_compatible?: boolean
 }
 
 export interface AdminerPluginEntry {
@@ -292,6 +293,7 @@ export interface AdminerPluginsReport {
   plugins_dir: string
   adminer_version: string | null
   plugins: AdminerPluginEntry[]
+  theme_compatible?: boolean
 }
 
 export interface LoadMetrics {

@@ -71,6 +71,42 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     applyThemeToDom(tokens, options, resolvedTheme)
   }, [tokens, options, resolvedTheme])
 
+  // Persist resolved theme tokens so the loopback Adminer glassy theme mirrors the active app theme.
+  useEffect(() => {
+    if (getCurrentWindow().label !== 'main') return
+    const timer = window.setTimeout(() => {
+      void runCommand({
+        type: 'set_setting',
+        key: 'adminer.theme_tokens',
+        value: {
+          mode: resolvedTheme,
+          background: tokens.background,
+          foreground: tokens.foreground,
+          card: tokens.card,
+          cardForeground: tokens.cardForeground,
+          popover: tokens.popover,
+          primary: tokens.primary,
+          primaryForeground: tokens.primaryForeground,
+          secondary: tokens.secondary,
+          secondaryForeground: tokens.secondaryForeground,
+          muted: tokens.muted,
+          mutedForeground: tokens.mutedForeground,
+          accent: tokens.accent,
+          border: tokens.border,
+          input: tokens.input,
+          ring: tokens.ring,
+          sidebar: tokens.sidebar,
+          sidebarBorder: tokens.sidebarBorder,
+          destructive: tokens.destructive,
+          success: tokens.success,
+          warning: tokens.warning,
+          radius: options.radius,
+        },
+      }).catch(() => undefined)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [tokens, options.radius, resolvedTheme])
+
   // Synchronize tray & window chrome in Rust (only when light/dark actually flips)
   useEffect(() => {
     void emit('ols:theme', resolvedTheme).catch(() => undefined)

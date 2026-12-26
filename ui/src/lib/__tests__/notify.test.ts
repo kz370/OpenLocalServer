@@ -14,6 +14,7 @@ import {
   removeNotificationHistoryItem,
   resetNotificationsForTest,
   resolveNotificationByKey,
+  resolveNotificationsByPrefix,
   resolveNotificationsForService,
   subscribeNotificationHistory,
   subscribeNotifications,
@@ -416,4 +417,41 @@ test('resolving every service in a stop-all crash notification dismisses it with
   assert.ok(!visibleToasts.some((item) => item.id === toastId), 'grouped error toast should be dismissed')
   unsubscribeToasts()
   unsubscribeHistory()
+})
+
+test('resolveNotificationsByPrefix and resolveNotificationsForService clear port-free-failed and auto-fix errors', async () => {
+  resetNotificationsForTest()
+  let visibleToasts: NotificationItem[] = []
+  let history: NotificationItem[] = []
+  const unsubToasts = subscribeNotifications((items) => {
+    visibleToasts = items
+  })
+  const unsubHistory = subscribeNotificationHistory((items) => {
+    history = items
+  })
+
+  const h = notify.progress('Freeing port 80', 'Waiting…')
+  h.error('Could not free port 80.', {
+    id: 'port-free-failed:80',
+    conditionKey: 'port-free-failed:80:nginx',
+    details: 'Port 80 is in use by nginx.exe (PID 27924).',
+  })
+  notify.error('Automatic fix failed: Missing .env', {
+    id: 'auto-fix:Missing .env',
+    conditionKey: 'auto-fix:Missing .env',
+  })
+
+  assert.equal(visibleToasts.length, 2)
+  assert.equal(getUnreadNotificationCount(), 2)
+
+  assert.equal(resolveNotificationsForService('nginx'), true)
+  assert.equal(resolveNotificationsByPrefix('auto-fix:'), true)
+  assert.equal(getUnreadNotificationCount(), 0)
+  assert.ok(history.every((item) => item.resolved))
+
+  await new Promise((r) => setTimeout(r, 250))
+  assert.equal(visibleToasts.length, 0)
+
+  unsubToasts()
+  unsubHistory()
 })

@@ -287,11 +287,12 @@ pub fn try_reap_own_ols_orphan(port: u16, paths: &AppPaths) -> Result<bool, Stri
     let Some(pid) = info.pid else {
         return Ok(false);
     };
+    let target_pid = resolve_kill_root_pid(pid);
     #[cfg(windows)]
     {
         let mut cmd =
             std::process::Command::new(crate::exec::windows_system_dir().join("taskkill.exe"));
-        cmd.args(["/F", "/T", "/PID", &pid.to_string()]);
+        cmd.args(["/F", "/T", "/PID", &target_pid.to_string()]);
         crate::exec::hide_window(&mut cmd);
         let Ok(output) = cmd.output() else {
             return Ok(false);
@@ -309,6 +310,7 @@ pub fn try_reap_own_ols_orphan(port: u16, paths: &AppPaths) -> Result<bool, Stri
             tracing::info!(
                 port,
                 pid,
+                target_pid,
                 process = ?info.process_name,
                 "automatically closed orphaned OLS process owned by current user"
             );
@@ -318,7 +320,7 @@ pub fn try_reap_own_ols_orphan(port: u16, paths: &AppPaths) -> Result<bool, Stri
     }
     #[cfg(not(windows))]
     {
-        let _ = pid;
+        let _ = (pid, target_pid);
         Ok(false)
     }
 }
@@ -348,6 +350,7 @@ pub fn free_port(port: u16, paths: &AppPaths) -> Result<(), String> {
     let pid = info.pid.ok_or_else(|| {
         format!("Could not identify the process using port {port}. Use the next available port instead.")
     })?;
+    let target_pid = resolve_kill_root_pid(pid);
 
     #[cfg(windows)]
     {
@@ -356,29 +359,96 @@ pub fn free_port(port: u16, paths: &AppPaths) -> Result<(), String> {
             "/F".to_string(),
             "/T".to_string(),
             "/PID".to_string(),
-            pid.to_string(),
+            target_pid.to_string(),
         ];
         // Always elevate via UAC (`runas`) so closing another app requires explicit admin approval.
         // If elevation is cancelled or fails, the process is left running and the error is returned.
         crate::elevate::run_elevated_command(&taskkill, &args)?;
         let deadline = Instant::now() + Duration::from_secs(3);
-        while Instant::now() < deadline && !port_is_free(port) {
-            std::thread::sleep(Duration::from_millis(100));
+        while Instant::now() < deadline {
+            if port_is_free(port) {
+                // Re-check after a short settle so a respawning worker cannot pass a transient gap.
+                std::thread::sleep(Duration::from_millis(150));
+                if port_is_free(port) {
+                    invalidate_port_cache(port);
+                    return Ok(());
+                }
+            } else {
+                std::thread::sleep(Duration::from_millis(100));
+            }
         }
         invalidate_port_cache(port);
         if port_is_free(port) {
             Ok(())
         } else {
             Err(format!(
-                "Port {port} is still in use after attempting to close PID {pid}."
+                "Port {port} is still in use after attempting to close PID {target_pid}."
             ))
         }
     }
     #[cfg(not(windows))]
     {
-        let _ = pid;
+        let _ = (pid, target_pid);
         Err("Freeing ports via UAC elevation is only implemented on Windows.".into())
     }
+}
+
+fn normalize_exe_path(path: &Path) -> String {
+    path.to_string_lossy()
+        .replace('/', "\\")
+        .to_ascii_lowercase()
+}
+
+fn same_executable_and_owner(
+    child_exe: &str,
+    child_owner: Option<&str>,
+    parent_exe: &Path,
+    parent_owner: Option<&str>,
+) -> bool {
+    if normalize_exe_path(parent_exe) != child_exe {
+        return false;
+    }
+    match (child_owner, parent_owner) {
+        (Some(co), Some(po)) => co.eq_ignore_ascii_case(po),
+        _ => true,
+    }
+}
+
+/// Walks up the parent process chain while the parent runs the exact same executable
+/// (e.g. Nginx master -> worker or Apache monitor -> child), so `taskkill /F /T` stops
+/// the master process too instead of letting it immediately respawn a new worker.
+fn resolve_kill_root_pid(pid: u32) -> u32 {
+    let Some(target_exe) = process_exe_path(pid) else {
+        return pid;
+    };
+    let target_exe_norm = normalize_exe_path(&target_exe);
+    let target_owner = process_owner(pid);
+    let self_pid = std::process::id();
+
+    let mut curr = pid;
+    let mut visited = std::collections::HashSet::from([pid]);
+    for _ in 0..8 {
+        let Some(parent) = process_parent_pid(curr) else {
+            break;
+        };
+        if parent <= 4 || parent == self_pid || !visited.insert(parent) {
+            break;
+        }
+        let Some(parent_exe) = process_exe_path(parent) else {
+            break;
+        };
+        let parent_owner = process_owner(parent);
+        if !same_executable_and_owner(
+            &target_exe_norm,
+            target_owner.as_deref(),
+            &parent_exe,
+            parent_owner.as_deref(),
+        ) {
+            break;
+        }
+        curr = parent;
+    }
+    curr
 }
 
 fn process_parent_pid(pid: u32) -> Option<u32> {
@@ -885,5 +955,33 @@ mod tests {
         assert_ne!(next, skip);
         assert!(port_is_free(next));
         drop(p1);
+    }
+
+    #[test]
+    fn same_executable_and_owner_guards_parent_walk() {
+        assert!(same_executable_and_owner(
+            "c:\\ols\\nginx.exe",
+            Some("khaledz"),
+            Path::new("C:/OLS/nginx.exe"),
+            Some("KHALEDZ"),
+        ));
+        assert!(!same_executable_and_owner(
+            "c:\\ols\\nginx.exe",
+            Some("khaledz"),
+            Path::new("C:\\Windows\\System32\\cmd.exe"),
+            Some("khaledz"),
+        ));
+        assert!(!same_executable_and_owner(
+            "c:\\ols\\nginx.exe",
+            Some("khaledz"),
+            Path::new("C:\\OLS\\nginx.exe"),
+            Some("otheruser"),
+        ));
+    }
+
+    #[test]
+    fn resolve_kill_root_pid_does_not_climb_into_different_parent_executable() {
+        let me = std::process::id();
+        assert_eq!(resolve_kill_root_pid(me), me);
     }
 }

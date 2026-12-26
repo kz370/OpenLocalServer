@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { open } from '@tauri-apps/plugin-dialog'
-import { ArrowUpCircle, ArrowUpRight, Bell, BellOff, Bug, Check, Download, FolderSearch, Pause, Play, Puzzle, Search, Settings2, Square, Trash2, X } from 'lucide-react'
+import { AlertTriangle, ArrowUpCircle, ArrowUpRight, Bell, BellOff, Bug, Check, Download, FolderSearch, Pause, Play, Plus, Puzzle, Search, Settings2, Square, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import vmIcon from '@/version-manager/vm-icon.png'
 import { findPatchUpdates } from '@/version-manager/api'
@@ -139,7 +139,43 @@ export function RuntimesPage() {
   const [customLabel, setCustomLabel] = useState('')
   const [extVersion, setExtVersion] = useState<string | null>(null)
   const [xdebugVersion, setXdebugVersion] = useState<string | null>(null)
+  const [addRuntimeOpen, setAddRuntimeOpen] = useState(false)
+  const [addRuntimeBusy, setAddRuntimeBusy] = useState<
+    'scan-picking' | 'scan-dialog-open' | 'scanning' | 'locate-picking' | 'locate-dialog-open' | 'locating' | null
+  >(null)
+  const pickerPendingRef = useRef(false)
   const [adminerPluginsOpen, setAdminerPluginsOpen] = useState(false)
+
+  useEffect(() => {
+    if (
+      addRuntimeBusy !== 'scan-picking' &&
+      addRuntimeBusy !== 'locate-picking' &&
+      addRuntimeBusy !== 'scan-dialog-open' &&
+      addRuntimeBusy !== 'locate-dialog-open'
+    ) {
+      return
+    }
+    const onBlur = () => {
+      setAddRuntimeBusy((cur) =>
+        cur === 'scan-picking'
+          ? 'scan-dialog-open'
+          : cur === 'locate-picking'
+            ? 'locate-dialog-open'
+            : cur,
+      )
+    }
+    const onFocus = () => {
+      setAddRuntimeBusy((cur) =>
+        cur === 'scan-dialog-open' || cur === 'locate-dialog-open' ? null : cur,
+      )
+    }
+    window.addEventListener('blur', onBlur)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.removeEventListener('blur', onBlur)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [addRuntimeBusy])
   const [hiddenUpdates, setHiddenUpdates] = useState<string[]>(hiddenUpdatesCache.get)
 
   useEffect(() => {
@@ -304,31 +340,51 @@ export function RuntimesPage() {
 
   const addCustomInstall = () =>
     guarded(async () => {
-      const picked = await open({
-        multiple: false,
-        directory: false,
-        title: `Locate ${customId}${customLabel ? ` ${customLabel}` : ''}`,
-        filters: [{ name: 'Executable', extensions: ['exe'] }],
-      })
-      if (!picked || Array.isArray(picked)) return
-      await runCommand({ type: 'set_custom_install', id: customId, label: customLabel, path: picked })
-      setCustomLabel('')
-      await refresh()
+      if (addRuntimeBusy || pickerPendingRef.current) return
+      pickerPendingRef.current = true
+      setAddRuntimeBusy('locate-picking')
+      try {
+        const picked = await open({
+          multiple: false,
+          directory: false,
+          title: `Locate ${customId}${customLabel ? ` ${customLabel}` : ''}`,
+          filters: [{ name: 'Executable', extensions: ['exe'] }],
+        })
+        if (!picked || Array.isArray(picked)) return
+        setAddRuntimeBusy('locating')
+        await runCommand({ type: 'set_custom_install', id: customId, label: customLabel, path: picked })
+        setCustomLabel('')
+        setAddRuntimeOpen(false)
+        await refresh()
+      } finally {
+        pickerPendingRef.current = false
+        setAddRuntimeBusy(null)
+      }
     })
 
   const scanPhpFolder = () =>
     guarded(async () => {
-      const picked = await open({ directory: true, multiple: false, title: 'Folder containing your PHP versions' })
-      if (!picked || Array.isArray(picked)) return
-      const res = await runCommand({ type: 'scan_php_folder', dir: picked })
-      if (res.type === 'php_scan') {
-        if (res.found.length === 0) {
-          notify.warning('No PHP installs found there. A PHP folder needs both php.exe and php-cgi.exe.')
-        } else {
-          notify.success(`Added ${res.found.length} PHP version${res.found.length === 1 ? '' : 's'}: ${res.found.map((f) => f.version).join(', ')}`)
+      if (addRuntimeBusy || pickerPendingRef.current) return
+      pickerPendingRef.current = true
+      setAddRuntimeBusy('scan-picking')
+      try {
+        const picked = await open({ directory: true, multiple: false, title: 'Folder containing your PHP versions' })
+        if (!picked || Array.isArray(picked)) return
+        setAddRuntimeBusy('scanning')
+        const res = await runCommand({ type: 'scan_php_folder', dir: picked })
+        if (res.type === 'php_scan') {
+          if (res.found.length === 0) {
+            notify.warning('No PHP installs found there. A PHP folder needs both php.exe and php-cgi.exe.')
+          } else {
+            notify.success(`Added ${res.found.length} PHP version${res.found.length === 1 ? '' : 's'}: ${res.found.map((f) => f.version).join(', ')}`)
+            setAddRuntimeOpen(false)
+          }
         }
+        await refresh()
+      } finally {
+        pickerPendingRef.current = false
+        setAddRuntimeBusy(null)
       }
-      await refresh()
     })
 
   const removeCustomInstall = (entry: CustomInstall) =>
@@ -875,69 +931,42 @@ export function RuntimesPage() {
     <PageLayout
       mode="list"
       header={
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h1 className="text-xl font-semibold tracking-tight">Runtimes</h1>
           <p className="max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
             Languages, databases, and servers managed by OpenLocalServer. Every version runs from its own directory with vendor SHA-256 integrity verification.
           </p>
         </div>
-        {showVmOnRuntimes && (
+        <div className="flex shrink-0 items-center gap-2">
           <Button
-            size="sm"
-            variant="outline"
-            className="h-9 shrink-0 gap-2 rounded-lg"
-            onClick={() => void invoke('open_version_manager').catch(() => undefined)}
-            title="Open OLS Version Manager in a separate window"
+            className="h-9 shrink-0 gap-1.5 rounded-lg px-3.5 text-sm font-medium shadow-sm"
+            onClick={() => {
+              setError(null)
+              setAddRuntimeOpen(true)
+            }}
           >
-            <img src={vmIcon} alt="" className="size-4 rounded-full" aria-hidden />
-            <span>Version Manager</span>
-            <ArrowUpRight className="size-3.5 text-muted-foreground" />
+            <Plus className="size-4" />
+            <span>Add runtime</span>
           </Button>
-        )}
+          {showVmOnRuntimes && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-9 shrink-0 gap-2 rounded-lg"
+              onClick={() => void invoke('open_version_manager').catch(() => undefined)}
+              title="Open OLS Version Manager in a separate window"
+            >
+              <img src={vmIcon} alt="" className="size-4 rounded-full" aria-hidden />
+              <span>Version Manager</span>
+              <ArrowUpRight className="size-3.5 text-muted-foreground" />
+            </Button>
+          )}
+        </div>
       </div>
       }
       toolbar={
       <div className="flex flex-col gap-3">
-      <div className="@container rounded-xl border border-border/60 bg-card/40 px-3 py-2.5">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <div className="min-w-48 flex-1">
-            <h2 className="text-sm font-semibold leading-none">Add a runtime</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Scan an existing install or register one executable.</p>
-          </div>
-          <Button size="sm" variant="outline" className="h-8 shrink-0 text-sm" onClick={scanPhpFolder} title="Scan a folder for installed runtimes. Adds every PHP version found in the folder you pick">
-            <FolderSearch /> Scan folder
-          </Button>
-          <div className="hidden h-6 w-px shrink-0 bg-border @2xl:block" role="separator" aria-orientation="vertical" />
-          <div className="flex w-full min-w-0 items-center gap-2 @2xl:w-auto">
-            <span className="hidden shrink-0 text-xs text-muted-foreground @4xl:inline">Single executable</span>
-            <Select
-              aria-label="Executable runtime"
-              value={customId}
-              onChange={(e) => setCustomId(e.target.value)}
-              className="w-[92px] shrink-0"
-              triggerClassName="h-8 text-sm px-2.5"
-            >
-              {LOCATABLE.map((id) => (
-                <option key={id} value={id}>
-                  {id}
-                </option>
-              ))}
-            </Select>
-            <Input
-              aria-label="Executable version"
-              value={customLabel}
-              onChange={(e) => setCustomLabel(e.target.value)}
-              placeholder="Version (e.g. 8.1.2)"
-              className="h-8 min-w-28 flex-1 text-sm @2xl:w-44 @2xl:flex-none"
-            />
-            <Button size="sm" variant="secondary" className="h-8 shrink-0 text-sm" onClick={addCustomInstall}>
-              <FolderSearch /> Locate
-            </Button>
-          </div>
-        </div>
-      </div>
-
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-muted/40 p-1">
           <button
@@ -1029,13 +1058,13 @@ export function RuntimesPage() {
       )}
 
       <ScrollableList resetKey={`${filter}:${search}`} overlay={loading && <RuntimeProgress />}>
-      <Table className="table-fixed" wrapperClassName={cn('overflow-visible rounded-none border-0 bg-transparent transition-opacity', loading && 'opacity-90')}>
+      <Table className="table-fixed" wrapperClassName={cn('@container/runtimes overflow-visible rounded-none border-0 bg-transparent transition-opacity', loading && 'opacity-90')}>
         <TableHeader sticky>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="h-9 w-[22%] text-[11px] font-medium uppercase tracking-wider">Runtime</TableHead>
-            <TableHead className="h-9 w-[28%] text-[11px] font-medium uppercase tracking-wider">Installed</TableHead>
-            <TableHead className="h-9 w-[22%] text-[11px] font-medium uppercase tracking-wider">Status</TableHead>
-            <TableHead className="h-9 text-right text-[11px] font-medium uppercase tracking-wider">Actions</TableHead>
+            <TableHead className="h-9 w-[26%] text-[11px] font-medium uppercase tracking-wider @[920px]/runtimes:w-[20%]">Runtime</TableHead>
+            <TableHead className="h-9 w-[29%] text-[11px] font-medium uppercase tracking-wider @[920px]/runtimes:w-[23%]">Installed</TableHead>
+            <TableHead className="h-9 w-[25%] text-[11px] font-medium uppercase tracking-wider @[920px]/runtimes:w-[19%]">Status</TableHead>
+            <TableHead className="h-9 w-[20%] text-right text-[11px] font-medium uppercase tracking-wider @[920px]/runtimes:w-[38%]">Actions</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -1191,66 +1220,103 @@ export function RuntimesPage() {
                   </div>
                 </TableCell>
                 <TableCell className="py-3 text-right align-middle">
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    {status.statusKind === 'update_available' && status.targetUpdateVersion && !hiddenUpdatesSet.has(g.id) && (() => {
-                      const updateVersion = status.targetUpdateVersion
-                      const isMajor = status.isMajorUpgrade
-                      const updateKey = `${g.id}@${updateVersion}`
-                      const updateEvt = progress[updateKey]
-                      const isUpdating = pending.has(updateKey) || updateEvt?.kind === 'progress'
-                      return (
-                        <Button
-                          size="sm"
-                          disabled={isUpdating}
-                          className={cn(
-                            "h-8 px-3 text-xs font-medium shrink-0",
-                            isMajor && "border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 hover:text-amber-800 dark:hover:text-amber-200 shadow-sm"
+                  {(() => {
+                    const showUpdate =
+                      status.statusKind === 'update_available' &&
+                      Boolean(status.targetUpdateVersion) &&
+                      !hiddenUpdatesSet.has(g.id)
+                    const updateVersion = status.targetUpdateVersion ?? ''
+                    const isMajor = status.isMajorUpgrade
+                    const updateKey = `${g.id}@${updateVersion}`
+                    const updateEvt = progress[updateKey]
+                    const isUpdating = showUpdate && (pending.has(updateKey) || updateEvt?.kind === 'progress')
+                    return (
+                      <div className="flex flex-col items-end gap-2 @[920px]/runtimes:gap-0">
+                        <div className="flex items-center justify-end gap-1.5 @[920px]/runtimes:gap-2">
+                          {g.id === 'adminer' && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:text-foreground @[920px]/runtimes:w-auto @[920px]/runtimes:gap-1.5 @[920px]/runtimes:px-2.5 @[920px]/runtimes:text-xs @[920px]/runtimes:font-normal"
+                              onClick={() => setAdminerPluginsOpen(true)}
+                              title="Customize Adminer theme, startup, port, rows per page, plugins, and drivers"
+                              aria-label="Customize Adminer"
+                            >
+                              <Puzzle className="size-3.5 shrink-0 opacity-80" />
+                              <span className="hidden @[920px]/runtimes:inline">Customize</span>
+                            </Button>
                           )}
-                          onClick={() => void handleUpdate(g, updateVersion, isMajor)}
-                          title={`Download and install ${g.name} ${updateVersion}`}
-                        >
-                          {isUpdating ? <Spinner className="size-3.5" /> : <Download className="size-3.5" />}
-                          <span>{isUpdating ? 'Updating…' : `Update to ${updateVersion}`}</span>
-                          {isMajor && !isUpdating && (
-                            <Badge variant="warning" className="ml-1 px-1 py-0 text-[9px] font-semibold uppercase leading-none">
-                              Major
-                            </Badge>
+                          {showUpdate && (
+                            <Button
+                              size="sm"
+                              disabled={isUpdating}
+                              className={cn(
+                                'h-8 w-8 shrink-0 whitespace-nowrap p-0 @[920px]/runtimes:w-auto @[920px]/runtimes:gap-1.5 @[920px]/runtimes:px-3 @[920px]/runtimes:text-xs @[920px]/runtimes:font-medium',
+                                isMajor && 'border border-amber-500/40 bg-amber-500/10 text-amber-700 shadow-sm hover:bg-amber-500/20 hover:text-amber-800 dark:text-amber-300 dark:hover:text-amber-200',
+                              )}
+                              onClick={() => void handleUpdate(g, updateVersion, isMajor)}
+                              title={isMajor ? `Major update: download and install ${g.name} ${updateVersion}` : `Download and install ${g.name} ${updateVersion}`}
+                              aria-label={isMajor ? `Major update ${g.name} to ${updateVersion}` : `Update ${g.name} to ${updateVersion}`}
+                            >
+                              {isUpdating ? (
+                                <Spinner className="size-3.5 shrink-0" />
+                              ) : isMajor ? (
+                                <>
+                                  <AlertTriangle className="size-3.5 shrink-0 @[920px]/runtimes:hidden" />
+                                  <Download className="hidden size-3.5 shrink-0 @[920px]/runtimes:inline" />
+                                </>
+                              ) : (
+                                <Download className="size-3.5 shrink-0" />
+                              )}
+                              <span className="hidden @[920px]/runtimes:inline">
+                                {isUpdating ? 'Updating…' : `Update ${updateVersion}`}
+                              </span>
+                              {isMajor && !isUpdating && (
+                                <Badge variant="warning" className="ml-0.5 hidden px-1 py-0 text-[9px] font-semibold uppercase leading-none @[920px]/runtimes:inline-flex">
+                                  Major
+                                </Badge>
+                              )}
+                            </Button>
                           )}
-                        </Button>
-                      )
-                    })()}
-                    {(status.totalInstalled > 0 || hiddenUpdatesSet.has(g.id)) && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="size-8 p-0 text-muted-foreground hover:text-foreground shrink-0"
-                        title={hiddenUpdatesSet.has(g.id) ? `Show update notices for ${g.name}` : `Hide update notices for ${g.name}`}
-                        aria-label={hiddenUpdatesSet.has(g.id) ? `Show update notices for ${g.name}` : `Hide update notices for ${g.name}`}
-                        onClick={() => void toggleRuntimeUpdatesHidden(g.id, !hiddenUpdatesSet.has(g.id))}
-                      >
-                        {hiddenUpdatesSet.has(g.id) ? <BellOff className="size-3.5 text-amber-500" /> : <Bell className="size-3.5 opacity-60" />}
-                      </Button>
-                    )}
-                    {g.id === 'adminer' && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 px-2.5 text-xs font-normal text-muted-foreground hover:text-foreground shrink-0"
-                        onClick={() => setAdminerPluginsOpen(true)}
-                        title="Install, enable, or import Adminer plugins and driver plugins"
-                      >
-                        <Puzzle className="size-3.5 opacity-70" /> Plugins
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="h-8 min-w-[90px] px-3 text-xs font-normal shrink-0"
-                      onClick={() => openVersions(g)}
-                    >
-                      <Settings2 className="size-3.5 opacity-70" /> Manage
-                    </Button>
-                  </div>
+                          {(status.totalInstalled > 0 || hiddenUpdatesSet.has(g.id)) ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="size-8 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+                              title={hiddenUpdatesSet.has(g.id) ? `Show update notices for ${g.name}` : `Hide update notices for ${g.name}`}
+                              aria-label={hiddenUpdatesSet.has(g.id) ? `Show update notices for ${g.name}` : `Hide update notices for ${g.name}`}
+                              onClick={() => void toggleRuntimeUpdatesHidden(g.id, !hiddenUpdatesSet.has(g.id))}
+                            >
+                              {hiddenUpdatesSet.has(g.id) ? <BellOff className="size-3.5 text-amber-500" /> : <Bell className="size-3.5 opacity-60" />}
+                            </Button>
+                          ) : (
+                            <span aria-hidden className="size-8 shrink-0" />
+                          )}
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="h-8 w-8 shrink-0 p-0 @[920px]/runtimes:w-auto @[920px]/runtimes:min-w-[90px] @[920px]/runtimes:gap-1.5 @[920px]/runtimes:px-3 @[920px]/runtimes:text-xs @[920px]/runtimes:font-normal"
+                            onClick={() => openVersions(g)}
+                            title={`Manage ${g.name} versions`}
+                            aria-label={`Manage ${g.name}`}
+                          >
+                            <Settings2 className="size-3.5 shrink-0 opacity-80" />
+                            <span className="hidden @[920px]/runtimes:inline">Manage</span>
+                          </Button>
+                        </div>
+                        {showUpdate && (
+                          <span
+                            className={cn(
+                              'whitespace-nowrap text-[11px] font-medium leading-none tabular-nums @[920px]/runtimes:hidden',
+                              isMajor ? 'text-amber-600 dark:text-amber-400' : 'text-primary',
+                            )}
+                          >
+                            {isUpdating ? 'Updating…' : `${updateVersion} available`}
+                          </span>
+                        )}
+                      </div>
+                    )
+                  })()}
                 </TableCell>
               </TableRow>
             )
@@ -1501,9 +1567,9 @@ export function RuntimesPage() {
                     variant="outline"
                     className="h-7 gap-1.5 px-2.5 text-xs font-normal"
                     onClick={() => setAdminerPluginsOpen(true)}
-                    title="Plugins & drivers live outside version folders so they stay enabled when updating Adminer"
+                    title="Customize theme, startup, port, rows per page, plugins, and drivers (kept across Adminer updates)"
                   >
-                    <Puzzle className="size-3.5 opacity-70" /> Plugins &amp; drivers
+                    <Puzzle className="size-3.5 opacity-70" /> Customize
                   </Button>
                 )}
                 <Badge variant="secondary" className="shrink-0 rounded-full px-2 text-[11px] font-normal text-muted-foreground">{installedRows.length} {installedRows.length === 1 ? 'version' : 'versions'}</Badge>
@@ -1577,6 +1643,139 @@ export function RuntimesPage() {
         </div>}
       </Dialog>
 
+      <Dialog
+        open={addRuntimeOpen}
+        onClose={() => {
+          if (!addRuntimeBusy) setAddRuntimeOpen(false)
+        }}
+        title="Add a runtime"
+        description="Scan an existing folder of PHP installs or register a single executable."
+        footer={
+          <Button variant="ghost" disabled={addRuntimeBusy !== null} onClick={() => setAddRuntimeOpen(false)}>
+            Close
+          </Button>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-border/70 bg-muted/20 p-3.5">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-foreground">Scan a folder</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Detects and adds every PHP version inside a folder you pick.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 shrink-0 gap-1.5 text-xs"
+              disabled={addRuntimeBusy !== null}
+              onClick={scanPhpFolder}
+              title="Scan a folder for installed runtimes. Adds every PHP version found in the folder you pick"
+            >
+              {addRuntimeBusy === 'scan-picking' || addRuntimeBusy === 'scanning' ? (
+                <Spinner className="size-3.5" />
+              ) : (
+                <FolderSearch className="size-3.5" />
+              )}
+              <span>
+                {addRuntimeBusy === 'scan-picking'
+                  ? 'Opening…'
+                  : addRuntimeBusy === 'scan-dialog-open'
+                    ? 'Selecting…'
+                    : addRuntimeBusy === 'scanning'
+                      ? 'Scanning…'
+                      : 'Scan folder'}
+              </span>
+            </Button>
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-lg border border-border/70 bg-muted/20 p-3.5">
+            <div>
+              <p className="text-sm font-medium text-foreground">Register a single executable</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Point directly to an existing runtime executable on your machine.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                aria-label="Executable runtime"
+                value={customId}
+                disabled={addRuntimeBusy !== null}
+                onChange={(e) => setCustomId(e.target.value)}
+                className="w-[112px] shrink-0"
+                triggerClassName="h-8 text-sm px-2.5"
+              >
+                {LOCATABLE.map((id) => (
+                  <option key={id} value={id}>
+                    {id}
+                  </option>
+                ))}
+              </Select>
+              <Input
+                aria-label="Executable version"
+                value={customLabel}
+                disabled={addRuntimeBusy !== null}
+                onChange={(e) => setCustomLabel(e.target.value)}
+                placeholder="Version (e.g. 8.1.2)"
+                className="h-8 min-w-36 flex-1 text-sm"
+              />
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-8 shrink-0 gap-1.5 text-xs"
+                disabled={addRuntimeBusy !== null}
+                onClick={addCustomInstall}
+              >
+                {addRuntimeBusy === 'locate-picking' || addRuntimeBusy === 'locating' ? (
+                  <Spinner className="size-3.5" />
+                ) : (
+                  <FolderSearch className="size-3.5" />
+                )}
+                <span>
+                  {addRuntimeBusy === 'locate-picking'
+                    ? 'Opening…'
+                    : addRuntimeBusy === 'locate-dialog-open'
+                      ? 'Selecting…'
+                      : addRuntimeBusy === 'locating'
+                        ? 'Adding…'
+                        : 'Locate'}
+                </span>
+              </Button>
+            </div>
+          </div>
+
+          {addRuntimeBusy && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              {(addRuntimeBusy === 'scan-dialog-open' || addRuntimeBusy === 'locate-dialog-open') ? (
+                <FolderSearch className="size-3.5 shrink-0 opacity-70" />
+              ) : (
+                <Spinner className="size-3.5 shrink-0" />
+              )}
+              <span>
+                {addRuntimeBusy === 'scan-picking'
+                  ? 'Opening folder picker…'
+                  : addRuntimeBusy === 'scan-dialog-open'
+                    ? 'Waiting for folder selection…'
+                    : addRuntimeBusy === 'scanning'
+                      ? 'Scanning selected folder for PHP versions…'
+                      : addRuntimeBusy === 'locate-picking'
+                        ? 'Opening file picker…'
+                        : addRuntimeBusy === 'locate-dialog-open'
+                          ? 'Waiting for file selection…'
+                          : `Adding ${customId}${customLabel ? ` ${customLabel}` : ''}…`}
+              </span>
+            </div>
+          )}
+
+          {error && (
+            <div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs">
+              <p className="font-medium text-destructive">{error.problem}</p>
+              <p className="mt-0.5 text-muted-foreground">{error.cause}</p>
+            </div>
+          )}
+        </div>
+      </Dialog>
+
       <PhpExtensionsDialog key={extVersion ?? ''} version={extVersion} onClose={() => setExtVersion(null)} />
       <XdebugDialog key={'x' + (xdebugVersion ?? '')} version={xdebugVersion} onClose={() => setXdebugVersion(null)} />
       <AdminerPluginsDialog
@@ -1604,7 +1803,7 @@ export function RuntimesPage() {
         }}
       />
 
-      {error && !managedGroup && (
+      {error && !managedGroup && !addRuntimeOpen && (
         <Card className="border-destructive/40 bg-destructive/5">
           <CardHeader>
             <CardTitle className="text-destructive">{error.problem}</CardTitle>

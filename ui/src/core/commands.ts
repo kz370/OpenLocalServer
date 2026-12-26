@@ -13,6 +13,7 @@ export type CoreCommand =
   | { type: 'set_setting'; key: string; value: unknown }
   | { type: 'get_secret'; key: string }
   | { type: 'set_secret'; key: string; value: string }
+  | { type: 'delete_secret'; key: string }
   | { type: 'start_process'; spec: ProcessSpec }
   | { type: 'stop_process'; id: ProcessId }
   | { type: 'list_processes' }

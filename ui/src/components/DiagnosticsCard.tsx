@@ -224,6 +224,10 @@ export function DiagnosticsCard({
 
   async function fixAll() {
     const res = await runCommand({ type: 'apply_repair', project_id: null, ids: [], confirm_destructive: false })
+    await Promise.all([
+      scan().catch(() => undefined),
+      onRefresh ? onRefresh().catch(() => undefined) : Promise.resolve(),
+    ])
     if (res.type === 'repair_report') {
       const failed = res.report.steps.filter((s) => !s.ok)
       notify.batch({
@@ -233,10 +237,6 @@ export function DiagnosticsCard({
         failed: failed.length,
         failedItems: failed.map((s) => `${s.label}: ${s.detail}`),
       })
-    }
-    await scan()
-    if (onRefresh) {
-      await onRefresh().catch(() => undefined)
     }
   }
 

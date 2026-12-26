@@ -123,6 +123,18 @@ impl Core {
                     })
                 }
                 C::RestartService { id } => {
+                    if id == "adminer" {
+                        i.stop_adminer_server();
+                        std::thread::sleep(Duration::from_millis(400));
+                        if i.start_adminer_if_installed()?.is_none() {
+                            return Err(CoreError::failed_fix(
+                                "Adminer is not installed",
+                                "The Adminer runtime has not been downloaded yet.",
+                                "Install Adminer from Runtimes or Databases first.",
+                            ));
+                        }
+                        return Ok(R::Ok);
+                    }
                     if crate::web::SERVER_IDS.contains(&id.as_str()) {
                         // A web server is restarted by stopping it and re-applying its config.
                         i.services.stop(&id).map_err(CoreError::ServiceError)?;

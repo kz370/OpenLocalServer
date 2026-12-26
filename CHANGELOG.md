@@ -17,11 +17,39 @@ Feature release. Full notes: [`release-notes/v2.17.0.md`](./release-notes/v2.17.
 - **MySQL 8.4 LTS** runtime, supervised service (default port `3307`), and database management tab alongside MariaDB.
 - One-click **Laravel Reverb** setup in a project's **Workers** tab to wire `.env`, proxy WebSockets, and start the Reverb server.
 - Opt-in **Live reload** toggle in **Site Settings** to watch project files and refresh browser tabs or hot-swap CSS automatically.
-- Custom database/service port editing, hidden database tabs in **Databases**, and hidden update notices per app in **Runtimes**.
+- Custom database/service port editing with live availability checks and one-click free port suggestions.
+- Saved database credentials in Windows Credential Manager (masked with reveal and copy buttons) and automatic local sign-in for **Adminer**.
+- Drag-and-drop tab ordering, show/hide controls, and a **Sidebar** / **Top tabs** switch inside **Manage database tabs** in **Databases**.
+- In-place **Install plugin** / **Enable plugin** actions when **Adminer** needs the Redis or MongoDB driver plugin.
+- **Add runtime** header button and modal in **Runtimes** with live picker and scanning feedback, plus per-app hidden update notices.
+
+### Adminer & OLS Theme
+- Optional **Adminer** web database manager with a built-in **OLS theme** on by default (switch back to the classic look anytime in **Customize Adminer**).
+- Added **Adminer** to **Dashboard**, **Services**, and **Settings → Startup** with **Start with OLS**, configurable port (default `18080`), and safe limits on **Rows/page** (`10000`) and **Port** (`65535`).
+- Renamed **Plugins & Drivers** to **Customize**, keeping theme, startup, port, default rows/page, plugins, and drivers in one dialog.
+- Added an automatic compatibility check that pauses the OLS theme with a clear notice if a future major Adminer release changes its layout.
+- Added full RTL layout and **21-language** support (including Arabic, Persian, and Hebrew) for OLS-added Adminer controls, plus a centered login card with a dedicated **Port** field.
+- Added a grouped **Adminer ↗** titlebar shortcut alongside **Version Manager ↗** (toggleable in **Settings → Sidebar** and **Customize Adminer**).
+- Kept executed SQL queries, passwords, and login tokens out of Adminer URLs and browser history, and hid raw PHP warnings in the login sidebar.
+- Compared with Adminer's default theme, the **OLS theme** adds live-synced frosted glass colors with a subtle **OLS theme** caption, a centered login card with **Port**, grouped icon tabs (**View data**, **Query**, **Show structure**, **Alter table**, **New item**), a scrollable filterable sidebar opening **View data** directly, viewport-fitted tables with pinned headers and drag-resizable columns, instant per-column search, a single-row query bar, **Double-click** inline editing with an **Unsaved changes** comparison dialog (JSON formatted), an in-place row **Edit** modal and inline SQL bar, a centered icon footer with disabled buttons when nothing is selected, evenly spaced dropdown arrows, and **21-language** RTL-ready localization.
 
 ### Changed
-- Redesigned **Databases** engine cards with one-click copyable connection strings, a split launch menu with optional confirmation, and direct error-card navigation shortcuts.
+- Redesigned **Databases** with a vertical sidebar default, instant **Filter databases…** search, unified engine cards, copyable connection strings, clearer `Port <number>` edit buttons, and a streamlined **External tools** manager.
+- Updated **Dashboard → Services** to show uniform 2-column tiles in stacked window widths and grouped titlebar quick-launch buttons into one pill.
+- Updated database tool menus to show app icons, hide unavailable tools, match the button width, and improve dark-mode icon contrast.
+- Collapsed **Connect AI clients (1-click setup)** in **Settings → MCP** into one compact row with a status badge and **Configure clients** modal.
+- Added service icons next to every entry in **Settings → Startup** and improved **Customize Adminer** so only the plugin list scrolls while headers, filters, and search stay fixed.
+- Fixed long plugin integrity error messages overflowing the missing-driver dialog.
+- Moved saved database credentials into a read-only **Credentials** dialog with per-field inline editing and replaced the legacy SQL header selector with the unified split launcher.
+- Aligned **Runtimes** bell and manage icons across rows, automatically collapsing action buttons to compact icons in narrow windows.
+- Increased minimum window dimensions and enabled mouse-wheel stepping on focused number inputs.
 - Updated the User Manual and welcome page to list on-demand Adminer alongside desktop database tools.
+
+### Fixed
+- Fixed **Free port** leaving web servers running by closing parent processes together with their workers.
+- Fixed resolved port-conflict, service, and auto-fix notifications staying visible after the issue is fixed.
+- Fixed **View logs** links on database cards and stopped the **Manage database tabs** dialog from flickering when switching layouts.
+- Fixed the port-change dialog re-checking on background refreshes and kept **Reset to default** inside the dialog until you click **Save**.
 
 ## [2.16.0] — 2026-12-24
 
