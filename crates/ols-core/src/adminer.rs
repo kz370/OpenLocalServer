@@ -2455,7 +2455,14 @@ impl Inner {
             .unwrap_or_else(|| default_db_username(canonical).to_string())
     }
 
-    fn sync_adminer_theme_css(&self, serve_dir: &Path) {
+    pub(crate) fn sync_adminer_theme_if_present(&self) {
+        let serve_dir = self.paths.services_dir().join("adminer");
+        if serve_dir.join("index.php").is_file() {
+            self.sync_adminer_theme_css(&serve_dir);
+        }
+    }
+
+    pub(crate) fn sync_adminer_theme_css(&self, serve_dir: &Path) {
         const OLS_LOGO_PNG: &[u8] = include_bytes!("../../../src-tauri/icons/32x32.png");
         let css_path = serve_dir.join("ols-glassy.css");
         let logo_path = serve_dir.join("ols-logo.png");
@@ -2479,8 +2486,12 @@ impl Inner {
             .get("adminer.theme_tokens")
             .map(AdminerThemeTokens::from_json)
             .unwrap_or_default();
-        let _ = std::fs::write(&logo_path, OLS_LOGO_PNG);
-        let _ = std::fs::write(&css_path, render_glassy_css(&tokens));
+        if let Err(err) = std::fs::write(&logo_path, OLS_LOGO_PNG) {
+            tracing::warn!(error = %err, path = %logo_path.display(), "failed to write Adminer OLS logo");
+        }
+        if let Err(err) = std::fs::write(&css_path, render_glassy_css(&tokens)) {
+            tracing::warn!(error = %err, path = %css_path.display(), "failed to write Adminer OLS theme CSS");
+        }
     }
 
     fn ensure_adminer_server(&self, adminer_php: &Path) -> Result<u16, CoreError> {

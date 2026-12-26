@@ -129,6 +129,9 @@ impl Core {
                         value
                     };
                     i.settings.lock().unwrap().set(key.clone(), value.clone())?;
+                    if key == "adminer.theme" || key == "adminer.theme_tokens" {
+                        i.sync_adminer_theme_if_present();
+                    }
                     if let (Some(id), Some(version)) = (
                         key.strip_prefix("runtime.")
                             .and_then(|k| k.strip_suffix(".global")),

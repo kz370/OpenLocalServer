@@ -63,8 +63,8 @@ export function AdminerPluginsDialog({
       await runCommand({ type: 'set_setting', key: 'adminer.theme', value: next })
       setNotice(
         useOlsTheme
-          ? 'Using OLS theme for Adminer. Reopen Adminer from Databases to apply.'
-          : 'Using default Adminer theme. Reopen Adminer from Databases to apply.',
+          ? 'Using OLS theme for Adminer. Refresh your Adminer tab (F5) to apply.'
+          : 'Using default Adminer theme. Refresh your Adminer tab (F5) to apply.',
       )
     } catch (err) {
       const d = err as Diagnostic
