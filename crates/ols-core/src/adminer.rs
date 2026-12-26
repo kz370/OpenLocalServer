@@ -1495,7 +1495,7 @@ th.ols-cell-editing {{
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ols-primary) 50%, transparent);
 }}
 
-/* Unsaved inline-edit comparison modal (OLS theme only) */
+/* Modals (Edit row & Unsaved changes) with smooth zoom in/out animation */
 .ols-modal-backdrop {{
   position: fixed;
   inset: 0;
@@ -1507,6 +1507,16 @@ th.ols-cell-editing {{
   background: rgba(0, 0, 0, 0.56);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity 190ms cubic-bezier(0.16, 1, 0.3, 1);
+}}
+.ols-modal-backdrop.is-open {{
+  opacity: 1;
+}}
+.ols-modal-backdrop.is-closing {{
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: 150ms;
 }}
 .ols-modal {{
   width: 100%;
@@ -1520,6 +1530,26 @@ th.ols-cell-editing {{
   border-radius: calc(var(--ols-radius) + 4px);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
   overflow: hidden;
+  opacity: 0;
+  transform: scale(0.93) translateY(8px);
+  transform-origin: center center;
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}}
+.ols-modal-backdrop.is-open .ols-modal {{
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}}
+.ols-modal-backdrop.is-closing .ols-modal {{
+  opacity: 0;
+  transform: scale(0.94) translateY(6px);
+  transition-duration: 150ms;
+}}
+@media (prefers-reduced-motion: reduce) {{
+  .ols-modal-backdrop,
+  .ols-modal {{
+    transition: none !important;
+  }}
 }}
 .ols-modal.is-wide {{
   max-width: 820px;
@@ -1669,6 +1699,107 @@ th.ols-cell-editing {{
 .ols-modal-foot button.ols-btn-save:hover {{
   background: var(--ols-primary);
   filter: brightness(1.06);
+}}
+.ols-modal-foot .ols-modal-foot-left {{
+  margin-inline-end: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}}
+.ols-modal-foot .ols-modal-link {{
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ols-muted-fg);
+  background: transparent;
+  border: 1px solid transparent;
+  text-decoration: none !important;
+  border-radius: calc(var(--ols-radius) - 2px);
+}}
+.ols-modal-foot .ols-modal-link:hover {{
+  color: var(--ols-primary);
+  background: var(--ols-accent);
+  border-color: var(--ols-border);
+}}
+.ols-modal-close {{
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ols-muted-fg);
+  border-radius: calc(var(--ols-radius) - 2px);
+}}
+.ols-modal-close:hover {{
+  color: var(--fg);
+  background: var(--ols-accent);
+  border-color: var(--ols-border);
+}}
+.ols-modal-close svg {{
+  width: 15px;
+  height: 15px;
+}}
+.ols-edit-form table.layout {{
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+}}
+.ols-edit-form table.layout tr:not(:last-child) > th,
+.ols-edit-form table.layout tr:not(:last-child) > td {{
+  border-bottom: 1px solid color-mix(in srgb, var(--ols-border) 55%, transparent) !important;
+}}
+.ols-edit-form table.layout th {{
+  color: var(--ols-muted-fg);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  width: 1%;
+  padding: 9px 14px 9px 2px;
+  vertical-align: middle;
+}}
+.ols-edit-form table.layout td {{
+  padding: 8px 4px 8px 0;
+  vertical-align: middle;
+}}
+.ols-edit-form table.layout td.function {{
+  width: 1%;
+  white-space: nowrap;
+  padding-right: 8px;
+}}
+.ols-edit-form table.layout td > input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]),
+.ols-edit-form table.layout td > select {{
+  min-height: 30px;
+  width: 100%;
+  max-width: 100%;
+  font-size: 12.5px;
+}}
+.ols-edit-form table.layout td > textarea {{
+  width: 100%;
+  min-height: 76px;
+  font-size: 12.5px;
+  resize: vertical;
+}}
+.ols-edit-form > p:has(input[type="submit"]) {{
+  display: none !important;
+}}
+.ols-modal-status {{
+  padding: 18px 4px;
+  font-size: 13px;
+  color: var(--ols-muted-fg);
+  text-align: center;
 }}
 .ols-modal-foot .ols-modal-foot-left {{
   margin-inline-end: auto;
@@ -4109,6 +4240,34 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     }
   }
 
+  function showAnimatedModal(backdrop) {
+    document.body.appendChild(backdrop);
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        if (backdrop.dataset.olsClosing !== '1') {
+          backdrop.classList.add('is-open');
+        }
+      });
+    });
+  }
+
+  function hideAnimatedModal(backdrop, onDone) {
+    if (backdrop.dataset.olsClosing === '1') return;
+    backdrop.dataset.olsClosing = '1';
+    backdrop.classList.remove('is-open');
+    backdrop.classList.add('is-closing');
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var finish = function () {
+      backdrop.remove();
+      if (onDone) onDone();
+    };
+    if (reduce) {
+      finish();
+    } else {
+      setTimeout(finish, 160);
+    }
+  }
+
   function openRowEditModal(href) {
     var targetUrl = null;
     try {
@@ -4196,17 +4355,17 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     modal.appendChild(body);
     modal.appendChild(foot);
     backdrop.appendChild(modal);
-    document.body.appendChild(backdrop);
+    showAnimatedModal(backdrop);
 
     var closed = false;
     var adoptedForm = null;
     var postUrl = targetUrl.href;
 
-    var closeModal = function () {
+    var closeModal = function (onDone) {
       if (closed) return;
       closed = true;
       document.removeEventListener('keydown', onKey, true);
-      backdrop.remove();
+      hideAnimatedModal(backdrop, onDone);
     };
     var onKey = function (ke) {
       if (ke.key === 'Escape') {
@@ -4219,8 +4378,8 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
         submitAction(null);
       }
     };
-    closeBtn.addEventListener('click', closeModal);
-    cancelBtn.addEventListener('click', closeModal);
+    closeBtn.addEventListener('click', function () { closeModal(); });
+    cancelBtn.addEventListener('click', function () { closeModal(); });
     backdrop.addEventListener('click', function (be) {
       if (be.target === backdrop) closeModal();
     });
@@ -4654,14 +4813,17 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       if (saveIcon) saveBtn.appendChild(saveIcon);
       saveBtn.appendChild(document.createTextNode('Save'));
 
-      var closeModal = function (refocus) {
+      var closeModal = function (refocus, onDone) {
+        if (backdrop.dataset.olsClosing === '1') return;
         document.removeEventListener('keydown', onModalKey, true);
-        backdrop.remove();
-        modalOpen = false;
-        if (refocus && activeEdit && activeEdit.td.isConnected) {
-          var ed = editorInside(activeEdit.td);
-          if (ed && ed.focus) ed.focus();
-        }
+        hideAnimatedModal(backdrop, function () {
+          modalOpen = false;
+          if (refocus && activeEdit && activeEdit.td.isConnected) {
+            var ed = editorInside(activeEdit.td);
+            if (ed && ed.focus) ed.focus();
+          }
+          if (onDone) onDone();
+        });
       };
 
       var onModalKey = function (ke) {
@@ -4684,8 +4846,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
 
       keepBtn.addEventListener('click', function () { closeModal(true); });
       discardBtn.addEventListener('click', function () {
-        closeModal(false);
-        onDiscard();
+        closeModal(false, onDiscard);
       });
       saveBtn.addEventListener('click', function () {
         closeModal(false);
@@ -4703,7 +4864,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       modal.appendChild(body);
       modal.appendChild(foot);
       backdrop.appendChild(modal);
-      document.body.appendChild(backdrop);
+      showAnimatedModal(backdrop);
       saveBtn.focus();
     }
 
