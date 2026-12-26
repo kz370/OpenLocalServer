@@ -177,6 +177,7 @@ export function AdminerPluginsDialog({
       open={open}
       layer={layer}
       wide
+      scrollBody={false}
       onClose={onClose}
       title="Adminer Plugins & Drivers"
       description={
@@ -185,8 +186,8 @@ export function AdminerPluginsDialog({
           : 'Loading Adminer plugins…'
       }
     >
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 bg-muted/30 p-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 bg-muted/30 p-2.5">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
               <ShieldCheck className="size-3.5 text-emerald-500 shrink-0" />
@@ -226,7 +227,7 @@ export function AdminerPluginsDialog({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
           <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5">
             {([
               ['all', `All (${counts.all})`],
@@ -262,7 +263,7 @@ export function AdminerPluginsDialog({
         </div>
 
         {(installableShown.length > 0 || selectedInstallableCount > 0) && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
             <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground select-none hover:text-foreground">
               <Checkbox
                 checked={allShownSelected}
@@ -312,14 +313,14 @@ export function AdminerPluginsDialog({
         )}
 
         {batchProgress && (
-          <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground">
+          <p className="shrink-0 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground">
             Downloading and verifying <span className="font-medium">{batchProgress.current}</span> ({batchProgress.done + 1} of {batchProgress.total})…
           </p>
         )}
-        {notice && !batchProgress && <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground">{notice}</p>}
-        {error && <p className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">{error}</p>}
+        {notice && !batchProgress && <p className="shrink-0 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground">{notice}</p>}
+        {error && <p className="shrink-0 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">{error}</p>}
 
-        <div className="max-h-[420px] divide-y divide-border overflow-y-auto rounded-lg border border-border">
+        <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto overscroll-contain ols-scroll rounded-lg border border-border">
           {shown.map((entry) => {
             const checked = !entry.installed && selectedIds.has(entry.id)
             return (

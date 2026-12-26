@@ -484,12 +484,23 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
               value={tab}
               onChange={setTab}
             />
-            <div className="flex shrink-0 items-center gap-1 pb-1.5">
+            <div className="flex shrink-0 items-center gap-1.5 pb-1.5">
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1.5 px-2.5 text-xs"
+                title="Switch to vertical sidebar"
+                aria-label="Switch to vertical sidebar"
+                onClick={() => void updateTabLayout('sidebar')}
+              >
+                <PanelLeft className="size-3.5" />
+                <span>Sidebar</span>
+              </Button>
               <Button
                 size="sm"
                 variant="ghost"
                 className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
-                title="Show, hide, or arrange database tabs"
+                title="Tab settings: layout, order, and visibility"
                 onClick={() => setTabMenuOpen(true)}
               >
                 <SlidersHorizontal className="size-3.5" />
@@ -499,16 +510,6 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
                     {ALL_DATABASE_TABS.length - 1 - hiddenTabs.length}/{ALL_DATABASE_TABS.length - 1}
                   </Badge>
                 )}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="size-7 p-0 text-muted-foreground hover:text-foreground"
-                title="Switch to vertical sidebar"
-                aria-label="Switch to vertical sidebar"
-                onClick={() => void updateTabLayout('sidebar')}
-              >
-                <PanelLeft className="size-3.5" />
               </Button>
             </div>
           </div>
@@ -522,7 +523,7 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
           setTabMenuOpen(false)
         }}
         title="Manage database tabs"
-        description="Drag or use arrows to arrange tabs, or hide databases you do not use. External tools always stays last."
+        description="Choose how tabs are shown (applies to both layouts), drag or use arrows to arrange, or hide databases you do not use. External tools always stays last."
         footer={
           <>
             {!isDefaultOrder && (
@@ -715,12 +716,12 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
                 )
               })}
             </div>
-            <div className="flex shrink-0 items-center gap-1 border-t border-border/60 pt-2">
+            <div className="flex shrink-0 items-center gap-1.5 border-t border-border/60 pt-2">
               <Button
                 size="sm"
                 variant="ghost"
                 className="h-8 min-w-0 flex-1 justify-between gap-2 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-                title="Show, hide, or arrange database tabs"
+                title="Tab settings: layout, order, and visibility"
                 onClick={() => setTabMenuOpen(true)}
               >
                 <span className="inline-flex min-w-0 items-center gap-2">
@@ -735,10 +736,10 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
               </Button>
               <Button
                 size="sm"
-                variant="ghost"
-                className="size-8 shrink-0 p-0 text-muted-foreground hover:text-foreground"
-                title="Switch to horizontal tabs"
-                aria-label="Switch to horizontal tabs"
+                variant="outline"
+                className="size-8 shrink-0 p-0"
+                title="Switch to top tabs"
+                aria-label="Switch to top tabs"
                 onClick={() => void updateTabLayout('tabs')}
               >
                 <PanelTop className="size-3.5" />
