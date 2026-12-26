@@ -3357,6 +3357,90 @@ impl Inner {
             .unwrap_or_else(|| default_db_username(canonical).to_string())
     }
 
+    pub(crate) fn adminer_configured_port(&self) -> u16 {
+        self.settings
+            .lock()
+            .unwrap()
+            .get("adminer.port")
+            .and_then(|v| v.as_u64())
+            .and_then(|n| u16::try_from(n).ok())
+            .filter(|p| *p >= 1024)
+            .unwrap_or(DEFAULT_ADMINER_PORT)
+    }
+
+    pub(crate) fn adminer_autostart_enabled(&self) -> bool {
+        self.settings
+            .lock()
+            .unwrap()
+            .get("adminer.autostart")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+    }
+
+    fn installed_adminer_path(&self) -> Option<PathBuf> {
+        let v = self
+            .runtimes
+            .installed_versions("adminer")
+            .into_iter()
+            .next()?;
+        self.runtimes.binary_path("adminer", &v)
+    }
+
+    pub(crate) fn validate_adminer_port(&self, port: u16) -> Result<(), CoreError> {
+        if port < 1024 {
+            return Err(CoreError::failed_fix(
+                "Invalid Adminer port",
+                format!("Port {port} is reserved (must be between 1024 and 65535)."),
+                "Choose a port between 1024 and 65535 (default: 18080).",
+            ));
+        }
+        let current_adminer_port = {
+            let guard = self.adminer_server.lock().unwrap();
+            guard
+                .filter(|(pid, _)| self.supervisor.is_alive(*pid))
+                .map(|(_, p)| p)
+        };
+        if current_adminer_port == Some(port) {
+            return Ok(());
+        }
+        for svc in self.services.list() {
+            if svc.port == Some(port) {
+                return Err(CoreError::failed_fix(
+                    format!("Port {port} is already assigned"),
+                    format!("{} is configured to use port {port}.", svc.name),
+                    "Pick a different port for Adminer.",
+                ));
+            }
+        }
+        if !crate::port::port_is_free(port) {
+            return Err(CoreError::failed_fix(
+                format!("Port {port} is already in use"),
+                format!("Another application is currently listening on 127.0.0.1:{port}."),
+                "Close that app or choose another free port for Adminer.",
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn start_adminer_if_installed(&self) -> Result<Option<u16>, CoreError> {
+        let Some(adminer_php) = self.installed_adminer_path() else {
+            return Ok(None);
+        };
+        self.ensure_adminer_server(&adminer_php).map(Some)
+    }
+
+    pub(crate) fn restart_adminer_if_running(&self) -> Result<(), CoreError> {
+        let desired_port = self.adminer_configured_port();
+        let needs_restart = {
+            let guard = self.adminer_server.lock().unwrap();
+            matches!(*guard, Some((pid, port)) if self.supervisor.is_alive(pid) && port != desired_port)
+        };
+        if needs_restart {
+            let _ = self.start_adminer_if_installed()?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn sync_adminer_theme_if_present(&self) {
         let serve_dir = self.paths.services_dir().join("adminer");
         if serve_dir.join("index.php").is_file() {
@@ -3423,13 +3507,14 @@ impl Inner {
         })?;
         self.sync_adminer_theme_css(&serve_dir);
 
+        let desired_port = self.adminer_configured_port();
         let (cred_env, env_hash) = self.build_adminer_credential_env();
         let old_pid_to_stop = {
             let mut guard = self.adminer_server.lock().unwrap();
             let mut hash_guard = self.adminer_env_hash.lock().unwrap();
             if let Some((pid, port)) = *guard {
                 if self.supervisor.is_alive(pid) {
-                    if hash_guard.as_deref() == Some(env_hash.as_str()) {
+                    if hash_guard.as_deref() == Some(env_hash.as_str()) && port == desired_port {
                         return Ok(port);
                     }
                     *guard = None;
@@ -3456,13 +3541,25 @@ impl Inner {
             )
         })?;
 
-        let port = crate::port::next_available_port(DEFAULT_ADMINER_PORT).ok_or_else(|| {
-            CoreError::failed_fix(
-                "No free port available for Adminer",
-                "Could not find an available loopback port starting at 18080.",
-                "Close unused local servers and try again.",
-            )
-        })?;
+        let port = if crate::port::port_is_free(desired_port) {
+            desired_port
+        } else {
+            let fallback = crate::port::next_available_port(desired_port).ok_or_else(|| {
+                CoreError::failed_fix(
+                    "No free port available for Adminer",
+                    format!(
+                        "Could not find an available loopback port starting at {desired_port}."
+                    ),
+                    "Close unused local servers or pick another Adminer port.",
+                )
+            })?;
+            tracing::warn!(
+                configured = desired_port,
+                fallback,
+                "configured Adminer port is busy; falling back to next free port"
+            );
+            fallback
+        };
 
         let pid = self.supervisor.start(ProcessSpec {
             name: "Adminer".into(),

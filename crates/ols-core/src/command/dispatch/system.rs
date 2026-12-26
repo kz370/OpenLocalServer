@@ -128,9 +128,27 @@ impl Core {
                     } else {
                         value
                     };
+                    if key == "adminer.port" {
+                        let port = value
+                            .as_u64()
+                            .and_then(|n| u16::try_from(n).ok())
+                            .ok_or_else(|| {
+                                CoreError::failed_fix(
+                                    "Invalid Adminer port",
+                                    "Adminer port must be a whole number between 1024 and 65535.",
+                                    "Enter a valid port number (default: 18080).",
+                                )
+                            })?;
+                        i.validate_adminer_port(port)?;
+                    }
                     i.settings.lock().unwrap().set(key.clone(), value.clone())?;
                     if key == "adminer.theme" || key == "adminer.theme_tokens" {
                         i.sync_adminer_theme_if_present();
+                    }
+                    if key == "adminer.port" {
+                        if let Err(err) = i.restart_adminer_if_running() {
+                            tracing::warn!(error = %err, "failed to restart Adminer on new port");
+                        }
                     }
                     if let (Some(id), Some(version)) = (
                         key.strip_prefix("runtime.")

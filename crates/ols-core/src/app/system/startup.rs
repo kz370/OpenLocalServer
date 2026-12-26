@@ -202,6 +202,11 @@ impl Inner {
                 tracing::warn!(tunnel = %t.config.name, error = %e, "autostart: named Cloudflare tunnel did not start");
             }
         }
+        if self.adminer_autostart_enabled() {
+            if let Err(e) = self.start_adminer_if_installed() {
+                tracing::warn!(error = %e, "autostart: Adminer did not start");
+            }
+        }
         self.services.finish_startup_settling();
     }
 }

@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { Input, NumberInput } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { type AdminerPluginEntry, type AdminerPluginsReport, type Diagnostic, runCommand } from '@/core'
 import { confirmAction } from '@/lib/confirm'
@@ -26,6 +26,9 @@ export function AdminerPluginsDialog({
 }) {
   const [report, setReport] = useState<AdminerPluginsReport | null>(null)
   const [adminerTheme, setAdminerTheme] = useState<'ols-glassy' | 'classic'>('ols-glassy')
+  const [adminerAutostart, setAdminerAutostart] = useState(false)
+  const [savedPort, setSavedPort] = useState(18080)
+  const [portDraft, setPortDraft] = useState<number | null>(18080)
   const [kindFilter, setKindFilter] = useState<KindFilter>('all')
   const [search, setSearch] = useState('')
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
@@ -54,7 +57,57 @@ export function AdminerPluginsDialog({
         else setAdminerTheme('ols-glassy')
       })
       .catch(() => undefined)
+    void runCommand({ type: 'get_setting', key: 'adminer.autostart' })
+      .then((res) => {
+        if (res.type === 'setting') setAdminerAutostart(res.value === true)
+      })
+      .catch(() => undefined)
+    void runCommand({ type: 'get_setting', key: 'adminer.port' })
+      .then((res) => {
+        const p = res.type === 'setting' && typeof res.value === 'number' && res.value >= 1024 ? Math.trunc(res.value) : 18080
+        setSavedPort(p)
+        setPortDraft(p)
+      })
+      .catch(() => undefined)
   }, [open])
+
+  async function updateAdminerAutostart(enabled: boolean) {
+    setAdminerAutostart(enabled)
+    setError(null)
+    try {
+      await runCommand({ type: 'set_setting', key: 'adminer.autostart', value: enabled })
+      setNotice(
+        enabled
+          ? 'Adminer will start automatically with OLS so open browser tabs keep working after restart.'
+          : 'Adminer will start on demand when you click Open in Adminer.',
+      )
+    } catch (err) {
+      setAdminerAutostart(!enabled)
+      const d = err as Diagnostic
+      setError([d.problem, d.cause, d.fix].filter(Boolean).join(' '))
+    }
+  }
+
+  async function saveAdminerPort(portValue: number) {
+    if (!Number.isInteger(portValue) || portValue < 1024 || portValue > 65535) {
+      setError('Adminer port must be a whole number between 1024 and 65535.')
+      return
+    }
+    setBusy('port')
+    setError(null)
+    setNotice(null)
+    try {
+      await runCommand({ type: 'set_setting', key: 'adminer.port', value: portValue })
+      setSavedPort(portValue)
+      setPortDraft(portValue)
+      setNotice(`Adminer port saved (${portValue}). If Adminer was running, it moved to http://127.0.0.1:${portValue}/ automatically.`)
+    } catch (err) {
+      const d = err as Diagnostic
+      setError([d.problem, d.cause, d.fix].filter(Boolean).join(' '))
+    } finally {
+      setBusy(null)
+    }
+  }
 
   async function updateAdminerTheme(useOlsTheme: boolean) {
     const next = useOlsTheme ? 'ols-glassy' : 'classic'
@@ -226,17 +279,6 @@ export function AdminerPluginsDialog({
             )}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <div
-              className="flex items-center gap-2 rounded-md border border-border bg-background/60 px-2.5 py-1.5"
-              title="Apply a glassy theme using your active OLS colors when opening Adminer"
-            >
-              <span className="text-xs font-medium text-foreground whitespace-nowrap">Use OLS theme</span>
-              <Switch
-                checked={adminerTheme === 'ols-glassy'}
-                onChange={(v) => void updateAdminerTheme(v)}
-                label="Use OLS theme in Adminer"
-              />
-            </div>
             {report?.plugins_dir && (
               <Button
                 size="sm"
@@ -258,6 +300,68 @@ export function AdminerPluginsDialog({
               {busy === 'import' ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
               Import .php
             </Button>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border/70 bg-muted/20 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <div
+              className="flex items-center gap-2"
+              title="Apply a glassy theme using your active OLS colors when opening Adminer"
+            >
+              <span className="text-xs font-medium text-foreground whitespace-nowrap">Use OLS theme</span>
+              <Switch
+                checked={adminerTheme === 'ols-glassy'}
+                onChange={(v) => void updateAdminerTheme(v)}
+                label="Use OLS theme in Adminer"
+              />
+            </div>
+            <span aria-hidden className="hidden h-4 w-px bg-border sm:inline-block" />
+            <div
+              className="flex items-center gap-2"
+              title="Start Adminer's local server automatically when OLS opens so open browser tabs keep working on refresh"
+            >
+              <span className="text-xs font-medium text-foreground whitespace-nowrap">Start with OLS</span>
+              <Switch
+                checked={adminerAutostart}
+                onChange={(v) => void updateAdminerAutostart(v)}
+                label="Start Adminer automatically with OLS"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground">Port</span>
+            <NumberInput
+              label="Adminer port"
+              value={portDraft}
+              onChange={(n) => setPortDraft(n)}
+              min={1024}
+              max={65535}
+              step={1}
+              className="h-7 w-24 text-xs tabular-nums"
+            />
+            {portDraft !== null && portDraft !== savedPort && (
+              <Button
+                size="sm"
+                className="h-7 px-2.5 text-xs"
+                disabled={isBusy}
+                onClick={() => void saveAdminerPort(portDraft)}
+              >
+                {busy === 'port' ? <Loader2 className="size-3 animate-spin" /> : 'Save'}
+              </Button>
+            )}
+            {savedPort !== 18080 && (portDraft === null || portDraft === savedPort) && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-xs text-muted-foreground"
+                disabled={isBusy}
+                onClick={() => void saveAdminerPort(18080)}
+              >
+                Reset
+              </Button>
+            )}
           </div>
         </div>
 

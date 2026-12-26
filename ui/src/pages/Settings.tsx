@@ -86,6 +86,9 @@ const manualCache = createPersistentCache<string | null>('settings_manual', null
 export function SettingsPage() {
   const [startup, setStartup] = useState<StartupSettings | null>(startupCache.get)
   const [services, setServices] = useState<ServiceStatus[]>(servicesCache.get)
+  const [adminerInstalled, setAdminerInstalled] = useState(false)
+  const [adminerAutostart, setAdminerAutostart] = useState(false)
+  const [adminerPort, setAdminerPort] = useState(18080)
   const [editors, setEditors] = useState<EditorInfo[]>(editorsCache.get)
   const [refreshingEditors, setRefreshingEditors] = useState(false)
   const [showAddEditor, setShowAddEditor] = useState(false)
@@ -322,6 +325,15 @@ export function SettingsPage() {
           servicesCache.set(r.services)
         }
       })
+      void runCommand({ type: 'adminer_status' }).then((r) => {
+        if (r.type === 'adminer_status') setAdminerInstalled(r.status.installed)
+      }).catch(() => undefined)
+      void runCommand({ type: 'get_setting', key: 'adminer.autostart' }).then((r) => {
+        if (r.type === 'setting') setAdminerAutostart(r.value === true)
+      }).catch(() => undefined)
+      void runCommand({ type: 'get_setting', key: 'adminer.port' }).then((r) => {
+        if (r.type === 'setting' && typeof r.value === 'number' && r.value >= 1024) setAdminerPort(Math.trunc(r.value))
+      }).catch(() => undefined)
     }
   }, [section, settingsForm.syncSaved])
 
@@ -1110,7 +1122,20 @@ export function SettingsPage() {
                     {services.filter((s) => s.installed).map((s) => (
                       <Toggle key={s.id} checked={currentStartup.autostart_services.includes(s.id)} onChange={(v) => toggleService(s.id, v)} label={s.name} />
                     ))}
-                    {services.every((s) => !s.installed) && <span className="text-sm text-muted-foreground">No services installed yet.</span>}
+                    {adminerInstalled && (
+                      <Toggle
+                        checked={adminerAutostart}
+                        onChange={(v) => {
+                          setAdminerAutostart(v)
+                          void runCommand({ type: 'set_setting', key: 'adminer.autostart', value: v }).catch((e) => {
+                            setAdminerAutostart(!v)
+                            setError(asDiagnostic(e))
+                          })
+                        }}
+                        label={`Adminer (port ${adminerPort})`}
+                      />
+                    )}
+                    {services.every((s) => !s.installed) && !adminerInstalled && <span className="text-sm text-muted-foreground">No services installed yet.</span>}
                   </div>
                 </SettingRow>
               </CardContent>
