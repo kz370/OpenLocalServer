@@ -731,6 +731,8 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   width: 248px;
   margin: 0;
   padding: 14px 12px 12px;
+  height: 100vh;
+  max-height: 100vh;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -849,7 +851,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   white-space: nowrap;
 }}
 
-#menu p, #menu .links, #dbs, #logins, #tables {{
+#menu p, #menu .links, #dbs {{
   margin: 0;
   padding: 8px 0;
   flex-shrink: 0;
@@ -899,13 +901,15 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
 
 #tables, #logins {{
   list-style: none;
-  flex: 1 1 auto;
+  margin: 0;
+  flex: 1 1 0;
   min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
+  /* Override Adminer functions.js menuOver()/menuOut() inline overflow='visible'|'hidden'. */
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
   overscroll-behavior: contain;
   border-bottom: none;
-  padding: 4px 4px 8px 0;
+  padding: 4px 6px 8px 0;
   white-space: normal;
 }}
 
