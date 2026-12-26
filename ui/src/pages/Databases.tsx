@@ -990,6 +990,131 @@ function toolChoices(engine: string, dbTools: DbTool[], externalTools: ExternalT
   return Array.from(map.values())
 }
 
+const ADMINER_REQUIRED_DRIVERS: Record<string, { id: string; name: string; filename: string }> = {
+  redis: { id: 'redis', name: 'Redis Driver', filename: 'redis.php' },
+  mongodb: { id: 'mongo', name: 'MongoDB Driver', filename: 'mongo.php' },
+  mongo: { id: 'mongo', name: 'MongoDB Driver', filename: 'mongo.php' },
+}
+
+type MissingAdminerDriver = {
+  id: string
+  name: string
+  filename: string
+  installed: boolean
+  note: string | null
+}
+
+async function checkMissingAdminerDriver(engine: string): Promise<MissingAdminerDriver | null> {
+  const req = ADMINER_REQUIRED_DRIVERS[engine.toLowerCase()]
+  if (!req) return null
+  const res = await runCommand({ type: 'list_adminer_plugins' })
+  if (res.type !== 'adminer_plugins') return null
+  const entry = res.report.plugins.find((p) => p.id === req.id)
+  if (entry?.installed && entry.enabled) return null
+  return {
+    id: req.id,
+    name: req.name,
+    filename: req.filename,
+    installed: Boolean(entry?.installed),
+    note: entry?.note ?? null,
+  }
+}
+
+function AdminerDriverPromptDialog({
+  missing,
+  onClose,
+  onInstalled,
+}: {
+  missing: MissingAdminerDriver | null
+  onClose: () => void
+  onInstalled: () => void
+}) {
+  const [installing, setInstalling] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (missing) setErr(null)
+  }, [missing])
+
+  async function installOrEnable() {
+    if (!missing || installing) return
+    setInstalling(true)
+    setErr(null)
+    try {
+      if (missing.installed) {
+        await runCommand({ type: 'set_adminer_plugin_enabled', id: missing.id, enabled: true })
+        notify.success(`${missing.name} enabled for Adminer.`)
+      } else {
+        await runCommand({ type: 'install_adminer_plugin', id: missing.id })
+        notify.success(`${missing.name} installed and enabled for Adminer.`)
+      }
+      onClose()
+      onInstalled()
+    } catch (e) {
+      const d = e as Diagnostic
+      setErr([d.problem, d.cause, d.fix].filter(Boolean).join(' '))
+    } finally {
+      setInstalling(false)
+    }
+  }
+
+  return (
+    <Dialog
+      open={missing !== null}
+      size="compact"
+      layer="confirm"
+      onClose={() => {
+        if (!installing) onClose()
+      }}
+      title={missing ? `${missing.name} required` : 'Driver plugin required'}
+      description={
+        missing
+          ? missing.installed
+            ? `${missing.filename} is installed but disabled.`
+            : `Adminer needs ${missing.filename} to connect to this database.`
+          : undefined
+      }
+      footer={
+        <>
+          <Button variant="ghost" disabled={installing} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={installing} onClick={() => void installOrEnable()} className="gap-1.5">
+            {installing ? <Spinner className="size-3.5" /> : <Download className="size-3.5" />}
+            <span>
+              {installing
+                ? missing?.installed
+                  ? 'Enabling…'
+                  : 'Installing…'
+                : missing?.installed
+                  ? 'Enable plugin'
+                  : 'Install plugin'}
+            </span>
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-2.5 text-sm">
+        <p className="text-muted-foreground">
+          {missing?.installed
+            ? `Enable ${missing.name} now and open Adminer right away.`
+            : `Install and enable ${missing?.name ?? 'the driver plugin'} now (SHA-256 verified) and open Adminer right away.`}
+        </p>
+        {missing?.note && (
+          <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-700 dark:text-amber-300">
+            {missing.note}
+          </p>
+        )}
+        {err && (
+          <p className="rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-2 text-xs text-destructive">
+            {err}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  )
+}
+
 function AdminerButton({
   engine,
   database = null,
@@ -1008,6 +1133,7 @@ function AdminerButton({
   refreshAdminer: () => Promise<void>
 }) {
   const { busy, error, setError, run } = useAction()
+  const [missingDriver, setMissingDriver] = useState<MissingAdminerDriver | null>(null)
   const label = adminerStatus?.installed ? 'Adminer' : 'Get Adminer'
   const engineLabel = serviceName ?? engine
   const title = !serviceRunning
@@ -1018,9 +1144,21 @@ function AdminerButton({
         ? `Open ${database ?? engineLabel} in Adminer (Web UI)`
         : `Download Adminer ${adminerStatus?.available_version ?? ''} and open in browser`
 
+  function openNow() {
+    void run('adminer', async () => {
+      await runCommand({ type: 'open_adminer', engine, database, path })
+      await refreshAdminer()
+    })
+  }
+
   return (
     <>
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
+      <AdminerDriverPromptDialog
+        missing={missingDriver}
+        onClose={() => setMissingDriver(null)}
+        onInstalled={openNow}
+      />
       <Button
         size="sm"
         variant="outline"
@@ -1029,6 +1167,11 @@ function AdminerButton({
         disabled={busy !== null || !serviceRunning}
         onClick={() =>
           run('adminer', async () => {
+            const missing = await checkMissingAdminerDriver(engine)
+            if (missing) {
+              setMissingDriver(missing)
+              return
+            }
             await runCommand({ type: 'open_adminer', engine, database, path })
             await refreshAdminer()
           })
@@ -1067,6 +1210,8 @@ function OpenDatabaseButton({
 }) {
   const { busy, error, setError, run } = useAction()
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
+  const [missingDriver, setMissingDriver] = useState<MissingAdminerDriver | null>(null)
+  const [checkingDriver, setCheckingDriver] = useState(false)
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null)
   const splitRef = useRef<HTMLDivElement>(null)
@@ -1117,8 +1262,23 @@ function OpenDatabaseButton({
     })
   }
 
-  function requestOpen() {
-    if (!serviceRunning || busy !== null || !isAvailable) return
+  async function requestOpen() {
+    if (!serviceRunning || busy !== null || checkingDriver || !isAvailable) return
+    if (selectedTool === 'adminer' && ADMINER_REQUIRED_DRIVERS[engine.toLowerCase()]) {
+      setCheckingDriver(true)
+      try {
+        const missing = await checkMissingAdminerDriver(engine)
+        if (missing) {
+          setMissingDriver(missing)
+          return
+        }
+      } catch (e) {
+        setError(e as Diagnostic)
+        return
+      } finally {
+        setCheckingDriver(false)
+      }
+    }
     if (!confirmOpenDb) {
       void launchTool()
       return
@@ -1155,6 +1315,11 @@ function OpenDatabaseButton({
   return (
     <>
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
+      <AdminerDriverPromptDialog
+        missing={missingDriver}
+        onClose={() => setMissingDriver(null)}
+        onInstalled={() => void launchTool()}
+      />
       {variant === 'split' ? (
         <>
           <div
@@ -1163,12 +1328,12 @@ function OpenDatabaseButton({
           >
             <button
               type="button"
-              disabled={busy !== null || !isAvailable || !serviceRunning}
+              disabled={busy !== null || checkingDriver || !isAvailable || !serviceRunning}
               title={launchTitle}
-              onClick={requestOpen}
+              onClick={() => void requestOpen()}
               className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 px-3 text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {busy === 'open' ? (
+              {busy === 'open' || checkingDriver ? (
                 <Spinner className="size-3.5" />
               ) : selectedChoice ? (
                 <TechIcon id={selectedChoice.id} className="size-3.5 shrink-0" />
@@ -1236,10 +1401,10 @@ function OpenDatabaseButton({
             className="size-8 shrink-0 p-0"
             aria-label={`Open ${targetLabel} with ${toolName}`}
             title={launchTitle}
-            disabled={busy !== null || !isAvailable || !serviceRunning}
-            onClick={requestOpen}
+            disabled={busy !== null || checkingDriver || !isAvailable || !serviceRunning}
+            onClick={() => void requestOpen()}
           >
-            {busy === 'open' ? <Spinner /> : <ExternalLink className="size-3.5" />}
+            {busy === 'open' || checkingDriver ? <Spinner /> : <ExternalLink className="size-3.5" />}
           </Button>
         </span>
       )}

@@ -1,16 +1,31 @@
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Download } from 'lucide-react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import type { Diagnostic } from '@/core'
+import { type Diagnostic, runCommand } from '@/core'
 
+import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { navigateToPage, openAdminerPlugins, openDatabasesTab, openRuntimeManage, openSettingsSection } from '@/lib/nav'
+import { notify } from '@/lib/notify'
 import { CORNER_ERRORS_ID, useOverlayHost } from '@/lib/overlayHost'
 
 interface ErrorShortcut {
   label: string
   run: () => void
+}
+
+function detectAdminerDriver(error: Diagnostic): { id: string; name: string; filename: string } | null {
+  const text = [error.problem, error.cause, error.fix ?? ''].join(' ')
+  if (!/adminer/i.test(text)) return null
+  if (/\bredis\.php\b|redis driver/i.test(text)) {
+    return { id: 'redis', name: 'Redis Driver', filename: 'redis.php' }
+  }
+  if (/\bmongo\.php\b|mongodb driver/i.test(text)) {
+    return { id: 'mongo', name: 'MongoDB Driver', filename: 'mongo.php' }
+  }
+  return null
 }
 
 function detectShortcuts(error: Diagnostic): ErrorShortcut[] {
@@ -77,8 +92,33 @@ function detectShortcuts(error: Diagnostic): ErrorShortcut[] {
  */
 export function ErrorCard({ error, onDismiss, overlay = false }: { error: Diagnostic | null; onDismiss?: () => void; overlay?: boolean; overlayOffset?: number }) {
   const host = useOverlayHost(CORNER_ERRORS_ID)
+  const [installingDriver, setInstallingDriver] = useState(false)
   if (!error) return null
+  const driver = detectAdminerDriver(error)
   const shortcuts = detectShortcuts(error)
+
+  async function installDriver() {
+    if (!driver || installingDriver) return
+    setInstallingDriver(true)
+    try {
+      const listRes = await runCommand({ type: 'list_adminer_plugins' })
+      const entry = listRes.type === 'adminer_plugins' ? listRes.report.plugins.find((p) => p.id === driver.id) : undefined
+      if (entry?.installed && !entry.enabled) {
+        await runCommand({ type: 'set_adminer_plugin_enabled', id: driver.id, enabled: true })
+        notify.success(`${driver.name} enabled for Adminer.`)
+      } else {
+        await runCommand({ type: 'install_adminer_plugin', id: driver.id })
+        notify.success(`${driver.name} installed and enabled for Adminer.`)
+      }
+      onDismiss?.()
+    } catch (err) {
+      const d = err as Diagnostic
+      notify.error(d.problem || `Could not install ${driver.name}.`, { details: d.cause || d.fix || undefined })
+    } finally {
+      setInstallingDriver(false)
+    }
+  }
+
   const card = (
     <Card className={overlay ? 'pointer-events-auto max-h-[45vh] w-full overflow-auto border-destructive/40 bg-destructive/5 shadow-xl' : 'border-destructive/40 bg-destructive/5'}>
       <CardHeader className="flex-row items-start justify-between space-y-0">
@@ -92,14 +132,26 @@ export function ErrorCard({ error, onDismiss, overlay = false }: { error: Diagno
       <CardContent className="flex flex-col gap-2">
         <pre className="whitespace-pre-wrap font-sans text-sm">{error.cause}</pre>
         {error.fix && <p className="text-sm text-success">{error.fix}</p>}
-        {shortcuts.length > 0 && (
+        {(driver || shortcuts.length > 0) && (
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            {driver && (
+              <Button
+                size="sm"
+                className="h-7 gap-1.5 px-2.5 text-xs"
+                disabled={installingDriver}
+                onClick={() => void installDriver()}
+              >
+                {installingDriver ? <Spinner className="size-3" /> : <Download className="size-3" />}
+                <span>{installingDriver ? 'Installing…' : `Install & enable ${driver.name}`}</span>
+              </Button>
+            )}
             {shortcuts.map((s) => (
               <Button
                 key={s.label}
                 size="sm"
                 variant="outline"
                 className="h-7 gap-1.5 px-2.5 text-xs"
+                disabled={installingDriver}
                 onClick={() => {
                   s.run()
                   onDismiss?.()
