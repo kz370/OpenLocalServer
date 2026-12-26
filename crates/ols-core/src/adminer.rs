@@ -1317,11 +1317,22 @@ legend a.toggle {{
   margin: 4px 0 12px;
 }}
 
-#content fieldset > div {{
+#content fieldset > div,
+#content fieldset > div > p,
+#content fieldset > div > div {{
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}}
+#content fieldset > div > p {{
+  margin: 0;
+}}
+#content fieldset > div > table {{
+  flex: 1 1 100%;
+}}
+#content fieldset legend {{
+  margin-bottom: 4px;
 }}
 
 #content p.links a {{
