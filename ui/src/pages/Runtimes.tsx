@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { open } from '@tauri-apps/plugin-dialog'
-import { ArrowUpCircle, ArrowUpRight, Bell, BellOff, Bug, Check, Download, FolderSearch, Pause, Play, Puzzle, Search, Settings2, Square, Trash2, X } from 'lucide-react'
+import { ArrowUpCircle, ArrowUpRight, Bell, BellOff, Bug, Check, Download, FolderSearch, Pause, Play, Plus, Puzzle, Search, Settings2, Square, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import vmIcon from '@/version-manager/vm-icon.png'
 import { findPatchUpdates } from '@/version-manager/api'
@@ -139,6 +139,7 @@ export function RuntimesPage() {
   const [customLabel, setCustomLabel] = useState('')
   const [extVersion, setExtVersion] = useState<string | null>(null)
   const [xdebugVersion, setXdebugVersion] = useState<string | null>(null)
+  const [addRuntimeOpen, setAddRuntimeOpen] = useState(false)
   const [adminerPluginsOpen, setAdminerPluginsOpen] = useState(false)
   const [hiddenUpdates, setHiddenUpdates] = useState<string[]>(hiddenUpdatesCache.get)
 
@@ -313,6 +314,7 @@ export function RuntimesPage() {
       if (!picked || Array.isArray(picked)) return
       await runCommand({ type: 'set_custom_install', id: customId, label: customLabel, path: picked })
       setCustomLabel('')
+      setAddRuntimeOpen(false)
       await refresh()
     })
 
@@ -326,6 +328,7 @@ export function RuntimesPage() {
           notify.warning('No PHP installs found there. A PHP folder needs both php.exe and php-cgi.exe.')
         } else {
           notify.success(`Added ${res.found.length} PHP version${res.found.length === 1 ? '' : 's'}: ${res.found.map((f) => f.version).join(', ')}`)
+          setAddRuntimeOpen(false)
         }
       }
       await refresh()
@@ -882,62 +885,37 @@ export function RuntimesPage() {
             Languages, databases, and servers managed by OpenLocalServer. Every version runs from its own directory with vendor SHA-256 integrity verification.
           </p>
         </div>
-        {showVmOnRuntimes && (
+        <div className="flex shrink-0 items-center gap-2">
           <Button
             size="sm"
-            variant="outline"
-            className="h-9 shrink-0 gap-2 rounded-lg"
-            onClick={() => void invoke('open_version_manager').catch(() => undefined)}
-            title="Open OLS Version Manager in a separate window"
+            variant="secondary"
+            className="h-9 shrink-0 gap-1.5 rounded-lg"
+            onClick={() => {
+              setError(null)
+              setAddRuntimeOpen(true)
+            }}
           >
-            <img src={vmIcon} alt="" className="size-4 rounded-full" aria-hidden />
-            <span>Version Manager</span>
-            <ArrowUpRight className="size-3.5 text-muted-foreground" />
+            <Plus className="size-4" />
+            <span>Add runtime</span>
           </Button>
-        )}
+          {showVmOnRuntimes && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-9 shrink-0 gap-2 rounded-lg"
+              onClick={() => void invoke('open_version_manager').catch(() => undefined)}
+              title="Open OLS Version Manager in a separate window"
+            >
+              <img src={vmIcon} alt="" className="size-4 rounded-full" aria-hidden />
+              <span>Version Manager</span>
+              <ArrowUpRight className="size-3.5 text-muted-foreground" />
+            </Button>
+          )}
+        </div>
       </div>
       }
       toolbar={
       <div className="flex flex-col gap-3">
-      <div className="@container rounded-xl border border-border/60 bg-card/40 px-3 py-2.5">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <div className="min-w-48 flex-1">
-            <h2 className="text-sm font-semibold leading-none">Add a runtime</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Scan an existing install or register one executable.</p>
-          </div>
-          <Button size="sm" variant="outline" className="h-8 shrink-0 text-sm" onClick={scanPhpFolder} title="Scan a folder for installed runtimes. Adds every PHP version found in the folder you pick">
-            <FolderSearch /> Scan folder
-          </Button>
-          <div className="hidden h-6 w-px shrink-0 bg-border @2xl:block" role="separator" aria-orientation="vertical" />
-          <div className="flex w-full min-w-0 items-center gap-2 @2xl:w-auto">
-            <span className="hidden shrink-0 text-xs text-muted-foreground @4xl:inline">Single executable</span>
-            <Select
-              aria-label="Executable runtime"
-              value={customId}
-              onChange={(e) => setCustomId(e.target.value)}
-              className="w-[92px] shrink-0"
-              triggerClassName="h-8 text-sm px-2.5"
-            >
-              {LOCATABLE.map((id) => (
-                <option key={id} value={id}>
-                  {id}
-                </option>
-              ))}
-            </Select>
-            <Input
-              aria-label="Executable version"
-              value={customLabel}
-              onChange={(e) => setCustomLabel(e.target.value)}
-              placeholder="Version (e.g. 8.1.2)"
-              className="h-8 min-w-28 flex-1 text-sm @2xl:w-44 @2xl:flex-none"
-            />
-            <Button size="sm" variant="secondary" className="h-8 shrink-0 text-sm" onClick={addCustomInstall}>
-              <FolderSearch /> Locate
-            </Button>
-          </div>
-        </div>
-      </div>
-
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-muted/40 p-1">
           <button
@@ -1583,6 +1561,79 @@ export function RuntimesPage() {
         </div>}
       </Dialog>
 
+      <Dialog
+        open={addRuntimeOpen}
+        onClose={() => setAddRuntimeOpen(false)}
+        title="Add a runtime"
+        description="Scan an existing folder of PHP installs or register a single executable."
+        footer={
+          <Button variant="ghost" onClick={() => setAddRuntimeOpen(false)}>
+            Close
+          </Button>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-border/70 bg-muted/20 p-3.5">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-foreground">Scan a folder</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Detects and adds every PHP version inside a folder you pick.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 shrink-0 gap-1.5 text-xs"
+              onClick={scanPhpFolder}
+              title="Scan a folder for installed runtimes. Adds every PHP version found in the folder you pick"
+            >
+              <FolderSearch className="size-3.5" /> Scan folder
+            </Button>
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-lg border border-border/70 bg-muted/20 p-3.5">
+            <div>
+              <p className="text-sm font-medium text-foreground">Register a single executable</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Point directly to an existing runtime executable on your machine.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                aria-label="Executable runtime"
+                value={customId}
+                onChange={(e) => setCustomId(e.target.value)}
+                className="w-[112px] shrink-0"
+                triggerClassName="h-8 text-sm px-2.5"
+              >
+                {LOCATABLE.map((id) => (
+                  <option key={id} value={id}>
+                    {id}
+                  </option>
+                ))}
+              </Select>
+              <Input
+                aria-label="Executable version"
+                value={customLabel}
+                onChange={(e) => setCustomLabel(e.target.value)}
+                placeholder="Version (e.g. 8.1.2)"
+                className="h-8 min-w-36 flex-1 text-sm"
+              />
+              <Button size="sm" variant="secondary" className="h-8 shrink-0 gap-1.5 text-xs" onClick={addCustomInstall}>
+                <FolderSearch className="size-3.5" /> Locate
+              </Button>
+            </div>
+          </div>
+
+          {error && (
+            <div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs">
+              <p className="font-medium text-destructive">{error.problem}</p>
+              <p className="mt-0.5 text-muted-foreground">{error.cause}</p>
+            </div>
+          )}
+        </div>
+      </Dialog>
+
       <PhpExtensionsDialog key={extVersion ?? ''} version={extVersion} onClose={() => setExtVersion(null)} />
       <XdebugDialog key={'x' + (xdebugVersion ?? '')} version={xdebugVersion} onClose={() => setXdebugVersion(null)} />
       <AdminerPluginsDialog
@@ -1610,7 +1661,7 @@ export function RuntimesPage() {
         }}
       />
 
-      {error && !managedGroup && (
+      {error && !managedGroup && !addRuntimeOpen && (
         <Card className="border-destructive/40 bg-destructive/5">
           <CardHeader>
             <CardTitle className="text-destructive">{error.problem}</CardTitle>
