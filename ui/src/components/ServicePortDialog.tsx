@@ -1,5 +1,5 @@
 import { AlertCircle, CheckCircle2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { ErrorCard } from '@/components/ErrorCard'
 import { Spinner } from '@/components/Spinner'
@@ -28,40 +28,48 @@ export function ServicePortDialog({
   onClose: () => void
   onSaved: () => Promise<void> | void
 }) {
-  const defaultPort = service ? (DEFAULT_SERVICE_PORTS[service.id] ?? null) : null
-  const currentPort = service ? (service.original_port ?? service.port ?? defaultPort) : null
+  const serviceId = service?.id ?? null
+  const serviceName = service?.name ?? ''
+  const serviceRunning = Boolean(service?.running)
+  const servicePort = service?.port ?? null
+  const defaultPort = serviceId ? (DEFAULT_SERVICE_PORTS[serviceId] ?? null) : null
   const [port, setPort] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<Diagnostic | null>(null)
   const [otherServices, setOtherServices] = useState<ServiceStatus[]>([])
   const [portCheck, setPortCheck] = useState<PortCheckState>({ kind: 'idle' })
+  const latestServiceRef = useRef(service)
+  latestServiceRef.current = service
 
   useEffect(() => {
     setError(null)
     setPortCheck({ kind: 'idle' })
-    if (!service) return
-    setPort(service.original_port ?? service.port ?? defaultPort)
+    const current = latestServiceRef.current
+    if (!serviceId || !current) {
+      setOtherServices([])
+      return
+    }
+    setPort(current.original_port ?? current.port ?? defaultPort)
     let alive = true
     void runCommand({ type: 'list_services' })
       .then((res) => {
         if (alive && res.type === 'services') {
-          setOtherServices(res.services.filter((s) => s.id !== service.id))
+          setOtherServices(res.services.filter((s) => s.id !== serviceId))
         }
       })
       .catch(() => undefined)
     return () => {
       alive = false
     }
-  }, [service, defaultPort])
+  }, [serviceId, defaultPort])
 
   useEffect(() => {
-    if (!service || port === null || port < 1 || port > 65535) {
+    if (!serviceId || port === null || port < 1 || port > 65535) {
       setPortCheck({ kind: 'idle' })
       return
     }
-    const activePort = service.port
-    if (service.running && activePort === port) {
-      setPortCheck({ kind: 'current', message: `Currently used by ${service.name}.` })
+    if (serviceRunning && servicePort === port) {
+      setPortCheck({ kind: 'current', message: `Currently used by ${serviceName}.` })
       return
     }
     const assigned = otherServices.find(
@@ -106,7 +114,7 @@ export function ServicePortDialog({
       alive = false
       window.clearTimeout(timer)
     }
-  }, [service, port, otherServices, currentPort])
+  }, [serviceId, serviceName, serviceRunning, servicePort, port, otherServices])
 
   async function submit(nextPort: number | null) {
     if (!service) return
