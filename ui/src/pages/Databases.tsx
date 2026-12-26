@@ -2822,9 +2822,9 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
             variant="secondary"
             className="h-8 gap-1.5 px-2.5 text-xs"
             onClick={() => setAdminerPluginsOpen(true)}
-            title="Install, enable, or import Adminer plugins and driver plugins"
+            title="Customize Adminer theme, startup, port, rows per page, plugins, and drivers"
           >
-            <Puzzle className="size-3.5 opacity-70" /> Plugins &amp; drivers
+            <Puzzle className="size-3.5 opacity-70" /> Customize
           </Button>
           <AdminerButton engine={adminerEngine} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />
         </div>

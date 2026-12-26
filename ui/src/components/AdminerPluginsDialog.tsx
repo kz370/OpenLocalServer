@@ -285,7 +285,7 @@ export function AdminerPluginsDialog({
       wide
       scrollBody={false}
       onClose={onClose}
-      title="Adminer Plugins & Drivers"
+      title="Customize Adminer"
       description={
         report
           ? `${counts.enabled} active · ${counts.installed} installed · Adminer ${report.adminer_version ?? 'on-demand'}`

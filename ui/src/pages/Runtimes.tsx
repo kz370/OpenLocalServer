@@ -1239,11 +1239,11 @@ export function RuntimesPage() {
                               variant="ghost"
                               className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:text-foreground @[920px]/runtimes:w-auto @[920px]/runtimes:gap-1.5 @[920px]/runtimes:px-2.5 @[920px]/runtimes:text-xs @[920px]/runtimes:font-normal"
                               onClick={() => setAdminerPluginsOpen(true)}
-                              title="Install, enable, or import Adminer plugins and driver plugins"
-                              aria-label="Adminer plugins and drivers"
+                              title="Customize Adminer theme, startup, port, rows per page, plugins, and drivers"
+                              aria-label="Customize Adminer"
                             >
                               <Puzzle className="size-3.5 shrink-0 opacity-80" />
-                              <span className="hidden @[920px]/runtimes:inline">Plugins</span>
+                              <span className="hidden @[920px]/runtimes:inline">Customize</span>
                             </Button>
                           )}
                           {showUpdate && (
@@ -1567,9 +1567,9 @@ export function RuntimesPage() {
                     variant="outline"
                     className="h-7 gap-1.5 px-2.5 text-xs font-normal"
                     onClick={() => setAdminerPluginsOpen(true)}
-                    title="Plugins & drivers live outside version folders so they stay enabled when updating Adminer"
+                    title="Customize theme, startup, port, rows per page, plugins, and drivers (kept across Adminer updates)"
                   >
-                    <Puzzle className="size-3.5 opacity-70" /> Plugins &amp; drivers
+                    <Puzzle className="size-3.5 opacity-70" /> Customize
                   </Button>
                 )}
                 <Badge variant="secondary" className="shrink-0 rounded-full px-2 text-[11px] font-normal text-muted-foreground">{installedRows.length} {installedRows.length === 1 ? 'version' : 'versions'}</Badge>
