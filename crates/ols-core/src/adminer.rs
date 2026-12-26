@@ -1436,10 +1436,11 @@ legend a.toggle {{
   box-shadow: none;
   background: transparent;
 }}
-/* Max-content columns + mouse-drag resizing (OLS theme only) */
+/* True max-content columns + mouse-drag resizing (OLS theme only) */
 .scrollable > table.ols-resizable {{
   width: max-content;
-  min-width: 100%;
+  min-width: 0;
+  border-right: 1px solid color-mix(in srgb, var(--ols-border) 62%, transparent);
 }}
 .scrollable > table.ols-resizable.ols-cols-fixed {{
   table-layout: fixed;
@@ -1820,7 +1821,7 @@ thead tr.ols-col-filter.is-hidden {{
 }}
 thead tr.ols-col-filter input[type="search"] {{
   width: 100%;
-  min-width: 64px;
+  min-width: 0;
   height: 22px;
   padding: 1px 6px;
   font-size: 11.5px;
@@ -2529,10 +2530,10 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
   function cleanLabel(cell) {
     if (!cell) return '';
     var clone = cell.cloneNode(true);
-    var junk = clone.querySelectorAll('script, style, .hidden');
+    var junk = clone.querySelectorAll('script, style, .hidden, .ols-col-resizer');
     for (var i = 0; i < junk.length; i++) junk[i].remove();
     var text = (clone.textContent || '').replace(/\s+/g, ' ').trim();
-    text = text.replace(/\s*[\u{1F4D6}]\s*$/u, '').trim();
+    text = text.replace(/\s*[\u{1F4D6}]\s*$/u, '').replace(/\s*[\u2191\u2193=\u2195]+\s*/g, ' ').replace(/\s+/g, ' ').trim();
     return text;
   }
 
