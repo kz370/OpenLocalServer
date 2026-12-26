@@ -151,9 +151,18 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
   const [tab, setTab] = useState<Tab>('mariadb')
   const [hiddenTabs, setHiddenTabs] = useState<HideableTab[]>(hiddenTabsCache.get)
   const [tabOrder, setTabOrder] = useState<HideableTab[]>(() => sanitizeTabOrder(tabOrderCache.get()))
-  const [dragTabId, setDragTabId] = useState<HideableTab | null>(null)
-  const [dragOverTabId, setDragOverTabId] = useState<HideableTab | null>(null)
+  const [dragState, setDragState] = useState<{
+    id: HideableTab
+    startIndex: number
+    targetIndex: number
+    deltaY: number
+    pitch: number
+  } | null>(null)
   const [tabMenuOpen, setTabMenuOpen] = useState(false)
+  const tabRowRefs = useRef(new Map<HideableTab, HTMLDivElement>())
+  const tabOrderRef = useRef<HideableTab[]>(tabOrder)
+  tabOrderRef.current = tabOrder
+  const suppressTabClickRef = useRef(false)
   const [migrating, setMigrating] = useState(false)
   const [services, setServices] = useState<ServiceStatus[]>(dbServicesCache.get)
   const [dbTools, setDbTools] = useState<DbTool[]>(dbToolsCache.get)
@@ -316,15 +325,60 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
     void updateTabOrder(next)
   }
 
-  function reorderTab(sourceId: HideableTab, targetId: HideableTab) {
-    if (sourceId === targetId) return
-    const from = tabOrder.indexOf(sourceId)
-    const to = tabOrder.indexOf(targetId)
-    if (from < 0 || to < 0) return
-    const next = [...tabOrder]
-    const [moved] = next.splice(from, 1)
-    next.splice(to, 0, moved)
-    void updateTabOrder(next)
+  function startTabDrag(sourceId: HideableTab, startY: number) {
+    const initialOrder = tabOrderRef.current
+    const startIndex = initialOrder.indexOf(sourceId)
+    if (startIndex < 0) return
+
+    const firstEl = tabRowRefs.current.get(initialOrder[0])
+    const secondEl = initialOrder.length > 1 ? tabRowRefs.current.get(initialOrder[1]) : undefined
+    const pitch =
+      firstEl && secondEl
+        ? Math.max(1, secondEl.getBoundingClientRect().top - firstEl.getBoundingClientRect().top)
+        : (firstEl?.getBoundingClientRect().height ?? 40) + 6
+
+    const minDelta = -startIndex * pitch
+    const maxDelta = (initialOrder.length - 1 - startIndex) * pitch
+    let active = false
+    let latestTargetIndex = startIndex
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const rawDelta = moveEvent.clientY - startY
+      if (!active && Math.abs(rawDelta) < 5) return
+      if (!active) {
+        active = true
+        suppressTabClickRef.current = true
+      }
+      const deltaY = Math.max(minDelta, Math.min(maxDelta, rawDelta))
+      const targetIndex = Math.max(
+        0,
+        Math.min(initialOrder.length - 1, Math.round(startIndex + deltaY / pitch)),
+      )
+      latestTargetIndex = targetIndex
+      setDragState({ id: sourceId, startIndex, targetIndex, deltaY, pitch })
+    }
+
+    const onPointerUp = () => {
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerUp)
+      setDragState(null)
+      if (active) {
+        window.setTimeout(() => {
+          suppressTabClickRef.current = false
+        }, 0)
+        if (latestTargetIndex !== startIndex) {
+          const next = [...initialOrder]
+          const [moved] = next.splice(startIndex, 1)
+          next.splice(latestTargetIndex, 0, moved)
+          void updateTabOrder(next)
+        }
+      }
+    }
+
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerUp)
   }
 
   function toggleTabVisibility(id: HideableTab, visible: boolean) {
@@ -399,8 +453,7 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
       <Dialog
         open={tabMenuOpen}
         onClose={() => {
-          setDragTabId(null)
-          setDragOverTabId(null)
+          setDragState(null)
           setTabMenuOpen(false)
         }}
         title="Manage database tabs"
@@ -421,46 +474,46 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
           </>
         }
       >
-        <div className="flex flex-col gap-1.5">
+        <div className={cn('flex flex-col gap-1.5', dragState && 'select-none')}>
           {orderedHideableTabs.map((t, index) => {
             const visible = !hiddenTabSet.has(t.id)
-            const isDragging = dragTabId === t.id
-            const isDragTarget = dragOverTabId === t.id && dragTabId !== null && dragTabId !== t.id
+            const isDragging = dragState?.id === t.id
+            let shiftY = 0
+            if (dragState && !isDragging) {
+              if (dragState.startIndex < dragState.targetIndex && index > dragState.startIndex && index <= dragState.targetIndex) {
+                shiftY = -dragState.pitch
+              } else if (dragState.startIndex > dragState.targetIndex && index >= dragState.targetIndex && index < dragState.startIndex) {
+                shiftY = dragState.pitch
+              }
+            }
+            const dragStyle = isDragging
+              ? { transform: `translate3d(0, ${dragState.deltaY}px, 0) scale(1.015)` }
+              : dragState
+                ? { transform: `translate3d(0, ${shiftY}px, 0)`, transition: 'transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1)' }
+                : undefined
             return (
               <div
                 key={t.id}
-                draggable
-                onDragStart={(e) => {
-                  setDragTabId(t.id)
-                  e.dataTransfer.effectAllowed = 'move'
-                  e.dataTransfer.setData('text/plain', t.id)
+                ref={(el) => {
+                  if (el) tabRowRefs.current.set(t.id, el)
+                  else tabRowRefs.current.delete(t.id)
                 }}
-                onDragOver={(e) => {
-                  e.preventDefault()
-                  e.dataTransfer.dropEffect = 'move'
-                  if (dragOverTabId !== t.id) setDragOverTabId(t.id)
-                }}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  const src = dragTabId ?? (e.dataTransfer.getData('text/plain') as HideableTab)
-                  if (src && HIDEABLE_TAB_IDS.has(src)) {
-                    reorderTab(src, t.id)
-                  }
-                  setDragTabId(null)
-                  setDragOverTabId(null)
-                }}
-                onDragEnd={() => {
-                  setDragTabId(null)
-                  setDragOverTabId(null)
+                style={dragStyle}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return
+                  const target = e.target as HTMLElement | null
+                  if (target?.closest('[data-no-drag="true"]')) return
+                  startTabDrag(t.id, e.clientY)
                 }}
                 className={cn(
-                  'flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-sm transition-colors',
-                  isDragTarget ? 'border-primary bg-primary/10' : 'border-border/70 bg-card/60',
-                  isDragging && 'opacity-50',
+                  'flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-sm',
+                  isDragging
+                    ? 'relative z-10 border-primary bg-card shadow-lg ring-1 ring-primary/40'
+                    : 'border-border/70 bg-card/60 transition-colors',
                 )}
               >
                 <span
-                  className="flex shrink-0 cursor-grab items-center text-muted-foreground/70 active:cursor-grabbing"
+                  className="flex shrink-0 cursor-grab touch-none items-center text-muted-foreground/70 active:cursor-grabbing"
                   title="Drag to reorder"
                 >
                   <GripVertical className="size-4" />
@@ -469,7 +522,10 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
                   type="button"
                   aria-pressed={visible}
                   title={visible ? `Hide ${t.label} tab` : `Show ${t.label} tab`}
-                  onClick={() => toggleTabVisibility(t.id, !visible)}
+                  onClick={() => {
+                    if (suppressTabClickRef.current) return
+                    toggleTabVisibility(t.id, !visible)
+                  }}
                   className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-accent/50"
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
@@ -487,7 +543,7 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
                     )}
                   </span>
                 </button>
-                <div className="flex shrink-0 items-center gap-0.5 border-l border-border/60 pl-1.5">
+                <div data-no-drag="true" className="flex shrink-0 items-center gap-0.5 border-l border-border/60 pl-1.5">
                   <Button
                     type="button"
                     size="sm"
