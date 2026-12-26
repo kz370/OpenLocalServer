@@ -60,6 +60,8 @@ async function getStringList(key: string): Promise<string[]> {
 
 const startupCache = createPersistentCache<StartupSettings | null>('settings_startup', null)
 const servicesCache = createPersistentCache<ServiceStatus[]>('settings_services', [])
+const adminerInstalledCache = createPersistentCache<boolean>('settings_adminer_installed', false)
+const adminerAutostartCache = createPersistentCache<boolean>('settings_adminer_autostart', false)
 const editorsCache = createPersistentCache<EditorInfo[]>('settings_editors', [])
 const helperCache = createPersistentCache<HelperService | null>('settings_helper', null)
 const versionCache = createPersistentCache<string>('settings_version', '')
@@ -87,8 +89,8 @@ const manualCache = createPersistentCache<string | null>('settings_manual', null
 export function SettingsPage() {
   const [startup, setStartup] = useState<StartupSettings | null>(startupCache.get)
   const [services, setServices] = useState<ServiceStatus[]>(servicesCache.get)
-  const [adminerInstalled, setAdminerInstalled] = useState(false)
-  const [adminerAutostart, setAdminerAutostart] = useState(false)
+  const [adminerInstalled, setAdminerInstalled] = useState(adminerInstalledCache.get)
+  const [adminerAutostart, setAdminerAutostart] = useState(adminerAutostartCache.get)
   const [editors, setEditors] = useState<EditorInfo[]>(editorsCache.get)
   const [refreshingEditors, setRefreshingEditors] = useState(false)
   const [showAddEditor, setShowAddEditor] = useState(false)
@@ -326,10 +328,17 @@ export function SettingsPage() {
         }
       })
       void runCommand({ type: 'adminer_status' }).then((r) => {
-        if (r.type === 'adminer_status') setAdminerInstalled(r.status.installed)
+        if (r.type === 'adminer_status') {
+          setAdminerInstalled(r.status.installed)
+          adminerInstalledCache.set(r.status.installed)
+        }
       }).catch(() => undefined)
       void runCommand({ type: 'get_setting', key: 'adminer.autostart' }).then((r) => {
-        if (r.type === 'setting') setAdminerAutostart(r.value === true)
+        if (r.type === 'setting') {
+          const val = r.value === true
+          setAdminerAutostart(val)
+          adminerAutostartCache.set(val)
+        }
       }).catch(() => undefined)
     }
   }, [section, settingsForm.syncSaved])
@@ -1125,8 +1134,10 @@ export function SettingsPage() {
                         checked={adminerAutostart}
                         onChange={(v) => {
                           setAdminerAutostart(v)
+                          adminerAutostartCache.set(v)
                           void runCommand({ type: 'set_setting', key: 'adminer.autostart', value: v }).catch((e) => {
                             setAdminerAutostart(!v)
+                            adminerAutostartCache.set(!v)
                             setError(asDiagnostic(e))
                           })
                         }}

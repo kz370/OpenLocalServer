@@ -341,7 +341,8 @@ export function AdminerPluginsDialog({
             >
               <span className="text-xs font-medium text-foreground whitespace-nowrap">Use OLS theme</span>
               <Switch
-                checked={adminerTheme === 'ols-glassy'}
+                checked={report?.theme_compatible === false ? false : adminerTheme === 'ols-glassy'}
+                disabled={report?.theme_compatible === false}
                 onChange={(v) => void updateAdminerTheme(v)}
                 label="Use OLS theme in Adminer"
               />
@@ -523,6 +524,11 @@ export function AdminerPluginsDialog({
           </div>
         )}
 
+        {report?.theme_compatible === false && (
+          <p className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+            OLS theme is paused for Adminer {report.adminer_version} (built for Adminer 6.x) to prevent broken UI. Adminer uses its default theme until an OLS update adds support.
+          </p>
+        )}
         {batchProgress && (
           <p className="shrink-0 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground">
             Downloading and verifying <span className="font-medium">{batchProgress.current}</span> ({batchProgress.done + 1} of {batchProgress.total})…

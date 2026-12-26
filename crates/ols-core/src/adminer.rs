@@ -17,8 +17,31 @@ use crate::process::ProcessSpec;
 use crate::runtime::RuntimeEvent;
 
 const DEFAULT_ADMINER_PORT: u16 = 18080;
+/// Adminer major version the built-in OLS glassy theme and helper JS are verified against.
+pub const SUPPORTED_THEME_ADMINER_MAJOR: u32 = 6;
 const ADMINER_PLUGIN_RAW_BASE: &str = "https://raw.githubusercontent.com/vrana/adminer/v6.3.4/";
 const MAX_PLUGIN_BYTES: u64 = 2 * 1024 * 1024;
+
+fn default_true() -> bool {
+    true
+}
+
+/// Returns `true` when no version is installed yet or when its major version matches
+/// `SUPPORTED_THEME_ADMINER_MAJOR`. Automatically disables the built-in OLS theme on
+/// future major Adminer releases (e.g. 7.x) so the UI never breaks.
+pub fn is_theme_compatible_with_version(version: Option<&str>) -> bool {
+    let Some(ver) = version.map(str::trim).filter(|s| !s.is_empty()) else {
+        return true;
+    };
+    let clean = ver.strip_prefix('v').unwrap_or(ver);
+    let Some(major_str) = clean.split(['.', '-', '+']).next() else {
+        return true;
+    };
+    match major_str.parse::<u32>() {
+        Ok(major) => major == SUPPORTED_THEME_ADMINER_MAJOR,
+        Err(_) => true,
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdminerStatus {
@@ -27,6 +50,8 @@ pub struct AdminerStatus {
     pub available_version: Option<String>,
     pub running_url: Option<String>,
     pub php_available: bool,
+    #[serde(default = "default_true")]
+    pub theme_compatible: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,6 +73,8 @@ pub struct AdminerPluginsReport {
     pub plugins_dir: String,
     pub adminer_version: Option<String>,
     pub plugins: Vec<AdminerPluginEntry>,
+    #[serde(default = "default_true")]
+    pub theme_compatible: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -2105,10 +2132,44 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       || params.get('trigger')
       || '';
     if (!table) return;
+    var baseParams = new URLSearchParams();
+    var keep = ['server', 'pgsql', 'mongo', 'redis', 'sqlite', 'elastic', 'clickhouse', 'username', 'db', 'ns'];
+    for (var i = 0; i < keep.length; i++) {
+      var k = keep[i];
+      if (params.has(k)) baseParams.set(k, params.get(k) || '');
+    }
+    var makeUrl = function (action) {
+      var p = new URLSearchParams(baseParams.toString());
+      p.set(action, table);
+      return '?' + p.toString();
+    };
     var links = document.querySelector('#content .ols-page-header p.links, #content > p.links');
-    if (!links) return;
+    if (!links) {
+      var title = document.getElementById('title');
+      var content = document.getElementById('content');
+      if (!title || !content) return;
+      links = document.createElement('p');
+      links.className = 'links';
+      var structA = document.createElement('a');
+      structA.href = makeUrl('table');
+      structA.textContent = 'Show structure';
+      var newA = document.createElement('a');
+      newA.href = makeUrl('edit');
+      newA.textContent = 'New item';
+      links.appendChild(structA);
+      links.appendChild(newA);
+      var header = title.parentElement;
+      if (!header || !header.classList.contains('ols-page-header')) {
+        header = document.createElement('div');
+        header.className = 'ols-page-header';
+        content.insertBefore(header, title);
+        header.appendChild(title);
+      }
+      header.appendChild(links);
+    }
     var existing = links.querySelector('a[href*="select="]');
     if (existing) {
+      existing.textContent = 'View data';
       existing.classList.add('ols-tab-data');
       if (params.has('select')) existing.classList.add('active');
       if (links.firstElementChild !== existing) {
@@ -2116,15 +2177,8 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       }
       return;
     }
-    var nextParams = new URLSearchParams();
-    var keep = ['server', 'pgsql', 'mongo', 'redis', 'sqlite', 'elastic', 'clickhouse', 'username', 'db', 'ns'];
-    for (var i = 0; i < keep.length; i++) {
-      var k = keep[i];
-      if (params.has(k)) nextParams.set(k, params.get(k) || '');
-    }
-    nextParams.set('select', table);
     var a = document.createElement('a');
-    a.href = '?' + nextParams.toString();
+    a.href = makeUrl('select');
     a.textContent = 'View data';
     a.className = 'ols-tab-data' + (params.has('select') ? ' active' : '');
     a.title = 'Browse rows in ' + table;
@@ -3125,10 +3179,12 @@ fn list_plugins_in_dir(
         });
     }
 
+    let theme_compatible = is_theme_compatible_with_version(adminer_version.as_deref());
     AdminerPluginsReport {
         plugins_dir: plugins_dir.display().to_string(),
         adminer_version,
         plugins,
+        theme_compatible,
     }
 }
 
@@ -3306,12 +3362,15 @@ impl Inner {
                 None => None,
             }
         };
+        let installed_ver = installed.then_some(version).flatten();
+        let theme_compatible = is_theme_compatible_with_version(installed_ver.as_deref());
         AdminerStatus {
             installed,
-            version: installed.then_some(version).flatten(),
+            version: installed_ver,
             available_version: latest_available_version(),
             running_url,
             php_available: self.resolve_php_for_adminer().is_some(),
+            theme_compatible,
         }
     }
 
@@ -3792,6 +3851,22 @@ impl Inner {
             .and_then(|v| v.as_str())
             .unwrap_or("ols-glassy")
             .to_string();
+        let installed_ver = self
+            .runtimes
+            .installed_versions("adminer")
+            .into_iter()
+            .next();
+        if !is_theme_compatible_with_version(installed_ver.as_deref()) {
+            tracing::warn!(
+                version = ?installed_ver,
+                supported_major = SUPPORTED_THEME_ADMINER_MAJOR,
+                "OLS Adminer theme paused because installed Adminer major version changed"
+            );
+            let _ = std::fs::remove_file(&css_path);
+            let _ = std::fs::remove_file(&logo_path);
+            let _ = std::fs::remove_file(&js_path);
+            return;
+        }
         if theme_choice.eq_ignore_ascii_case("classic") {
             let _ = std::fs::remove_file(&css_path);
             let _ = std::fs::remove_file(&logo_path);
@@ -4078,6 +4153,15 @@ mod tests {
         assert!(OLS_TABLE_SEARCH_JS.contains("ensureViewDataTab"));
         assert!(OLS_TABLE_SEARCH_JS.contains("isEditableTable"));
         assert!(!OLS_TABLE_SEARCH_JS.contains("innerHTML"));
+    }
+
+    #[test]
+    fn theme_compatibility_guards_major_version_changes() {
+        assert!(is_theme_compatible_with_version(None));
+        assert!(is_theme_compatible_with_version(Some("6.3.4")));
+        assert!(is_theme_compatible_with_version(Some("v6.9.1")));
+        assert!(!is_theme_compatible_with_version(Some("7.0.0")));
+        assert!(!is_theme_compatible_with_version(Some("5.4.0")));
     }
 
     #[test]
