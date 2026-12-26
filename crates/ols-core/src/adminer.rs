@@ -835,22 +835,21 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   gap: 6px 8px;
 }}
 
-/* Keeps Adminer's official name/logo/version intact while indicating the OLS theme */
+/* Keeps Adminer's official name/logo/version intact with a calm, integrated OLS theme caption */
 #menu h1::after {{
   content: "OLS theme";
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  flex-basis: auto;
-  margin-top: 6px;
+  flex-basis: 100%;
+  margin-top: 8px;
+  padding: 8px 2px 0 24px;
+  border-top: 1px solid color-mix(in srgb, var(--ols-border) 75%, transparent);
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  line-height: 1.3;
-  padding: 4px 10px 4px 30px;
-  border-radius: 999px;
-  color: var(--fg);
-  background: color-mix(in srgb, var(--ols-primary) 16%, transparent) url("ols-logo.png?v={logo_variant}") 7px center / 18px 18px no-repeat;
-  border: 1px solid color-mix(in srgb, var(--ols-primary) 38%, transparent);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+  color: var(--ols-muted-fg);
+  background: url("ols-logo.png?v={logo_variant}") 1px calc(50% + 4px) / 16px 16px no-repeat;
 }}
 
 #menu::after {{
