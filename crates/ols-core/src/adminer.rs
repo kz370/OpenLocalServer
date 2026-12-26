@@ -1465,6 +1465,99 @@ table.ols-resizable tbody td textarea {{
   border-color: var(--ols-primary);
   box-shadow: 0 0 0 2px var(--ols-ring);
 }}
+td.ols-cell-editing,
+th.ols-cell-editing {{
+  background: color-mix(in srgb, var(--ols-primary) 12%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ols-primary) 50%, transparent);
+}}
+
+/* Inline SQL preview & in-place editor bar on select= pages */
+#content p:has(> code.sql) {{
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}}
+#content p:has(> code.sql) > code.sql {{
+  cursor: text;
+}}
+#content p:has(> code.sql) > a.hover {{
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: calc(var(--ols-radius) - 2px);
+  background: var(--ols-secondary);
+  border: 1px solid var(--ols-border);
+  color: var(--ols-primary);
+  text-decoration: none !important;
+}}
+#content p:has(> code.sql) > a.hover:hover {{
+  background: var(--ols-accent);
+  border-color: color-mix(in srgb, var(--ols-primary) 50%, var(--ols-border));
+}}
+.ols-inline-sql {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  margin: 0;
+  background: var(--ols-card);
+  border: 1px solid color-mix(in srgb, var(--ols-primary) 45%, var(--ols-border));
+  border-radius: var(--ols-radius);
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  box-shadow: {shadow_panel};
+}}
+.ols-inline-sql textarea {{
+  flex: 1 1 320px;
+  min-height: 36px;
+  max-height: 220px;
+  resize: vertical;
+  font-size: 12.5px;
+  line-height: 1.45;
+  padding: 6px 9px;
+}}
+.ols-inline-sql .ols-inline-sql-actions {{
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}}
+.ols-inline-sql button,
+.ols-inline-sql input[type="submit"],
+.ols-inline-sql a {{
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: calc(var(--ols-radius) - 2px);
+  box-sizing: border-box;
+  margin: 0 !important;
+}}
+.ols-inline-sql input[type="submit"] {{
+  background: var(--ols-primary);
+  color: var(--ols-primary-fg);
+  border-color: transparent;
+}}
+.ols-inline-sql a {{
+  background: transparent;
+  color: var(--ols-muted-fg);
+  font-weight: 500;
+  padding: 0 8px;
+  text-decoration: none !important;
+}}
+.ols-inline-sql a:hover {{
+  color: var(--ols-primary);
+  background: var(--ols-accent);
+}}
 table.ols-resizable thead tr:first-child > th,
 table.ols-resizable thead tr:first-child > td {{
   position: relative;
@@ -3447,6 +3540,110 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     }
   }
 
+  function enhanceInlineSqlBar() {
+    if (!/[?&]select=/.test(window.location.search || '')) return;
+    var codes = document.querySelectorAll('#content p > code.sql');
+    for (var i = 0; i < codes.length; i++) {
+      var code = codes[i];
+      var p = code.parentElement;
+      if (!p || p.dataset.olsInlineSql === '1') continue;
+      var editLink = p.querySelector('a[href*="sql="]');
+      if (!editLink) continue;
+      p.dataset.olsInlineSql = '1';
+
+      (function (bar, sqlCode, link) {
+        var openEditor = function (e) {
+          if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+          if (bar.nextElementSibling && bar.nextElementSibling.classList.contains('ols-inline-sql')) {
+            return;
+          }
+          var params = new URLSearchParams(window.location.search || '');
+          var base = buildBaseParams(params);
+          var tbl = currentTable(params);
+          var qs = base.toString();
+          var actionUrl = '?' + qs + (qs ? '&' : '') + 'sql=' + (tbl ? '&ols_table=' + encodeURIComponent(tbl) : '');
+          var fullUrl = link.getAttribute('href') || actionUrl;
+          if (tbl && !/[?&]ols_table=/.test(fullUrl)) {
+            fullUrl += (fullUrl.indexOf('?') === -1 ? '?' : '&') + 'ols_table=' + encodeURIComponent(tbl);
+          }
+
+          var form = document.createElement('form');
+          form.className = 'ols-inline-sql';
+          form.method = 'post';
+          form.action = actionUrl;
+
+          var ta = document.createElement('textarea');
+          ta.name = 'query';
+          ta.rows = 2;
+          ta.value = (sqlCode.textContent || '').trim();
+          ta.setAttribute('aria-label', 'Edit SQL query');
+          ta.title = 'Ctrl+Enter to run · Escape to cancel';
+
+          var tokenEl = document.querySelector('input[name="token"]');
+          if (tokenEl && tokenEl.value) {
+            var tok = document.createElement('input');
+            tok.type = 'hidden';
+            tok.name = 'token';
+            tok.value = tokenEl.value;
+            form.appendChild(tok);
+          }
+
+          var actions = document.createElement('div');
+          actions.className = 'ols-inline-sql-actions';
+
+          var runBtn = document.createElement('input');
+          runBtn.type = 'submit';
+          runBtn.value = 'Run';
+          runBtn.title = 'Run query (Ctrl+Enter)';
+
+          var cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.textContent = 'Cancel';
+
+          var tabLink = document.createElement('a');
+          tabLink.href = fullUrl;
+          tabLink.textContent = 'Query tab';
+          tabLink.title = 'Open full Query editor';
+
+          var closeEditor = function () {
+            form.remove();
+            bar.hidden = false;
+          };
+
+          cancelBtn.addEventListener('click', closeEditor);
+          ta.addEventListener('keydown', function (ke) {
+            if (ke.key === 'Escape') {
+              ke.preventDefault();
+              ke.stopPropagation();
+              closeEditor();
+            } else if (ke.key === 'Enter' && (ke.ctrlKey || ke.metaKey)) {
+              ke.preventDefault();
+              ke.stopPropagation();
+              form.submit();
+            }
+          });
+
+          actions.appendChild(runBtn);
+          actions.appendChild(cancelBtn);
+          actions.appendChild(tabLink);
+          form.appendChild(ta);
+          form.appendChild(actions);
+
+          bar.hidden = true;
+          bar.parentNode.insertBefore(form, bar.nextSibling);
+          ta.focus();
+          ta.setSelectionRange(ta.value.length, ta.value.length);
+        };
+
+        link.addEventListener('click', openEditor);
+        sqlCode.addEventListener('dblclick', openEditor);
+      })(p, code, editLink);
+    }
+  }
+
   function enableDoubleClickEdit(table) {
     if (table.dataset.olsDblEdit === '1') return;
     if (!/[?&]select=/.test(window.location.search || '')) return;
@@ -3454,17 +3651,92 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     if (!tbody || isEditableTable(table, tbody)) return;
     table.dataset.olsDblEdit = '1';
 
+    var activeEdit = null;
+    var pendingEdit = null;
+
+    function editorInside(td) {
+      return td.querySelector('input:not([type="hidden"]), textarea, select');
+    }
+
+    function discardActiveEdit() {
+      if (!activeEdit) return;
+      var cur = activeEdit;
+      activeEdit = null;
+      pendingEdit = null;
+      cur.td.classList.remove('ols-cell-editing');
+      if (cur.td.isConnected) {
+        var frag = document.createDocumentFragment();
+        for (var i = 0; i < cur.origNodes.length; i++) {
+          frag.appendChild(cur.origNodes[i].cloneNode(true));
+        }
+        cur.td.replaceChildren(frag);
+      }
+      var saveBtn = document.getElementById('save');
+      if (saveBtn && !tbody.querySelector('input[name^="val["], textarea[name^="val["], select[name^="val["]')) {
+        saveBtn.disabled = true;
+      }
+    }
+
+    function beginSnapshot(td) {
+      if (activeEdit && activeEdit.td !== td) {
+        discardActiveEdit();
+      }
+      if (activeEdit && activeEdit.td === td) return;
+      if (editorInside(td)) return;
+      var clones = [];
+      for (var i = 0; i < td.childNodes.length; i++) {
+        clones.push(td.childNodes[i].cloneNode(true));
+      }
+      pendingEdit = {
+        td: td,
+        origNodes: clones,
+        origText: (td.textContent || '')
+      };
+    }
+
+    function promoteIfOpened(td) {
+      if (!pendingEdit || pendingEdit.td !== td) return;
+      var ed = editorInside(td);
+      if (!ed) {
+        pendingEdit = null;
+        return;
+      }
+      activeEdit = pendingEdit;
+      pendingEdit = null;
+      td.classList.add('ols-cell-editing');
+      if (ed.focus) ed.focus();
+    }
+
+    // Capture phase ensures we discard the previous row's edit and snapshot BEFORE Adminer mutates the cell.
+    tbody.addEventListener('click', function (e) {
+      var target = e.target;
+      if (!target || !target.closest) return;
+      if (activeEdit && activeEdit.td.contains(target)) return;
+      if (!(e.ctrlKey || e.metaKey)) {
+        if (activeEdit) discardActiveEdit();
+        return;
+      }
+      if (target.closest('a, input, textarea, select, button, label, td.hover, td.check')) return;
+      var td = target.closest('td, th');
+      if (!td || !tbody.contains(td)) return;
+      beginSnapshot(td);
+      setTimeout(function () { promoteIfOpened(td); }, 0);
+    }, true);
+
     tbody.addEventListener('dblclick', function (e) {
       var target = e.target;
       if (!target || !target.closest) return;
       if (target.closest('a, input, textarea, select, button, label, td.hover, td.check')) return;
       var td = target.closest('td, th');
       if (!td || !tbody.contains(td)) return;
-      if (td.querySelector('input, textarea, select')) return;
+      beginSnapshot(td);
 
       // Defer one tick so Adminer's own dblclick handler gets first chance.
       setTimeout(function () {
-        if (td.querySelector('input, textarea, select')) return;
+        if (editorInside(td)) {
+          promoteIfOpened(td);
+          return;
+        }
         try {
           var sel = window.getSelection && window.getSelection();
           if (sel) sel.removeAllRanges();
@@ -3477,8 +3749,48 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
           view: window,
           ctrlKey: true
         }));
+        setTimeout(function () { promoteIfOpened(td); }, 0);
       }, 0);
+    }, true);
+
+    // Clicking anywhere outside the active cell & footer discards changes immediately.
+    document.addEventListener('click', function (e) {
+      if (!activeEdit) return;
+      var target = e.target;
+      if (!target || !target.closest) return;
+      if (activeEdit.td.contains(target)) return;
+      if (target.closest('.footer')) return;
+      discardActiveEdit();
     });
+
+    // Enter saves single-line edits (Ctrl+Enter for textarea); Escape discards immediately.
+    tbody.addEventListener('keydown', function (e) {
+      if (!activeEdit || !activeEdit.td.contains(e.target)) return;
+      if (e.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        discardActiveEdit();
+        return;
+      }
+      var tag = (e.target.tagName || '').toLowerCase();
+      var saveShortcut = tag === 'textarea'
+        ? (e.key === 'Enter' && (e.ctrlKey || e.metaKey))
+        : (e.key === 'Enter' && !e.shiftKey);
+      if (!saveShortcut) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var ed = editorInside(activeEdit.td);
+      if (ed && (tag === 'input' || tag === 'textarea') && ed.value === activeEdit.origText) {
+        discardActiveEdit();
+        return;
+      }
+      var saveBtn = document.getElementById('save');
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.click();
+      }
+    }, true);
   }
 
   function scan() {
@@ -3487,6 +3799,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     ensureQueryTab();
     decorateHeaderTabs();
     compactSelectBar();
+    enhanceInlineSqlBar();
     enhanceFooterButtons();
     enhanceRowEditLinks();
     enhanceSidebarTablesFilter();
