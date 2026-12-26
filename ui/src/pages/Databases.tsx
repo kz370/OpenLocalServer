@@ -770,9 +770,9 @@ function ServiceCredentialsDialog({
   const defaultUser = DEFAULT_DB_USERNAMES[engine] ?? ''
   const [savedUsername, setSavedUsername] = useState(defaultUser)
   const [savedPassword, setSavedPassword] = useState('')
-  const [username, setUsername] = useState(defaultUser)
-  const [password, setPassword] = useState('')
-  const [editing, setEditing] = useState(false)
+  const [draftUsername, setDraftUsername] = useState(defaultUser)
+  const [draftPassword, setDraftPassword] = useState('')
+  const [editingField, setEditingField] = useState<'username' | 'password' | null>(null)
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -782,8 +782,8 @@ function ServiceCredentialsDialog({
   useEffect(() => {
     if (!open) {
       setSavedPassword('')
-      setPassword('')
-      setEditing(false)
+      setDraftPassword('')
+      setEditingField(null)
       setShowPassword(false)
       setErr(null)
       setCopiedField(null)
@@ -791,7 +791,7 @@ function ServiceCredentialsDialog({
     }
     let alive = true
     setLoading(true)
-    setEditing(false)
+    setEditingField(null)
     setShowPassword(false)
     setErr(null)
     void (async () => {
@@ -813,8 +813,8 @@ function ServiceCredentialsDialog({
         if (!alive) return
         setSavedUsername(u)
         setSavedPassword(pw)
-        setUsername(u)
-        setPassword(pw)
+        setDraftUsername(u)
+        setDraftPassword(pw)
       } catch (e) {
         if (!alive) return
         const d = e as Diagnostic
@@ -840,49 +840,57 @@ function ServiceCredentialsDialog({
     }
   }
 
-  function cancelEdit() {
-    setUsername(savedUsername)
-    setPassword(savedPassword)
-    setShowPassword(false)
+  function startEdit(field: 'username' | 'password') {
     setErr(null)
-    setEditing(false)
+    if (field === 'username') setDraftUsername(savedUsername)
+    else setDraftPassword(savedPassword)
+    setShowPassword(false)
+    setEditingField(field)
   }
 
-  async function save(clearPassword = false) {
+  function cancelEdit() {
+    setDraftUsername(savedUsername)
+    setDraftPassword(savedPassword)
+    setShowPassword(false)
+    setErr(null)
+    setEditingField(null)
+  }
+
+  async function saveField(field: 'username' | 'password') {
     setSaving(true)
     setErr(null)
     try {
-      const nextUser = username.trim()
-      const resolvedUser = nextUser || defaultUser
-      const nextPw = clearPassword ? '' : password
-      await runCommand({
-        type: 'set_setting',
-        key: `database.credentials.${engine}.username`,
-        value: nextUser,
-      })
+      const nextRawUser = field === 'username' ? draftUsername.trim() : savedUsername.trim()
+      const resolvedUser = nextRawUser || defaultUser
+      const nextPw = field === 'password' ? draftPassword : savedPassword
+      if (field === 'username') {
+        await runCommand({
+          type: 'set_setting',
+          key: `database.credentials.${engine}.username`,
+          value: nextRawUser,
+        })
+      }
       const secretKey = resolvedUser ? `db.${engine}.${resolvedUser}` : `db.${engine}.password`
-      if (nextPw) {
-        await runCommand({ type: 'set_secret', key: secretKey, value: nextPw })
-        if (resolvedUser) {
-          await runCommand({ type: 'delete_secret', key: `db.${engine}.password` })
-        }
-      } else {
-        await runCommand({ type: 'delete_secret', key: secretKey })
-        if (resolvedUser) {
-          await runCommand({ type: 'delete_secret', key: `db.${engine}.password` })
+      if (field === 'password' || (field === 'username' && resolvedUser !== savedUsername)) {
+        if (nextPw) {
+          await runCommand({ type: 'set_secret', key: secretKey, value: nextPw })
+          if (resolvedUser) {
+            await runCommand({ type: 'delete_secret', key: `db.${engine}.password` })
+          }
+        } else {
+          await runCommand({ type: 'delete_secret', key: secretKey })
+          if (resolvedUser) {
+            await runCommand({ type: 'delete_secret', key: `db.${engine}.password` })
+          }
         }
       }
       setSavedUsername(resolvedUser)
       setSavedPassword(nextPw)
-      setUsername(resolvedUser)
-      setPassword(nextPw)
+      setDraftUsername(resolvedUser)
+      setDraftPassword(nextPw)
       setShowPassword(false)
-      setEditing(false)
-      notify.success(
-        clearPassword
-          ? `Cleared saved ${name} password.`
-          : `Saved ${name} credentials in Windows Credential Manager.`,
-      )
+      setEditingField(null)
+      notify.success(`Saved ${name} ${field}.`)
     } catch (e) {
       const d = e as Diagnostic
       setErr([d.problem, d.cause, d.fix].filter(Boolean).join(' '))
@@ -890,8 +898,6 @@ function ServiceCredentialsDialog({
       setSaving(false)
     }
   }
-
-  const busy = loading || saving
 
   return (
     <Dialog
@@ -903,31 +909,9 @@ function ServiceCredentialsDialog({
       title={`${name} credentials`}
       description="Stored in Windows Credential Manager and used to sign in to Adminer automatically."
       footer={
-        editing ? (
-          <>
-            {savedPassword && (
-              <Button variant="ghost" disabled={busy} onClick={() => void save(true)}>
-                Clear password
-              </Button>
-            )}
-            <Button variant="ghost" disabled={saving} onClick={cancelEdit}>
-              Cancel
-            </Button>
-            <Button disabled={busy} onClick={() => void save(false)}>
-              {saving ? 'Saving…' : 'Save'}
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button variant="ghost" onClick={onClose}>
-              Close
-            </Button>
-            <Button disabled={loading} onClick={() => setEditing(true)} className="gap-1.5">
-              <Pencil className="size-3.5" />
-              <span>Edit</span>
-            </Button>
-          </>
-        )
+        <Button variant="ghost" disabled={saving} onClick={onClose}>
+          Close
+        </Button>
       }
     >
       <div className="flex flex-col gap-3">
@@ -962,121 +946,185 @@ function ServiceCredentialsDialog({
           )}
         </div>
 
-        {editing ? (
-          <>
-            <Field label="Username" hint={defaultUser ? `Default is ${defaultUser}.` : 'Leave empty if no username is required.'}>
-              <div className="relative">
-                <Input
-                  value={username}
-                  disabled={busy}
-                  placeholder={defaultUser || '(optional)'}
-                  autoComplete="off"
-                  className="pr-9"
-                  onChange={(e) => setUsername(e.target.value)}
-                />
-                {username && (
-                  <button
-                    type="button"
-                    onClick={() => void copyValue('user', username)}
-                    aria-label="Copy username"
-                    title="Copy username"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
-                  >
-                    {copiedField === 'user' ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
-                  </button>
-                )}
-              </div>
-            </Field>
-            <Field label="Password" hint="Leave empty for passwordless local auth.">
-              <div className="relative">
-                <Input
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  disabled={busy}
-                  placeholder="(empty)"
-                  autoComplete="new-password"
-                  className="pr-16"
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-                <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
-                  {password && (
+        <div className="flex flex-col gap-2.5 rounded-lg border border-border/60 bg-muted/20 p-3 text-xs">
+          {/* Username row */}
+          <div className="flex flex-col gap-1.5">
+            <div className="flex min-h-7 items-center justify-between gap-2">
+              <span className="shrink-0 text-muted-foreground">Username</span>
+              {editingField !== 'username' && (
+                <span className="inline-flex min-w-0 items-center gap-1.5">
+                  <code className={cn('truncate font-mono', savedUsername ? 'text-foreground' : 'text-muted-foreground')}>
+                    {loading ? 'Loading…' : savedUsername || '(empty)'}
+                  </code>
+                  {!loading && savedUsername && (
                     <button
                       type="button"
-                      onClick={() => void copyValue('password', password)}
-                      aria-label="Copy password"
-                      title="Copy password"
-                      className="cursor-pointer text-muted-foreground hover:text-foreground"
+                      onClick={() => void copyValue('user', savedUsername)}
+                      aria-label="Copy username"
+                      title="Copy username"
+                      className="shrink-0 cursor-pointer text-muted-foreground hover:text-foreground"
                     >
-                      {copiedField === 'password' ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
+                      {copiedField === 'user' ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
                     </button>
                   )}
                   <button
                     type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    title={showPassword ? 'Hide password' : 'Show password'}
-                    className="cursor-pointer text-muted-foreground hover:text-foreground"
+                    disabled={loading || saving}
+                    onClick={() => startEdit('username')}
+                    aria-label="Edit username"
+                    title="Edit username"
+                    className="shrink-0 cursor-pointer rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
                   >
-                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                    <Pencil className="size-3" />
                   </button>
-                </div>
+                </span>
+              )}
+            </div>
+            {editingField === 'username' && (
+              <div className="flex items-center gap-1.5">
+                <Input
+                  value={draftUsername}
+                  disabled={saving}
+                  autoFocus
+                  placeholder={defaultUser || '(optional)'}
+                  autoComplete="off"
+                  className="h-8 flex-1 text-xs font-mono"
+                  onChange={(e) => setDraftUsername(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void saveField('username')
+                    } else if (e.key === 'Escape') {
+                      e.stopPropagation()
+                      cancelEdit()
+                    }
+                  }}
+                />
+                <Button
+                  size="sm"
+                  className="h-8 px-2.5 text-xs"
+                  disabled={saving}
+                  onClick={() => void saveField('username')}
+                >
+                  {saving ? 'Saving…' : 'Save'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 px-2 text-xs"
+                  disabled={saving}
+                  onClick={cancelEdit}
+                >
+                  Cancel
+                </Button>
               </div>
-            </Field>
-          </>
-        ) : (
-          <div className="flex flex-col gap-2 rounded-lg border border-border/60 bg-muted/20 p-3 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">Username</span>
-              <span className="inline-flex min-w-0 items-center gap-1.5">
-                <code className={cn('truncate font-mono', savedUsername ? 'text-foreground' : 'text-muted-foreground')}>
-                  {loading ? 'Loading…' : savedUsername || '(empty)'}
-                </code>
-                {!loading && savedUsername && (
+            )}
+          </div>
+
+          <div className="h-px bg-border/50" />
+
+          {/* Password row */}
+          <div className="flex flex-col gap-1.5">
+            <div className="flex min-h-7 items-center justify-between gap-2">
+              <span className="shrink-0 text-muted-foreground">Password</span>
+              {editingField !== 'password' && (
+                <span className="inline-flex min-w-0 items-center gap-1.5">
+                  <code className={cn('truncate font-mono', savedPassword ? 'text-foreground' : 'text-muted-foreground')}>
+                    {loading ? 'Loading…' : savedPassword ? (showPassword ? savedPassword : '••••••••') : '(empty)'}
+                  </code>
+                  {!loading && savedPassword && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void copyValue('password', savedPassword)}
+                        aria-label="Copy password"
+                        title="Copy password"
+                        className="shrink-0 cursor-pointer text-muted-foreground hover:text-foreground"
+                      >
+                        {copiedField === 'password' ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        title={showPassword ? 'Hide password' : 'Show password'}
+                        className="shrink-0 cursor-pointer text-muted-foreground hover:text-foreground"
+                      >
+                        {showPassword ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
-                    onClick={() => void copyValue('user', savedUsername)}
-                    aria-label="Copy username"
-                    title="Copy username"
-                    className="shrink-0 cursor-pointer text-muted-foreground hover:text-foreground"
+                    disabled={loading || saving}
+                    onClick={() => startEdit('password')}
+                    aria-label="Edit password"
+                    title="Edit password"
+                    className="shrink-0 cursor-pointer rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
                   >
-                    {copiedField === 'user' ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
+                    <Pencil className="size-3" />
                   </button>
-                )}
-              </span>
+                </span>
+              )}
             </div>
-            <div className="h-px bg-border/50" />
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">Password</span>
-              <span className="inline-flex min-w-0 items-center gap-1.5">
-                <code className={cn('truncate font-mono', savedPassword ? 'text-foreground' : 'text-muted-foreground')}>
-                  {loading ? 'Loading…' : savedPassword ? (showPassword ? savedPassword : '••••••••') : '(empty)'}
-                </code>
-                {!loading && savedPassword && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => void copyValue('password', savedPassword)}
-                      aria-label="Copy password"
-                      title="Copy password"
-                      className="shrink-0 cursor-pointer text-muted-foreground hover:text-foreground"
-                    >
-                      {copiedField === 'password' ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
-                    </button>
+            {editingField === 'password' && (
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex-1">
+                    <Input
+                      type={showPassword ? 'text' : 'password'}
+                      value={draftPassword}
+                      disabled={saving}
+                      autoFocus
+                      placeholder="(empty)"
+                      autoComplete="new-password"
+                      className="h-8 pr-8 text-xs font-mono"
+                      onChange={(e) => setDraftPassword(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          void saveField('password')
+                        } else if (e.key === 'Escape') {
+                          e.stopPropagation()
+                          cancelEdit()
+                        }
+                      }}
+                    />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                       title={showPassword ? 'Hide password' : 'Show password'}
-                      className="shrink-0 cursor-pointer text-muted-foreground hover:text-foreground"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
                     >
                       {showPassword ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
                     </button>
-                  </>
-                )}
-              </span>
-            </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    className="h-8 px-2.5 text-xs"
+                    disabled={saving}
+                    onClick={() => void saveField('password')}
+                  >
+                    {saving ? 'Saving…' : 'Save'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 px-2 text-xs"
+                    disabled={saving}
+                    onClick={cancelEdit}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+                <span className="text-[11px] text-muted-foreground">
+                  Leave empty and click Save for passwordless local auth.
+                </span>
+              </div>
+            )}
           </div>
-        )}
+        </div>
 
         <p className="text-[11px] text-muted-foreground">
           Loaded only while this dialog is open. Passwords stay in the OS keyring — never in plain files, logs, or Adminer URLs.
