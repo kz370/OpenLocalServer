@@ -1066,10 +1066,10 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
 
 /* Page headings — override Adminer dark.css blue #3c678d banner */
 #content h2 {{
-  margin: 0 0 14px;
+  margin: 0 0 10px;
   margin-inline-start: 0;
-  padding: 13px 18px;
-  font-size: 18px;
+  padding: 9px 14px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--fg);
@@ -1080,6 +1080,154 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   backdrop-filter: blur(18px) saturate(135%);
   -webkit-backdrop-filter: blur(18px) saturate(135%);
   box-shadow: {shadow_panel};
+}}
+
+/* Compact merged header bar (Title + tab links on 1 row) */
+.ols-page-header {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin: 0 0 8px;
+  padding: 6px 10px 6px 14px;
+  background: var(--ols-card);
+  border: 1px solid var(--ols-border);
+  border-left: 3px solid var(--ols-primary);
+  border-radius: var(--ols-radius);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  box-shadow: {shadow_panel};
+  flex-shrink: 0;
+}}
+#content .ols-page-header h2 {{
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  font-size: 15.5px;
+}}
+#content .ols-page-header p.links {{
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  gap: 2px;
+}}
+#content .ols-page-header p.links a {{
+  padding: 4px 9px;
+  font-size: 12px;
+}}
+
+.ols-sr-only {{
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}}
+
+/* Single compact row holding quick filter + Adminer search-in-tables fieldset */
+.ols-toolbar-row {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-radius: var(--ols-radius);
+  background: var(--ols-card);
+  border: 1px solid var(--ols-border);
+  flex-shrink: 0;
+}}
+.ols-toolbar-row .ols-table-toolbar {{
+  flex: 1 1 320px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}}
+.ols-toolbar-row fieldset {{
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}}
+.ols-toolbar-row fieldset legend {{
+  display: none;
+}}
+.ols-toolbar-row fieldset > div {{
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+}}
+.ols-toolbar-row fieldset input[type="search"],
+.ols-toolbar-row fieldset select {{
+  height: 28px;
+  padding: 2px 8px;
+  font-size: 12px;
+}}
+.ols-toolbar-row fieldset input[type="submit"] {{
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
+}}
+
+/* Single slim footer strip for Create table / view / procedure / function / event */
+.ols-db-create-bar {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--ols-muted-fg);
+  background: color-mix(in srgb, var(--ols-card) 75%, transparent);
+  border: 1px solid var(--ols-border);
+  border-radius: var(--ols-radius);
+  flex-shrink: 0;
+}}
+.ols-db-create-bar a {{
+  color: var(--fg);
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 4px;
+}}
+.ols-db-create-bar a:hover {{
+  background: var(--ols-accent);
+  color: var(--ols-primary);
+  text-decoration: none;
+}}
+.ols-db-create-bar .ols-create-sep {{
+  color: var(--ols-border);
+  user-select: none;
+}}
+.ols-db-create-bar .ols-create-label {{
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ols-muted-fg);
 }}
 
 #content h3 {{
@@ -1280,7 +1428,7 @@ thead tr:last-child > td.hover {{
 }}
 thead tr.ols-col-filter th,
 thead tr.ols-col-filter td {{
-  padding: 5px 8px !important;
+  padding: 3px 6px !important;
   text-transform: none !important;
   letter-spacing: 0 !important;
   font-weight: 400 !important;
@@ -1291,9 +1439,9 @@ thead tr.ols-col-filter.is-hidden {{
 }}
 thead tr.ols-col-filter input[type="search"] {{
   width: 100%;
-  min-width: 68px;
-  height: 24px;
-  padding: 2px 7px;
+  min-width: 64px;
+  height: 22px;
+  padding: 1px 6px;
   font-size: 11.5px;
   font-weight: 400;
   text-transform: none;
@@ -1337,7 +1485,7 @@ thead th a:hover, thead td a:hover {{
 }}
 
 td, tbody th {{
-  padding: 7px 12px;
+  padding: 5px 10px;
   border-width: 0 0 1px 0;
   border-style: solid;
   border-color: color-mix(in srgb, var(--ols-border) 62%, transparent);
@@ -1414,9 +1562,9 @@ tbody tr:hover td.hover,
 .footer > div {{
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 14px 20px;
-  padding: 10px 14px;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 7px 12px;
   background: {dock_bg};
   backdrop-filter: blur(22px) saturate(145%);
   -webkit-backdrop-filter: blur(22px) saturate(145%);
@@ -1426,8 +1574,9 @@ tbody tr:hover td.hover,
 }}
 .footer fieldset {{
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
   margin: 0;
   padding: 0;
   border: none;
@@ -1437,17 +1586,27 @@ tbody tr:hover td.hover,
   backdrop-filter: none;
 }}
 .footer legend {{
+  float: left;
   padding: 0;
+  margin: 0;
   background: transparent;
   font-size: 11px;
   font-weight: 600;
   color: var(--ols-muted-fg);
+  white-space: nowrap;
 }}
 .footer fieldset > div {{
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}}
+.footer input[type="submit"],
+.footer button,
+.footer select {{
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
 }}
 
 /* Consistent inline spacing when Adminer renders adjacent buttons/inputs outside flex rows */
@@ -1604,13 +1763,14 @@ input[type="submit"][name="truncate"]:hover {{
 
 /* Small screens */
 @media (min-width: 801px) {{
-  /* Fit table pages to the viewport so rows scroll inside .scrollable instead of scrolling the page. */
+  /* Fit table pages tightly to the viewport so rows scroll inside .scrollable with zero page scroll. */
   body:has(#content .scrollable) {{
     overflow: hidden;
   }}
   #content:has(.scrollable) {{
     height: 100vh;
-    padding: 60px 24px 14px;
+    max-height: 100vh;
+    padding: 56px 18px 10px;
     display: flex;
     flex-direction: column;
     overflow-y: auto;
@@ -1624,27 +1784,28 @@ input[type="submit"][name="truncate"]:hover {{
   }}
   #content:has(.scrollable) > div:has(.scrollable),
   #content:has(.scrollable) > form:has(.scrollable) {{
-    flex: 1 0 0;
-    min-height: 360px;
+    flex: 1 1 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
   }}
   #content:has(.scrollable) > div:has(.scrollable) > form:has(.scrollable) {{
     flex: 1 1 0;
-    min-height: 280px;
+    min-height: 0;
     display: flex;
     flex-direction: column;
   }}
   #content:has(.scrollable) .scrollable {{
     flex: 1 1 0;
-    min-height: 180px;
+    min-height: 140px;
     max-height: none;
+    margin-top: 0;
     overflow: auto;
   }}
   #content:has(.scrollable) form > .footer {{
     flex-shrink: 0;
     position: static;
-    margin-top: 10px;
+    margin-top: 8px;
   }}
 }}
 
@@ -1964,9 +2125,116 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     updateMeta(initial, initial, false);
   }
 
+  function compactDatabaseChrome() {
+    var content = document.getElementById('content');
+    if (!content) return;
+
+    // 1. Merge #title + immediately following p.links into one sleek horizontal header row.
+    var title = document.getElementById('title');
+    if (title && !title.parentElement.classList.contains('ols-page-header')) {
+      var next = title.nextElementSibling;
+      // Adminer puts #ajaxstatus right after h2 before p.links.
+      var links = null;
+      var cursor = next;
+      while (cursor && cursor.id === 'ajaxstatus') cursor = cursor.nextElementSibling;
+      if (cursor && cursor.tagName === 'P' && cursor.classList.contains('links')) {
+        links = cursor;
+      }
+      if (links) {
+        var header = document.createElement('div');
+        header.className = 'ols-page-header';
+        content.insertBefore(header, title);
+        header.appendChild(title);
+        header.appendChild(links);
+      }
+    }
+
+    // 2. Fold empty Routines/Events/Create links (no tables inside) into one slim footer strip.
+    var mainDiv = null;
+    for (var i = 0; i < content.children.length; i++) {
+      var ch = content.children[i];
+      if (ch.tagName === 'DIV' && ch.querySelector('.scrollable')) {
+        mainDiv = ch;
+        break;
+      }
+    }
+    if (!mainDiv) return;
+
+    var mainHeading = mainDiv.querySelector(':scope > h3');
+    if (mainHeading) mainHeading.classList.add('ols-sr-only');
+
+    var createItems = [];
+    var createLinks = mainDiv.querySelector(':scope > p.links');
+    if (createLinks) {
+      var anchors = Array.prototype.slice.call(createLinks.querySelectorAll('a'));
+      if (anchors.length > 0) {
+        createItems.push({ label: '', links: anchors });
+        createLinks.remove();
+      }
+    }
+
+    var sibling = mainDiv.nextElementSibling;
+    while (sibling) {
+      var cur = sibling;
+      sibling = sibling.nextElementSibling;
+      if (cur.tagName !== 'DIV') continue;
+      if (cur.querySelector('table')) continue;
+      var h = cur.querySelector(':scope > h3');
+      var p = cur.querySelector(':scope > p.links');
+      if (h && p) {
+        var sLinks = Array.prototype.slice.call(p.querySelectorAll('a'));
+        if (sLinks.length > 0) {
+          createItems.push({ label: (h.textContent || '').trim(), links: sLinks });
+          cur.remove();
+        }
+      }
+    }
+
+    if (createItems.length > 0) {
+      var bar = document.createElement('div');
+      bar.className = 'ols-db-create-bar';
+      for (var g = 0; g < createItems.length; g++) {
+        if (g > 0) {
+          var sep = document.createElement('span');
+          sep.className = 'ols-create-sep';
+          sep.textContent = '|';
+          bar.appendChild(sep);
+        }
+        var group = createItems[g];
+        if (group.label) {
+          var lbl = document.createElement('span');
+          lbl.className = 'ols-create-label';
+          lbl.textContent = group.label + ':';
+          bar.appendChild(lbl);
+        }
+        for (var a = 0; a < group.links.length; a++) {
+          bar.appendChild(group.links[a]);
+        }
+      }
+      mainDiv.appendChild(bar);
+    }
+  }
+
   function scan() {
+    compactDatabaseChrome();
     var tables = document.querySelectorAll('#content table');
     for (var i = 0; i < tables.length; i++) enhanceTable(tables[i]);
+
+    // 3. Place the quick-search toolbar and Adminer's search-in-tables fieldset on ONE row inside the same <form>.
+    var toolbars = document.querySelectorAll('#content form > .ols-table-toolbar');
+    for (var t = 0; t < toolbars.length; t++) {
+      var tb = toolbars[t];
+      var form = tb.parentElement;
+      if (!form || form.querySelector(':scope > .ols-toolbar-row')) continue;
+      var fs = tb.previousElementSibling;
+      if (fs && fs.tagName === 'FIELDSET' && fs.querySelector('input[name="search"]')) {
+        var row = document.createElement('div');
+        row.className = 'ols-toolbar-row';
+        form.insertBefore(row, fs);
+        row.appendChild(tb);
+        row.appendChild(fs);
+      }
+    }
   }
 
   document.addEventListener('keydown', function (e) {
