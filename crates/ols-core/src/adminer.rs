@@ -628,6 +628,7 @@ pub fn render_glassy_css(t: &AdminerThemeTokens) -> String {
     } else {
         "0 2px 8px rgba(15, 23, 42, 0.08)"
     };
+    let chevron_hex = if t.is_dark { "%23a1a1aa" } else { "%23475569" };
     let logo_variant = if t.is_dark { "dark" } else { "light" };
     let val_char = if t.is_dark { "#6ee7b7" } else { "#047857" };
     let val_date = if t.is_dark { "#93c5fd" } else { "#1d4ed8" };
@@ -2621,6 +2622,17 @@ input, select, textarea {{
   font-size: 12.5px;
   outline: none;
   transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}}
+select:not([multiple]):not([size]),
+select[size="1"] {{
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 28px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='{chevron_hex}' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 9px center !important;
+  background-size: 12px 12px !important;
+  cursor: pointer;
 }}
 input[type="checkbox"], input[type="radio"] {{
   accent-color: var(--ols-primary);
