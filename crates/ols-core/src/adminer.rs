@@ -1165,6 +1165,19 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   font-size: 12px;
 }}
 
+#content .ols-page-header p.links a.ols-tab-data {{
+  font-weight: 600;
+  color: var(--ols-primary);
+  background: color-mix(in srgb, var(--ols-primary) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ols-primary) 30%, transparent);
+}}
+#content .ols-page-header p.links a.ols-tab-data:hover,
+#content .ols-page-header p.links a.ols-tab-data.active {{
+  background: var(--ols-primary);
+  color: var(--ols-primary-fg);
+  border-color: transparent;
+}}
+
 .ols-sr-only {{
   position: absolute !important;
   width: 1px !important;
@@ -2055,9 +2068,67 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
 
   function cleanLabel(cell) {
     if (!cell) return '';
-    var text = (cell.textContent || '').replace(/\s+/g, ' ').trim();
+    var clone = cell.cloneNode(true);
+    var junk = clone.querySelectorAll('script, style, .hidden');
+    for (var i = 0; i < junk.length; i++) junk[i].remove();
+    var text = (clone.textContent || '').replace(/\s+/g, ' ').trim();
     text = text.replace(/\s*[\u{1F4D6}]\s*$/u, '').trim();
     return text;
+  }
+
+  function isEditableTable(table, tbody) {
+    var id = (table.id || '').toLowerCase();
+    if (id === 'edit-fields' || id === 'foreign-keys' || id === 'indexes') return true;
+    var qs = window.location.search || '';
+    if (/[?&](edit|create|indexes|foreign|trigger|dump|user|database)=/.test(qs) && !/[?&]select=/.test(qs)) {
+      return true;
+    }
+    if (tbody.querySelector('input[name^="fields["], select[name^="fields["], textarea[name^="fields["]')) {
+      return true;
+    }
+    var inputs = tbody.querySelectorAll('input[type="text"], input:not([type]), select, textarea');
+    if (inputs.length >= tbody.rows.length && tbody.rows.length >= 2) {
+      return true;
+    }
+    return false;
+  }
+
+  function ensureViewDataTab() {
+    var params = new URLSearchParams(window.location.search || '');
+    var table =
+      params.get('table')
+      || params.get('create')
+      || params.get('select')
+      || params.get('edit')
+      || params.get('indexes')
+      || params.get('foreign')
+      || params.get('trigger')
+      || '';
+    if (!table) return;
+    var links = document.querySelector('#content .ols-page-header p.links, #content > p.links');
+    if (!links) return;
+    var existing = links.querySelector('a[href*="select="]');
+    if (existing) {
+      existing.classList.add('ols-tab-data');
+      if (params.has('select')) existing.classList.add('active');
+      if (links.firstElementChild !== existing) {
+        links.insertBefore(existing, links.firstElementChild);
+      }
+      return;
+    }
+    var nextParams = new URLSearchParams();
+    var keep = ['server', 'pgsql', 'mongo', 'redis', 'sqlite', 'elastic', 'clickhouse', 'username', 'db', 'ns'];
+    for (var i = 0; i < keep.length; i++) {
+      var k = keep[i];
+      if (params.has(k)) nextParams.set(k, params.get(k) || '');
+    }
+    nextParams.set('select', table);
+    var a = document.createElement('a');
+    a.href = '?' + nextParams.toString();
+    a.textContent = 'View data';
+    a.className = 'ols-tab-data' + (params.has('select') ? ' active' : '');
+    a.title = 'Browse rows in ' + table;
+    links.insertBefore(a, links.firstElementChild);
   }
 
   function buildColumnIndex(headerRow, tbody, isCheckable) {
@@ -2104,6 +2175,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     var tbody = table.tBodies && table.tBodies[0];
     if (!thead || !tbody || thead.rows.length === 0) return;
     if (tbody.rows.length < 2) return;
+    if (isEditableTable(table, tbody)) return;
     var headerRow = thead.rows[0];
     if (!headerRow || headerRow.cells.length < 2) return;
     table.dataset.olsSearch = '1';
@@ -2502,6 +2574,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
 
   function scan() {
     compactDatabaseChrome();
+    ensureViewDataTab();
     compactSelectBar();
     enhanceSidebarTablesFilter();
     var tables = document.querySelectorAll('#content table');
@@ -4002,6 +4075,8 @@ mod tests {
         assert!(!css.contains("evil.test"));
         assert!(OLS_TABLE_SEARCH_JS.contains("ols-col-filter"));
         assert!(OLS_TABLE_SEARCH_JS.contains("ols-sidebar-filter"));
+        assert!(OLS_TABLE_SEARCH_JS.contains("ensureViewDataTab"));
+        assert!(OLS_TABLE_SEARCH_JS.contains("isEditableTable"));
         assert!(!OLS_TABLE_SEARCH_JS.contains("innerHTML"));
     }
 

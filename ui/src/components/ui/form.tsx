@@ -21,21 +21,26 @@ export function Toggle({
   onChange,
   label,
   hint,
+  icon,
   disabled,
 }: {
   checked: boolean
   onChange: (v: boolean) => void
   label: string
   hint?: string
+  icon?: React.ReactNode
   disabled?: boolean
 }) {
   return (
-    <label className={cn('flex cursor-pointer items-start justify-between gap-4 text-sm', disabled && 'cursor-not-allowed opacity-50')}>
-      <span className="min-w-0">
-        {label}
-        {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+    <label className={cn('flex cursor-pointer items-center justify-between gap-4 text-sm', disabled && 'cursor-not-allowed opacity-50')}>
+      <span className="flex min-w-0 items-center gap-2.5">
+        {icon && <span className="flex size-5 shrink-0 items-center justify-center">{icon}</span>}
+        <span className="min-w-0">
+          {label}
+          {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+        </span>
       </span>
-      <Switch checked={checked} onChange={onChange} disabled={disabled} label={label} className="mt-0.5" />
+      <Switch checked={checked} onChange={onChange} disabled={disabled} label={label} />
     </label>
   )
 }

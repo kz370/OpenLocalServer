@@ -20,6 +20,7 @@ import { MigrationGuardSettings } from '@/components/project/BackupsPanel'
 import { DumpViewerSettings } from '@/components/project/DumpsPanel'
 import { AboutCard, AutoBackupCard, ResourcesCard, SettingsBackupsCard } from '@/components/SettingsExtras'
 import { Spinner } from '@/components/Spinner'
+import { TechIcon } from '@/components/TechIcon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -88,7 +89,6 @@ export function SettingsPage() {
   const [services, setServices] = useState<ServiceStatus[]>(servicesCache.get)
   const [adminerInstalled, setAdminerInstalled] = useState(false)
   const [adminerAutostart, setAdminerAutostart] = useState(false)
-  const [adminerPort, setAdminerPort] = useState(18080)
   const [editors, setEditors] = useState<EditorInfo[]>(editorsCache.get)
   const [refreshingEditors, setRefreshingEditors] = useState(false)
   const [showAddEditor, setShowAddEditor] = useState(false)
@@ -330,9 +330,6 @@ export function SettingsPage() {
       }).catch(() => undefined)
       void runCommand({ type: 'get_setting', key: 'adminer.autostart' }).then((r) => {
         if (r.type === 'setting') setAdminerAutostart(r.value === true)
-      }).catch(() => undefined)
-      void runCommand({ type: 'get_setting', key: 'adminer.port' }).then((r) => {
-        if (r.type === 'setting' && typeof r.value === 'number' && r.value >= 1024) setAdminerPort(Math.trunc(r.value))
       }).catch(() => undefined)
     }
   }, [section, settingsForm.syncSaved])
@@ -1120,10 +1117,11 @@ export function SettingsPage() {
                 <SettingRow stacked title="Start these services automatically" hint="A web server listed here has its config applied before it starts, so your sites answer as soon as the app opens.">
                   <div className="flex flex-col gap-2.5">
                     {services.filter((s) => s.installed && s.id !== 'adminer').map((s) => (
-                      <Toggle key={s.id} checked={currentStartup.autostart_services.includes(s.id)} onChange={(v) => toggleService(s.id, v)} label={s.name} />
+                      <Toggle key={s.id} icon={<TechIcon id={s.id} className="size-4 shrink-0" />} checked={currentStartup.autostart_services.includes(s.id)} onChange={(v) => toggleService(s.id, v)} label={s.name} />
                     ))}
                     {adminerInstalled && (
                       <Toggle
+                        icon={<TechIcon id="adminer" className="size-4 shrink-0" />}
                         checked={adminerAutostart}
                         onChange={(v) => {
                           setAdminerAutostart(v)
@@ -1132,7 +1130,7 @@ export function SettingsPage() {
                             setError(asDiagnostic(e))
                           })
                         }}
-                        label={`Adminer (port ${adminerPort})`}
+                        label="Adminer"
                       />
                     )}
                     {services.every((s) => !s.installed) && !adminerInstalled && <span className="text-sm text-muted-foreground">No services installed yet.</span>}
