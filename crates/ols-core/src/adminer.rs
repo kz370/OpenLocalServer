@@ -1436,6 +1436,72 @@ legend a.toggle {{
   box-shadow: none;
   background: transparent;
 }}
+/* Max-content columns + mouse-drag resizing (OLS theme only) */
+.scrollable > table.ols-resizable {{
+  width: max-content;
+  min-width: 100%;
+}}
+.scrollable > table.ols-resizable.ols-cols-fixed {{
+  table-layout: fixed;
+  min-width: 0;
+}}
+table.ols-resizable thead th,
+table.ols-resizable thead td,
+table.ols-resizable tbody td:not(:has(input, select, textarea)),
+table.ols-resizable tbody th:not(:has(input, select, textarea)) {{
+  white-space: nowrap;
+}}
+table.ols-resizable.ols-cols-fixed thead th,
+table.ols-resizable.ols-cols-fixed thead td,
+table.ols-resizable.ols-cols-fixed tbody td:not(:has(input, select, textarea)),
+table.ols-resizable.ols-cols-fixed tbody th:not(:has(input, select, textarea)) {{
+  overflow: hidden;
+  text-overflow: ellipsis;
+}}
+table.ols-resizable tbody td input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]),
+table.ols-resizable tbody td textarea {{
+  min-width: 140px;
+  max-width: 480px;
+  border-color: var(--ols-primary);
+  box-shadow: 0 0 0 2px var(--ols-ring);
+}}
+table.ols-resizable thead tr:first-child > th,
+table.ols-resizable thead tr:first-child > td {{
+  position: relative;
+}}
+.ols-col-resizer {{
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 10;
+  touch-action: none;
+  background: transparent;
+}}
+.ols-col-resizer::after {{
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 3px;
+  width: 2px;
+  border-radius: 1px;
+  background: transparent;
+  transition: background-color 120ms ease;
+}}
+th:hover > .ols-col-resizer::after,
+td:hover > .ols-col-resizer::after,
+.ols-col-resizer:hover::after,
+.ols-col-resizer.is-dragging::after {{
+  background: color-mix(in srgb, var(--ols-primary) 75%, transparent);
+}}
+body.ols-resizing,
+body.ols-resizing * {{
+  cursor: col-resize !important;
+  user-select: none !important;
+}}
 .scrollable thead {{
   position: sticky;
   top: 0;
@@ -1688,8 +1754,8 @@ tbody tr:hover td.hover,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  padding: 8px 14px;
+  gap: 8px 12px;
+  padding: 7px 12px;
   background: {dock_bg};
   backdrop-filter: blur(22px) saturate(145%);
   -webkit-backdrop-filter: blur(22px) saturate(145%);
@@ -1700,8 +1766,10 @@ tbody tr:hover td.hover,
 .footer fieldset {{
   display: inline-flex;
   flex-direction: row;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   margin: 0;
   padding: 0;
   border: none;
@@ -1713,14 +1781,16 @@ tbody tr:hover td.hover,
   vertical-align: middle;
 }}
 .footer fieldset + fieldset {{
-  padding-left: 14px;
+  padding-left: 12px;
   border-left: 1px solid color-mix(in srgb, var(--ols-border) 70%, transparent);
 }}
 #content .footer legend,
 .footer legend {{
-  float: none !important;
+  /* float:left disables Chromium's rendered-legend block layout so legend stays inline inside flexbox. */
+  float: left !important;
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   height: 28px;
   line-height: 1;
   padding: 0;
@@ -1730,18 +1800,26 @@ tbody tr:hover td.hover,
   font-weight: 600;
   color: var(--ols-muted-fg);
   white-space: nowrap;
+  flex-shrink: 0;
 }}
 #content .footer legend a,
 .footer legend a {{
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   height: 28px;
   line-height: 1;
+  text-decoration: none !important;
+  color: var(--fg);
+}}
+#content .footer legend a:hover,
+.footer legend a:hover {{
+  color: var(--ols-primary);
 }}
 #content .footer fieldset > div,
 .footer fieldset > div {{
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
   min-height: 28px;
@@ -1782,6 +1860,9 @@ tbody tr:hover td.hover,
   box-sizing: border-box;
   vertical-align: middle;
 }}
+.footer input[type="submit"].default {{
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--ols-primary) 20%, transparent);
+}}
 .footer .ols-btn-wrap {{
   position: relative;
   display: inline-flex;
@@ -1806,21 +1887,25 @@ tbody tr:hover td.hover,
   padding-left: 26px !important;
   padding-right: 10px !important;
 }}
+.footer .ols-btn-wrap:has(input.default) > svg {{
+  color: var(--ols-primary-fg) !important;
+  opacity: 1;
+}}
 .footer .ols-btn-wrap:has(input:disabled) > svg {{
   opacity: 0.4;
 }}
-.footer .ols-btn-wrap.ols-btn-primary > svg {{
+.footer .ols-btn-wrap.ols-btn-primary:not(:has(input.default)) > svg {{
   color: var(--ols-primary);
 }}
-.footer .ols-btn-wrap.ols-btn-primary:hover:not(:has(input:disabled)) > svg {{
+.footer .ols-btn-wrap.ols-btn-primary:hover:not(:has(input:disabled)):not(:has(input.default)) > svg {{
   color: var(--ols-primary);
   opacity: 1;
 }}
-.footer .ols-btn-wrap.ols-btn-danger:hover:not(:has(input:disabled)) > svg {{
+.footer .ols-btn-wrap.ols-btn-danger:not(:has(input.default)):hover:not(:has(input:disabled)) > svg {{
   color: var(--ols-destructive);
   opacity: 1;
 }}
-.footer .ols-btn-wrap.ols-btn-danger > input[type="submit"]:hover:not(:disabled) {{
+.footer .ols-btn-wrap.ols-btn-danger > input[type="submit"]:not(.default):hover:not(:disabled) {{
   border-color: color-mix(in srgb, var(--ols-destructive) 65%, transparent);
   color: var(--ols-destructive);
 }}
@@ -3007,6 +3092,226 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     }
   }
 
+  function colWidthStorageKey() {
+    var params = new URLSearchParams(window.location.search || '');
+    var db = params.get('db') || params.get('ns') || '';
+    var target = params.get('select') || params.get('table') || (params.has('sql') ? '__sql__' : '__db__');
+    return 'ols.colw.' + db + '.' + target;
+  }
+
+  function loadSavedWidths(key) {
+    try {
+      var raw = window.localStorage.getItem(key);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  function saveWidths(key, map) {
+    try {
+      if (!map || Object.keys(map).length === 0) {
+        window.localStorage.removeItem(key);
+      } else {
+        window.localStorage.setItem(key, JSON.stringify(map));
+      }
+    } catch (_e) {
+      // ignore storage quota / privacy mode errors
+    }
+  }
+
+  function enableResizableColumns(table) {
+    if (table.dataset.olsResize === '1') return;
+    if (table.classList.contains('layout')) return;
+    var thead = table.tHead;
+    var tbody = table.tBodies && table.tBodies[0];
+    if (!thead || !tbody || thead.rows.length === 0) return;
+    if (isEditableTable(table, tbody)) return;
+    var headerRow = thead.rows[0];
+    if (!headerRow || headerRow.cells.length < 2) return;
+    table.dataset.olsResize = '1';
+    table.classList.add('ols-resizable');
+
+    var storageKey = colWidthStorageKey();
+    var cols = [];
+    var cells = headerRow.cells;
+
+    function ensureColGroup() {
+      var existing = table.querySelector(':scope > colgroup');
+      if (existing && cols.length > 0) return;
+      if (existing) existing.remove();
+      var cg = document.createElement('colgroup');
+      cols = [];
+      for (var c = 0; c < cells.length; c++) {
+        var span = cells[c].colSpan || 1;
+        for (var s = 0; s < span; s++) {
+          var col = document.createElement('col');
+          cg.appendChild(col);
+          cols.push(col);
+        }
+      }
+      table.insertBefore(cg, table.firstChild);
+    }
+
+    function snapshotWidths() {
+      ensureColGroup();
+      var total = 0;
+      var colIdx = 0;
+      for (var c = 0; c < cells.length; c++) {
+        var span = cells[c].colSpan || 1;
+        var w = Math.max(44, Math.round(cells[c].getBoundingClientRect().width));
+        var per = Math.round(w / span);
+        for (var s = 0; s < span; s++) {
+          cols[colIdx].style.width = per + 'px';
+          total += per;
+          colIdx++;
+        }
+      }
+      table.classList.add('ols-cols-fixed');
+      table.style.width = total + 'px';
+    }
+
+    function updateTotalWidth() {
+      var total = 0;
+      for (var i = 0; i < cols.length; i++) {
+        total += parseFloat(cols[i].style.width) || 0;
+      }
+      if (total > 0) table.style.width = Math.round(total) + 'px';
+    }
+
+    function resetAll() {
+      saveWidths(storageKey, null);
+      table.classList.remove('ols-cols-fixed');
+      table.style.width = '';
+      var cg = table.querySelector(':scope > colgroup');
+      if (cg) cg.remove();
+      cols = [];
+    }
+
+    function currentMap() {
+      var map = {};
+      var idx = 0;
+      for (var c = 0; c < cells.length; c++) {
+        var span = cells[c].colSpan || 1;
+        var lbl = cleanLabel(cells[c]);
+        if (lbl && cols[idx]) {
+          var w = parseFloat(cols[idx].style.width);
+          if (w > 0) map[lbl] = Math.round(w);
+        }
+        idx += span;
+      }
+      return map;
+    }
+
+    // Restore saved widths on reload if present.
+    var saved = loadSavedWidths(storageKey);
+    if (saved) {
+      var hasMatch = false;
+      for (var r = 0; r < cells.length; r++) {
+        var lbl0 = cleanLabel(cells[r]);
+        if (lbl0 && typeof saved[lbl0] === 'number') {
+          hasMatch = true;
+          break;
+        }
+      }
+      if (hasMatch) {
+        snapshotWidths();
+        var colIdx = 0;
+        for (var r2 = 0; r2 < cells.length; r2++) {
+          var span2 = cells[r2].colSpan || 1;
+          var lbl2 = cleanLabel(cells[r2]);
+          if (lbl2 && typeof saved[lbl2] === 'number' && span2 === 1) {
+            cols[colIdx].style.width = Math.max(44, Math.min(1600, saved[lbl2])) + 'px';
+          }
+          colIdx += span2;
+        }
+        updateTotalWidth();
+      }
+    }
+
+    var dragMoved = false;
+    var suppressClick = function (ev) {
+      if (dragMoved) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        dragMoved = false;
+      }
+    };
+    headerRow.addEventListener('click', suppressClick, true);
+
+    var runningIdx = 0;
+    for (var i = 0; i < cells.length; i++) {
+      var cell = cells[i];
+      var span = cell.colSpan || 1;
+      var colStart = runningIdx;
+      runningIdx += span;
+      if (span !== 1) continue;
+      var isChk = cell.classList.contains('hover') || (cell.querySelector('input[type="checkbox"]') && cleanLabel(cell) === '');
+      if (isChk) continue;
+
+      (function (hc, cIdx) {
+        var handle = document.createElement('span');
+        handle.className = 'ols-col-resizer';
+        handle.title = 'Drag to resize · Double-click to reset columns';
+        handle.addEventListener('click', STOP);
+        handle.addEventListener('dblclick', function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          resetAll();
+        });
+        handle.addEventListener('mousedown', function (e) {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (!table.classList.contains('ols-cols-fixed')) snapshotWidths();
+          var col = cols[cIdx];
+          if (!col) return;
+          var startX = e.clientX;
+          var startW = parseFloat(col.style.width) || hc.getBoundingClientRect().width;
+          var raf = 0;
+          var nextW = startW;
+          dragMoved = false;
+          handle.classList.add('is-dragging');
+          document.body.classList.add('ols-resizing');
+
+          function apply() {
+            raf = 0;
+            col.style.width = Math.round(nextW) + 'px';
+            updateTotalWidth();
+          }
+
+          function onMove(mv) {
+            var dx = mv.clientX - startX;
+            if (Math.abs(dx) > 2) dragMoved = true;
+            nextW = Math.max(44, Math.min(1600, startW + dx));
+            if (!raf) raf = requestAnimationFrame(apply);
+          }
+
+          function onUp() {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            handle.classList.remove('is-dragging');
+            document.body.classList.remove('ols-resizing');
+            if (raf) {
+              cancelAnimationFrame(raf);
+              apply();
+            }
+            if (dragMoved) {
+              saveWidths(storageKey, currentMap());
+              setTimeout(function () { dragMoved = false; }, 0);
+            }
+          }
+
+          document.addEventListener('mousemove', onMove);
+          document.addEventListener('mouseup', onUp);
+        });
+        hc.appendChild(handle);
+      })(cell, colStart);
+    }
+  }
+
   function scan() {
     compactDatabaseChrome();
     ensureViewDataTab();
@@ -3016,7 +3321,10 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     enhanceFooterButtons();
     enhanceSidebarTablesFilter();
     var tables = document.querySelectorAll('#content table');
-    for (var i = 0; i < tables.length; i++) enhanceTable(tables[i]);
+    for (var i = 0; i < tables.length; i++) {
+      enhanceTable(tables[i]);
+      enableResizableColumns(tables[i]);
+    }
 
     // 3. Place the quick-search toolbar and Adminer's search-in-tables fieldset on ONE row inside the same <form>.
     var toolbars = document.querySelectorAll('#content form > .ols-table-toolbar');
