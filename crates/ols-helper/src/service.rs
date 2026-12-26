@@ -487,10 +487,18 @@ mod tests {
         );
 
         stop.store(true, Ordering::SeqCst);
-        let _ = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(&name);
+        // Retry waking ConnectNamedPipe until the server thread observes `stop` and exits,
+        // avoiding a lost-wakeup deadlock between `stop.load()` and `CreateNamedPipeW()`.
+        for _ in 0..100 {
+            if server.is_finished() {
+                break;
+            }
+            let _ = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&name);
+            std::thread::sleep(Duration::from_millis(20));
+        }
         server.join().unwrap();
     }
 }
