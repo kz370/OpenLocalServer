@@ -1612,11 +1612,15 @@ export function SitesPage({ onNavigate }: { onNavigate: (p: Page) => void }) {
                           Custom SSL
                         </div>
                       )}
-                      {d?.broadcast_url && (
+                      {d?.broadcast_url && /^https?:\/\//i.test(d.broadcast_url) && (
                         <a
                           href={d.broadcast_url}
                           target="_blank"
                           rel="noreferrer"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            void runCommand({ type: 'open_url', url: d.broadcast_url! })
+                          }}
                           className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-sky-400 hover:underline"
                           title={`Broadcasting online: ${d.broadcast_url}`}
                         >

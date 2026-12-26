@@ -157,8 +157,11 @@ pub(crate) fn linked_download_url(
             && filename.contains(version)
             && !filename.to_ascii_lowercase().contains("win32")
         {
-            if href.starts_with("http://") || href.starts_with("https://") {
+            if href.starts_with("https://") {
                 return Some(href.to_string());
+            }
+            if href.starts_with("http://") {
+                return None;
             }
             if href.starts_with('/') {
                 return Some(format!("https://www.apachelounge.com{href}"));
@@ -236,8 +239,11 @@ fn edb_windows_link(section: &str) -> Option<String> {
     let from = href_at + 1;
     let to = section[from..].find(quote)? + from;
     let href = &section[from..to];
-    if href.starts_with("http://") || href.starts_with("https://") {
+    if href.starts_with("https://") {
         return Some(href.to_string());
+    }
+    if href.starts_with("http://") {
+        return None;
     }
     Some(format!("https://www.enterprisedb.com{href}"))
 }

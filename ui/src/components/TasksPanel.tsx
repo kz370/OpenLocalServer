@@ -56,7 +56,7 @@ export function TasksPanel() {
     }
   }, [refresh])
 
-  usePoll(() => void refresh().catch(() => undefined), 1000)
+  usePoll(() => refresh().catch(() => undefined), 1000)
 
   const running = tasks.filter((t) => t.state === 'running')
   const finished = tasks.filter((t) => t.state !== 'running')

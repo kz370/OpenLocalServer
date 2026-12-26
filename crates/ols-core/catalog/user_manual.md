@@ -458,7 +458,7 @@ icacls "E:\Programs\OpenLocalServer\data\certificates\*" /reset /T
 - **Added:** One-click MCP setup in **Settings → MCP** to preview and configure Claude Desktop, Cursor, VS Code, Windsurf, and Claude Code automatically.
 - **Added:** On-demand `cloudflared` downloading in **Tunnels → Providers** so public sharing works without a separate tunnel install.
 - **Added:** **Bedrock (WordPress)** and **CodeIgniter 4** starter recipes in **Quick Apps**.
-- **Added:** On-demand **Adminer** web database UI in **Databases** for MariaDB, MySQL, PostgreSQL, SQLite, Redis, and MongoDB, with built-in plugin and driver management preserved across updates.
+- **Added:** Built-in **Adminer** (`6.3.4`) web database UI in the installer and portable build (ready offline on first launch and updatable anytime from **Runtimes**) for MariaDB, MySQL, PostgreSQL, SQLite, Redis, and MongoDB, with built-in plugin and driver management preserved across updates.
 - **Added:** **MySQL 8.4 LTS** runtime, supervised service (default port `3307`), and database management tab alongside MariaDB.
 - **Added:** One-click **Laravel Reverb** setup in a project's **Workers** tab to wire `.env`, proxy WebSockets, and run the Reverb server.
 - **Added:** Opt-in **Live reload** toggle in **Site Settings** to watch project files and reload browser tabs or hot-swap CSS automatically.
@@ -510,13 +510,6 @@ icacls "E:\Programs\OpenLocalServer\data\certificates\*" /reset /T
 - **Fixed:** Version Manager checks for updates when opening a runtime, labels older patches clearly, fixes overflow in the system priority dialog, and shows clearer progress during admin PATH changes.
 
 ### What's New in v2.14.0
-- **Fixed:** Installer no longer deletes `ols-vm.exe` after setup, and stops `ols-mcp.exe` and `ols-vm.exe` cleanly before upgrades.
-- **Fixed:** Resolved a production bundle chunk cycle (`Cannot access 'F' before initialization`) on window startup.
-- **Fixed:** PHP alias shims and `olsc <tool>@<version>` clear `PHPRC` so side-by-side PHP versions load only their own extensions, with race-free alias shim writes.
-- **Fixed:** Version Manager now shares the main app's Aurora/gradient background, active sidebar highlight, transparent headers, sidebar app icon, and animated solid confirmation dialogs.
-- **Fixed:** Added missing `olsc version clear|remove|migrate|cache` commands and `runtime_patch_migrate` / `app_cache_scan` / `app_cache_clean` MCP tools.
-
-### What's New in v2.14.0
 - **Added:** Standalone **OLS Version Manager** (`ols-vm.exe`) with its own circular icon, custom titlebar, live theme sync, Start Menu shortcut, tray item (**Open Version Manager**), and quick-open button on **Runtimes**.
 - **Added:** Junction-based per-user Windows PATH management (**Set as default**), **Repair PATH**, opt-in UAC **Take priority…**, and automatic cleanup (`--pathmgr-revert`) on uninstall.
 - **Added:** Automatic **Composer** on PATH (latest for PHP `>= 7.2.5`, **2.2 LTS** for PHP `< 7.2.5`) and one-click **Install pip** for embeddable Python.
@@ -526,6 +519,11 @@ icacls "E:\Programs\OpenLocalServer\data\certificates\*" /reset /T
 - **Added:** **App cache cleaner** in both **Settings → Resources** and Version Manager Settings (clean button guarded when empty).
 - **Added:** CLI (`olsc version`, `olsc run`) and MCP (`runtime_*`) tools controlled by `pathmgr.mcp_write.enabled`.
 - **Added:** Version Manager **Close to tray** setting, button placement option, clear-default confirmation dialog, smooth plugin reorder and modal/window animations, inner-scrollable version lists, and instant snapshot caching with async commands.
+- **Fixed:** Installer no longer deletes `ols-vm.exe` after setup, and stops `ols-mcp.exe` and `ols-vm.exe` cleanly before upgrades.
+- **Fixed:** Resolved a production bundle chunk cycle (`Cannot access 'F' before initialization`) on window startup.
+- **Fixed:** PHP alias shims and `olsc <tool>@<version>` clear `PHPRC` so side-by-side PHP versions load only their own extensions, with race-free alias shim writes.
+- **Fixed:** Version Manager now shares the main app's Aurora/gradient background, active sidebar highlight, transparent headers, sidebar app icon, and animated solid confirmation dialogs.
+- **Fixed:** Added missing `olsc version clear|remove|migrate|cache` commands and `runtime_patch_migrate` / `app_cache_scan` / `app_cache_clean` MCP tools.
 - **Fixed:** Runtime download progress toast no longer stays stuck at `0%`.
 - **Fixed:** Tools without online release feeds (`git`, `sqlite`, `k6`, `caddy`) show an inline note instead of an internet error, and patch replacement warnings show the exact reason.
 

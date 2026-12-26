@@ -49,8 +49,12 @@ export function MigrateDialog({ open, onClose }: { open: boolean; onClose: () =>
   // The scan / import command blocks until it is done, so ask where it is up to meanwhile.
   usePoll(async () => {
     if (busy === null) return
-    const r = await runCommand({ type: 'get_migration_progress' })
-    if (r.type === 'migration_progress' && r.progress.running) setProgress(r.progress)
+    try {
+      const r = await runCommand({ type: 'get_migration_progress' })
+      if (r.type === 'migration_progress' && r.progress.running) setProgress(r.progress)
+    } catch {
+      // keep polling silently while migration runs
+    }
   }, 500)
 
   useEffect(() => {

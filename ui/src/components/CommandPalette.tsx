@@ -129,13 +129,18 @@ export function CommandPalette({ onNavigate, onDoctor }: { onNavigate: (p: Page)
       setOpen(false)
     }
     void (async () => {
-      const [projects, services, catalog, tunnels, apps] = await Promise.all([
+      const [pRes, sRes, cRes, tRes, aRes] = await Promise.allSettled([
         runCommand({ type: 'list_projects' }),
         runCommand({ type: 'list_services' }),
         runCommand({ type: 'list_runtime_catalog' }),
         runCommand({ type: 'list_tunnels' }),
         runCommand({ type: 'list_quick_apps' }),
       ])
+      const projects = pRes.status === 'fulfilled' ? pRes.value : null
+      const services = sRes.status === 'fulfilled' ? sRes.value : null
+      const catalog = cRes.status === 'fulfilled' ? cRes.value : null
+      const tunnels = tRes.status === 'fulfilled' ? tRes.value : null
+      const apps = aRes.status === 'fulfilled' ? aRes.value : null
       const a: Action[] = [
         { id: 'doctor', label: 'Run the doctor', group: 'Environment', hint: 'Check everything', run: () => { setOpen(false); onDoctor() } },
         { id: 'repair', label: 'Repair environment', group: 'Environment', hint: 'Fix what is safe', run: () => { setOpen(false); onDoctor() } },
@@ -146,7 +151,7 @@ export function CommandPalette({ onNavigate, onDoctor }: { onNavigate: (p: Page)
         { id: 'new-quick-app', label: 'Create a project from a Quick App', group: 'Environment', run: go('quickapps') },
         { id: 'quit', label: 'Quit OpenLocalServer', group: 'Environment', hint: 'Stop all services and exit', run: () => { setOpen(false); void requestExit() } },
       ]
-      if (projects.type === 'projects') {
+      if (projects?.type === 'projects') {
         for (const p of projects.projects) {
           a.push({ id: `open:${p.id}`, label: `Open ${p.name}`, group: 'Projects', hint: p.path, run: () => { openProject({ id: p.id }); onNavigate('sites'); setOpen(false) } })
           a.push({ id: `setup:${p.id}`, label: `Start ${p.name}`, group: 'Projects', hint: 'Plan and apply its environment', run: () => { openProject({ id: p.id, tab: 'environment' }); onNavigate('sites'); setOpen(false) } })
@@ -156,7 +161,7 @@ export function CommandPalette({ onNavigate, onDoctor }: { onNavigate: (p: Page)
           a.push({ id: `terminal:${p.id}`, label: `Open terminal in ${p.name}`, group: 'Projects', run: () => { openProject({ id: p.id, tab: 'terminal' }); onNavigate('sites'); setOpen(false) } })
         }
       }
-      if (services.type === 'services') {
+      if (services?.type === 'services') {
         for (const s of services.services.filter((x) => x.installed)) {
           a.push(
             s.running
@@ -165,12 +170,12 @@ export function CommandPalette({ onNavigate, onDoctor }: { onNavigate: (p: Page)
           )
         }
       }
-      if (catalog.type === 'runtime_catalog') {
+      if (catalog?.type === 'runtime_catalog') {
         for (const r of catalog.entries.filter((x) => !x.installed)) {
           a.push({ id: `install:${r.id}:${r.version}`, label: `Install ${r.name} ${r.version}`, group: 'Runtimes', run: () => exec(`Install ${r.name} ${r.version}`, { type: 'install_runtime', id: r.id, version: r.version }) })
         }
       }
-      if (tunnels.type === 'tunnels') {
+      if (tunnels?.type === 'tunnels') {
         for (const t of tunnels.tunnels) {
           a.push(
             t.state === 'stopped' || t.state === 'needs_confirmation'
@@ -179,7 +184,7 @@ export function CommandPalette({ onNavigate, onDoctor }: { onNavigate: (p: Page)
           )
         }
       }
-      if (apps.type === 'quick_apps') {
+      if (apps?.type === 'quick_apps') {
         for (const q of apps.apps) a.push({ id: `qa:${q.id}`, label: `Create ${q.name}`, group: 'Quick Apps', run: go('quickapps') })
       }
       for (const [page, label] of PAGES) a.push({ id: `page:${page}`, label: `Go to ${label}`, group: 'Pages', run: go(page) })

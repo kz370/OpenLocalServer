@@ -29,6 +29,7 @@ export function safeUrl(raw: string | null | undefined): string {
   // Browsers ignore control characters and whitespace inside a scheme (`java\nscript:`).
   // eslint-disable-next-line no-control-regex
   const compact = raw.replace(/[\u0000- \u007f]/g, '')
+  if (compact.startsWith('//')) return '#'
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(compact)
   if (!scheme) return raw.trim()
   return ALLOWED_SCHEMES.has(`${scheme[1].toLowerCase()}:`) ? raw.trim() : '#'

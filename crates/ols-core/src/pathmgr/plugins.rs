@@ -723,14 +723,58 @@ pub fn install_plugin_version(
     })?;
 
     let dest = paths.runtimes_dir().join(&m.id).join(&m.version);
-    let _ = std::fs::create_dir_all(&dest);
-    let res = crate::runtime::extract_zip(&tmp_zip, &dest, &m.archive_root);
-    let _ = std::fs::remove_file(&tmp_zip);
-    res.map_err(|e| Diagnostic {
-        problem: format!("Could not extract {plugin_id} {version}."),
+    let scratch = paths.runtimes_dir().join(&m.id).join(format!(
+        ".install-{}-{}",
+        m.version,
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch).map_err(|e| Diagnostic {
+        problem: format!("Could not create staging folder for {plugin_id} {version}."),
         cause: e.to_string(),
-        fix: Some("Check disk space and that the archive is a valid zip.".into()),
+        fix: Some("Check write permissions in the OLS runtimes folder.".into()),
     })?;
+    let res = crate::runtime::extract_zip(&tmp_zip, &scratch, &m.archive_root);
+    let _ = std::fs::remove_file(&tmp_zip);
+    if let Err(e) = res {
+        let _ = std::fs::remove_dir_all(&scratch);
+        return Err(Diagnostic {
+            problem: format!("Could not extract {plugin_id} {version}."),
+            cause: e.to_string(),
+            fix: Some("Check disk space and that the archive is a valid zip.".into()),
+        });
+    }
+    let backup = paths.runtimes_dir().join(&m.id).join(format!(
+        ".backup-{}-{}",
+        m.version,
+        std::process::id()
+    ));
+    let had_dest = dest.exists();
+    if had_dest {
+        let _ = std::fs::remove_dir_all(&backup);
+        std::fs::rename(&dest, &backup).map_err(|e| {
+            let _ = std::fs::remove_dir_all(&scratch);
+            Diagnostic {
+                problem: format!("Could not replace existing {plugin_id} {version}."),
+                cause: e.to_string(),
+                fix: Some("Close programs using this runtime and retry.".into()),
+            }
+        })?;
+    }
+    if let Err(e) = std::fs::rename(&scratch, &dest) {
+        if had_dest {
+            let _ = std::fs::rename(&backup, &dest);
+        }
+        let _ = std::fs::remove_dir_all(&scratch);
+        return Err(Diagnostic {
+            problem: format!("Could not finalize {plugin_id} {version}."),
+            cause: e.to_string(),
+            fix: Some("Close programs using this runtime and retry.".into()),
+        });
+    }
+    if had_dest {
+        let _ = std::fs::remove_dir_all(&backup);
+    }
 
     Ok(dest)
 }

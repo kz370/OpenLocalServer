@@ -6,6 +6,7 @@ const tasks = [
   ['target/debug/ols-mcp.exe', 'crates/ols-mcp/icon.ico'],
   ['target/debug/ols-helper.exe', 'crates/ols-helper/icon.ico'],
   ['target/debug/olsc.exe', 'crates/ols-cli/icon.ico'],
+  ['target/debug/ols-vm.exe', 'crates/ols-version-manager/icon.ico'],
 ];
 
 for (const [exe, ico] of tasks) {

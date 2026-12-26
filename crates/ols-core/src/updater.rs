@@ -342,7 +342,21 @@ impl Inner {
             name
         };
         let path = dir.join(&name);
-        std::fs::write(&path, &bytes)?;
+        let tmp = dir.join(format!("{name}.tmp-{}", std::process::id()));
+        {
+            use std::io::Write;
+            let mut f = std::fs::File::create(&tmp)?;
+            f.write_all(&bytes)?;
+            f.sync_all()?;
+        }
+        if let Err(e) = std::fs::rename(&tmp, &path) {
+            let _ = std::fs::remove_file(&path);
+            if let Err(e2) = std::fs::rename(&tmp, &path) {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(e2.into());
+            }
+            let _ = e;
+        }
         info.downloaded = Some(path.display().to_string());
         self.save_updater(&self.updater_settings(), Some(&info))?;
         Ok(info)
@@ -357,9 +371,26 @@ impl Inner {
             .downloaded
             .ok_or_else(|| fail("download the update first"))?;
         let path = std::path::PathBuf::from(path);
-        // Only ever run a file this module put in its own folder.
+        // Only ever run a file this module put in its own folder, and re-verify SHA-256 right
+        // before spawning in case the cached installer was modified on disk.
         if !path.starts_with(self.paths.cache_dir().join("updates")) || !path.is_file() {
             return Err(fail("the downloaded installer is missing"));
+        }
+        if !info.sha256.is_empty() {
+            let bytes =
+                std::fs::read(&path).map_err(|e| fail(format!("could not read installer: {e}")))?;
+            let got: String = Sha256::digest(&bytes)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            if got != info.sha256 {
+                let _ = std::fs::remove_file(&path);
+                return Err(CoreError::failed_fix(
+                    "The downloaded update failed integrity verification.",
+                    format!("Expected SHA-256 {}, got {got}.", info.sha256),
+                    "Download the update again; the corrupted file has been removed.",
+                ));
+            }
         }
         let mut cmd = if path
             .extension()

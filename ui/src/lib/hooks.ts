@@ -142,17 +142,30 @@ export function useWindowState() {
         setIsWindowed(!isMax && !isFull)
       }
 
+      let timer: number | undefined
+      const scheduleCheck = () => {
+        void check()
+        if (timer !== undefined) window.clearTimeout(timer)
+        timer = window.setTimeout(() => {
+          if (alive) void check()
+        }, 50)
+      }
+
       await check()
+      if (!alive) return
 
-      unlisten = await win.onResized(() => {
-        void check()
-        setTimeout(() => void check(), 50)
-      })
+      const disposed = await win.onResized(scheduleCheck)
+      if (!alive) {
+        disposed()
+        return
+      }
+      unlisten = () => {
+        disposed()
+        if (timer !== undefined) window.clearTimeout(timer)
+        window.removeEventListener('resize', scheduleCheck)
+      }
 
-      window.addEventListener('resize', () => {
-        void check()
-        setTimeout(() => void check(), 50)
-      })
+      window.addEventListener('resize', scheduleCheck)
     })()
 
     return () => {

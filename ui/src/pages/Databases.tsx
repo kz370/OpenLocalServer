@@ -266,18 +266,30 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
   }, [])
 
   async function setDefaultTool(engine: string, id: string) {
-    setDefaultTools((current) => {
-      const next = { ...current, [engine]: id }
-      defaultToolsCache.set(next)
-      return next
-    })
-    await runCommand({ type: 'set_setting', key: `database.default_tool.${engine}`, value: id })
+    const prev = defaultTools
+    const next = { ...prev, [engine]: id }
+    setDefaultTools(next)
+    defaultToolsCache.set(next)
+    try {
+      await runCommand({ type: 'set_setting', key: `database.default_tool.${engine}`, value: id })
+    } catch (e) {
+      setDefaultTools(prev)
+      defaultToolsCache.set(prev)
+      setError(e as Diagnostic)
+    }
   }
 
   async function setConfirmOpenDb(enabled: boolean) {
+    const prev = confirmOpenDb
     setConfirmOpenDbState(enabled)
     confirmOpenDbCache.set(enabled)
-    await runCommand({ type: 'set_setting', key: OPEN_WITH_CONFIRM_KEY, value: enabled })
+    try {
+      await runCommand({ type: 'set_setting', key: OPEN_WITH_CONFIRM_KEY, value: enabled })
+    } catch (e) {
+      setConfirmOpenDbState(prev)
+      confirmOpenDbCache.set(prev)
+      setError(e as Diagnostic)
+    }
   }
 
   const refreshServices = async () => {

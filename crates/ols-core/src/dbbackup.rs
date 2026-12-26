@@ -88,9 +88,9 @@ fn file_stem(database: &str) -> Result<String, String> {
     if name.is_empty() {
         return Err("no database was named. Click Back up next to a database in the list.".into());
     }
-    if name.len() > 120 || name.starts_with('.') || name.chars().any(bad) {
+    if name.len() > 120 || name.starts_with('.') || name.starts_with('-') || name.chars().any(bad) {
         return Err(format!(
-            "\"{database}\" cannot be backed up: a backup is a file named after the database, and that name holds characters a Windows file name will not accept (/ \\ : * ? \" < > |). Rename the database to letters, digits, - or _, then back up again."
+            "\"{database}\" cannot be backed up: a backup is a file named after the database, and that name holds characters a Windows file name will not accept (/ \\ : * ? \" < > |) or starts with '-' or '.'. Rename the database to letters, digits, - or _, then back up again."
         ));
     }
     Ok(name.to_string())
@@ -122,6 +122,7 @@ pub fn dump_to(
 ) -> Result<(), String> {
     check_engine(engine)?;
     let _stem = file_stem(database)?;
+    file_stem(database)?;
     if !services.is_running(engine) {
         return Err(format!("{engine} is not running. Start it first."));
     }
@@ -216,6 +217,58 @@ pub fn backup(
 /// Loads a dump file into a database that already exists, without touching anything else —
 /// no safety copy, because the caller owns the database's state (a *move* has just emptied
 /// it on purpose, and a backup of an empty database is noise).
+fn wait_cmd_with_timeout(
+    mut cmd: Command,
+    timeout: std::time::Duration,
+    label: &str,
+) -> Result<std::process::Output, String> {
+    use std::io::Read;
+    let mut child = cmd
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("could not run {label}: {e}"))?;
+    let mut err_pipe = child.stderr.take();
+    let mut out_pipe = child.stdout.take();
+    let out_t = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(p) = out_pipe.as_mut() {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let err_t = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(p) = err_pipe.as_mut() {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let started = std::time::Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) => {
+                if started.elapsed() > timeout {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(format!(
+                        "{label} timed out after {} seconds",
+                        timeout.as_secs()
+                    ));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(e) => return Err(format!("could not wait for {label}: {e}")),
+        }
+    };
+    Ok(std::process::Output {
+        status,
+        stdout: out_t.join().unwrap_or_default(),
+        stderr: err_t.join().unwrap_or_default(),
+    })
+}
+
 pub fn load_into(
     services: &ServiceManager,
     engine: &str,
@@ -226,6 +279,7 @@ pub fn load_into(
     if !file.is_file() {
         return Err(format!("{} does not exist", file.display()));
     }
+    file_stem(database)?;
     if !services.is_running(engine) {
         return Err(format!("{engine} is not running. Start it first."));
     }
@@ -267,13 +321,13 @@ pub fn load_into(
         ));
     }
     hide_window(&mut cmd);
-    let out = cmd
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|e| format!("could not run {}: {e}", client.display()))?;
+    let out = wait_cmd_with_timeout(
+        cmd,
+        std::time::Duration::from_secs(30 * 60),
+        &client.display().to_string(),
+    )?;
     if !out.status.success() {
-        let detail = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        let detail = crate::redact::redact_text(String::from_utf8_lossy(&out.stderr).trim());
         return Err(format!("load failed: {detail}"));
     }
     Ok(())
@@ -302,6 +356,7 @@ pub fn restore(
     {
         return Err("only .sql backups can be restored".into());
     }
+    file_stem(database)?;
     if !services.is_running(engine) {
         return Err(format!("{engine} is not running. Start it first."));
     }
@@ -354,13 +409,13 @@ pub fn restore(
         ));
     }
     hide_window(&mut cmd);
-    let out = cmd
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|e| format!("could not run {}: {e}", client.display()))?;
+    let out = wait_cmd_with_timeout(
+        cmd,
+        std::time::Duration::from_secs(30 * 60),
+        &client.display().to_string(),
+    )?;
     if !out.status.success() {
-        let detail = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        let detail = crate::redact::redact_text(String::from_utf8_lossy(&out.stderr).trim());
         let undo = safety
             .as_ref()
             .map(|p| {

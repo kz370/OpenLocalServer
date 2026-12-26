@@ -44,6 +44,7 @@ impl RuntimeManager {
             paths,
             http: reqwest::Client::builder()
                 .user_agent("OLS")
+                .connect_timeout(std::time::Duration::from_secs(20))
                 .build()
                 .expect("failed to build runtime HTTP client"),
             events_tx,

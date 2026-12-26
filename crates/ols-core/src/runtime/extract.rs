@@ -11,6 +11,14 @@ use super::types::*;
 use crate::catalog::OwnedManifest;
 use crate::paths::AppPaths;
 
+fn url_is_zip(url: &str) -> bool {
+    url.split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .to_ascii_lowercase()
+        .ends_with(".zip")
+}
+
 pub(crate) struct ProgressThrottle {
     last_emit: std::time::Instant,
     last_bytes: u64,
@@ -89,7 +97,7 @@ pub(crate) async fn install_one(
     // extract_zip with "Could not find EOCD", naming neither the cause nor the fix.
     let cached_is_valid_archive = {
         let path = archive_path.clone();
-        let is_archive = manifest.url.ends_with(".zip");
+        let is_archive = url_is_zip(&manifest.url);
         match tokio::task::spawn_blocking(move || zip_has_eocd(&path, is_archive)).await {
             Ok(v) => v,
             Err(e) => return InstallOutcome::Failed(e.to_string()),
@@ -304,10 +312,58 @@ restarts the download from the beginning.",
                 ));
             }
         }
-        // Nginx does not publish a SHA-256 sidecar. For those releases, calculate and
-        // retain the digest of the HTTPS download; vendors that publish hashes are checked
-        // against their published value above.
-        if !manifest.sha256.is_empty() && !digest.eq_ignore_ascii_case(&manifest.sha256) {
+        // Some official vendors (PostgreSQL, Nginx, MySQL) do not publish a SHA-256 sidecar for
+        // every release. Allow those only over HTTPS from an official vendor host and log a
+        // warning with the computed digest; all other downloads require a matching SHA-256.
+        if manifest.sha256.is_empty() {
+            let url_lower = manifest.url.to_ascii_lowercase();
+            let host = url_lower
+                .strip_prefix("https://")
+                .and_then(|rest| rest.split(['/', '?', '#', ':']).next())
+                .unwrap_or("");
+            let is_official_host = matches!(
+                host,
+                "nginx.org"
+                    | "www.nginx.org"
+                    | "get.enterprisedb.com"
+                    | "www.enterprisedb.com"
+                    | "dev.mysql.com"
+                    | "cdn.mysql.com"
+                    | "downloads.mysql.com"
+                    | "archive.mysql.com"
+                    | "www.apachelounge.com"
+                    | "downloads.mariadb.org"
+                    | "archive.mariadb.org"
+                    | "dlm.mariadb.com"
+                    | "github.com"
+                    | "objects.githubusercontent.com"
+                    | "release-assets.githubusercontent.com"
+                    | "raw.githubusercontent.com"
+                    | "windows.php.net"
+                    | "downloads.php.net"
+                    | "www.php.net"
+                    | "nodejs.org"
+                    | "www.python.org"
+                    | "getcomposer.org"
+                    | "fastdl.mongodb.org"
+                    | "www.sqlite.org"
+                    | "caddyserver.com"
+            );
+            if !is_official_host {
+                let _ = tokio::fs::remove_file(&archive_path).await;
+                return InstallOutcome::Failed(format!(
+                    "Refusing to install {} {} without a published SHA-256 from unverified URL {}",
+                    manifest.name, manifest.version, manifest.url
+                ));
+            }
+            tracing::warn!(
+                id = %manifest.id,
+                version = %manifest.version,
+                url = %manifest.url,
+                sha256 = %digest,
+                "upstream release has no published SHA-256; proceeding over HTTPS from official host"
+            );
+        } else if !digest.eq_ignore_ascii_case(&manifest.sha256) {
             let mut verified_online = false;
             if let Ok(online) =
                 super::resolve::resolve_online_manifest(&http, &manifest.id, &manifest.version)
@@ -366,12 +422,7 @@ restarts the download from the beginning.",
     let archive_path_for_blocking = archive_path.clone();
     let scratch_dir_for_blocking = scratch_dir.clone();
     let archive_root = manifest.archive_root.to_string();
-    let is_zip = manifest
-        .url
-        .split('?')
-        .next()
-        .unwrap_or(&manifest.url)
-        .ends_with(".zip");
+    let is_zip = url_is_zip(&manifest.url);
     let single_file_name = (!is_zip).then(|| manifest.binary.to_string());
     let extracted = tokio::task::spawn_blocking(move || match single_file_name {
         // A non-archive download (e.g. composer.phar) is the runtime itself — "extract"
@@ -413,6 +464,7 @@ restarts the download from the beginning.",
             let _ = tokio::fs::remove_dir_all(&scratch_dir).await;
             return InstallOutcome::Failed(quarantined_error(&manifest));
         }
+        let _ = tokio::fs::remove_dir_all(&scratch_dir).await;
         return InstallOutcome::Failed(e.to_string());
     }
 
@@ -428,11 +480,33 @@ restarts the download from the beginning.",
     // The verified archive stays in cache/ on purpose (§127) — a later reinstall (or
     // installing after a bad uninstall) reuses it via the cache-hit check above instead
     // of downloading again. Only the extraction scratch dir is transient.
-    if final_dir.exists() {
-        let _ = tokio::fs::remove_dir_all(&final_dir).await;
+    // Swap atomically via a backup directory so a locked DLL or antivirus hold never leaves
+    // the user without a working runtime version.
+    let backup_dir = final_dir.with_file_name(format!(
+        ".backup-{}-{}",
+        manifest.version,
+        std::process::id()
+    ));
+    let had_existing = final_dir.exists();
+    if had_existing {
+        let _ = tokio::fs::remove_dir_all(&backup_dir).await;
+        if let Err(e) = tokio::fs::rename(&final_dir, &backup_dir).await {
+            let _ = tokio::fs::remove_dir_all(&scratch_dir).await;
+            return InstallOutcome::Failed(format!(
+                "Could not replace existing {} {} (files may be in use): {e}",
+                manifest.name, manifest.version
+            ));
+        }
     }
     if let Err(e) = tokio::fs::rename(&scratch_dir, &final_dir).await {
+        if had_existing {
+            let _ = tokio::fs::rename(&backup_dir, &final_dir).await;
+        }
+        let _ = tokio::fs::remove_dir_all(&scratch_dir).await;
         return InstallOutcome::Failed(e.to_string());
+    }
+    if had_existing {
+        let _ = tokio::fs::remove_dir_all(&backup_dir).await;
     }
 
     state.lock().unwrap().insert(key, InstallState::Installed);

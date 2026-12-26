@@ -159,9 +159,7 @@ export function useWeb() {
     }
   }
 
-  usePoll(() => {
-    void refreshLiveStatus().catch(() => undefined)
-  }, 3000)
+  usePoll(() => refreshLiveStatus().catch(() => undefined), 3000)
   useEffect(() => {
     let alive = true
     let unlisten: (() => void) | undefined

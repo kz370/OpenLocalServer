@@ -8,13 +8,18 @@ export function ExitingOverlay() {
   const mark = useAppMarkPath()
 
   useEffect(() => {
+    let alive = true
     let unlisten: (() => void) | undefined
     void listen('ols:exiting', () => {
       setExiting(true)
     }).then((cleanup) => {
-      unlisten = cleanup
+      if (!alive) cleanup()
+      else unlisten = cleanup
     })
-    return () => unlisten?.()
+    return () => {
+      alive = false
+      unlisten?.()
+    }
   }, [])
 
   if (!exiting) return null

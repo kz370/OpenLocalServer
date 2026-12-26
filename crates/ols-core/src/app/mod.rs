@@ -365,6 +365,7 @@ impl Inner {
         core.sync_php_external();
         core.init_dump_capture();
         core.sync_livereload();
+        core.seed_bundled_adminer_if_needed();
         crate::remote_db::cleanup_leftovers(&core.paths.cache_dir());
         core.ensure_branch_watcher();
         core.services.set_limits(core.resource_limits());

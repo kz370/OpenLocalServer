@@ -62,7 +62,11 @@ fn read_setting(paths: &AppPaths, key: &str) -> Result<Option<Value>, CoreError>
         None => Ok(None),
         Some(row) => {
             let raw = row.map_err(map_err)?;
-            Ok(Some(serde_json::from_str(&raw).unwrap_or(Value::Null)))
+            let parsed = serde_json::from_str(&raw).unwrap_or_else(|e| {
+                tracing::warn!(key = %key, error = %e, "corrupt JSON in settings row; treating as null");
+                Value::Null
+            });
+            Ok(Some(parsed))
         }
     }
 }

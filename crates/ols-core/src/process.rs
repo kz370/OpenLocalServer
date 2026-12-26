@@ -720,11 +720,17 @@ pub fn kill_orphans(runtimes_dir: &std::path::Path) -> usize {
         let Ok(pid) = pid.trim().parse::<u32>() else {
             continue;
         };
-        let ours = !exe.is_empty() && exe.to_lowercase().starts_with(&root);
+        let root_with_sep = if root.ends_with('\\') {
+            root.clone()
+        } else {
+            format!("{root}\\")
+        };
+        let ours = !exe.is_empty() && exe.to_lowercase().starts_with(&root_with_sep);
         let our_php_worker = exe.to_lowercase().ends_with("php-cgi.exe") && is_pool_worker(cmd);
         if ours || our_php_worker {
             tracing::info!(pid, exe, "stopping a server left behind by a previous run");
-            let _ = std::process::Command::new("taskkill")
+            let taskkill = crate::exec::windows_system_dir().join("taskkill.exe");
+            let _ = std::process::Command::new(taskkill)
                 .args(["/PID", &pid.to_string(), "/T", "/F"])
                 .creation_flags(0x0800_0000)
                 .output();
@@ -755,7 +761,8 @@ async fn kill_tree(pid: u32) {
     // Pragmatic Stage 2 approach: shell out to `taskkill /T /F` to kill the whole process
     // tree. A proper Windows Job Object (so children are killed even if `taskkill` itself
     // can't enumerate them) is planned but not yet wired in (see module docs).
-    let mut cmd = tokio::process::Command::new("taskkill");
+    let taskkill = crate::exec::windows_system_dir().join("taskkill.exe");
+    let mut cmd = tokio::process::Command::new(taskkill);
     cmd.args(["/PID", &pid.to_string(), "/T", "/F"])
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -766,7 +773,8 @@ async fn kill_tree(pid: u32) {
 #[cfg(windows)]
 fn kill_tree_sync(pid: u32) {
     use std::os::windows::process::CommandExt;
-    let _ = std::process::Command::new("taskkill")
+    let taskkill = crate::exec::windows_system_dir().join("taskkill.exe");
+    let _ = std::process::Command::new(taskkill)
         .args(["/PID", &pid.to_string(), "/T", "/F"])
         .creation_flags(0x0800_0000)
         .stdout(std::process::Stdio::null())

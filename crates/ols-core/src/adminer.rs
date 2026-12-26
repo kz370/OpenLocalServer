@@ -22,6 +22,75 @@ pub const SUPPORTED_THEME_ADMINER_MAJOR: u32 = 6;
 const ADMINER_PLUGIN_RAW_BASE: &str = "https://raw.githubusercontent.com/vrana/adminer/v6.3.4/";
 const MAX_PLUGIN_BYTES: u64 = 2 * 1024 * 1024;
 
+fn adminer_auto_token() -> &'static str {
+    static TOKEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TOKEN
+        .get_or_init(|| {
+            let mut buf = [0u8; 32];
+            if getrandom::fill(&mut buf).is_err() {
+                // Fallback mixes monotonic/wall clock + PID if OS CSPRNG unexpectedly fails.
+                let mut h = Sha256::new();
+                h.update(std::process::id().to_le_bytes());
+                h.update(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_nanos())
+                        .unwrap_or(0)
+                        .to_le_bytes(),
+                );
+                let out = h.finalize();
+                buf.copy_from_slice(&out);
+            }
+            let mut hex = String::with_capacity(64);
+            for b in buf {
+                use std::fmt::Write;
+                let _ = write!(&mut hex, "{b:02x}");
+            }
+            hex
+        })
+        .as_str()
+}
+
+/// Locates a bundled `adminer.php` shipped beside the executable (installer or portable layout).
+/// Also checks the repository `vendor/adminer/` directory in dev builds.
+pub fn bundled_adminer() -> Option<(String, PathBuf)> {
+    let mut candidates = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push((
+                dir.join("adminer").join("adminer.php"),
+                dir.join("adminer").join("version.txt"),
+            ));
+            candidates.push((dir.join("adminer.php"), dir.join("adminer-version.txt")));
+        }
+    }
+    #[cfg(debug_assertions)]
+    {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        candidates.push((
+            root.join("vendor").join("adminer").join("adminer.php"),
+            root.join("vendor").join("adminer").join("version.txt"),
+        ));
+    }
+    for (php, ver_file) in candidates {
+        if !php.is_file() {
+            continue;
+        }
+        let Ok(ver_raw) = std::fs::read_to_string(&ver_file) else {
+            continue;
+        };
+        let ver = ver_raw.trim().trim_start_matches('v').to_string();
+        if !ver.is_empty()
+            && ver
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+'))
+        {
+            return Some((ver, php));
+        }
+    }
+    None
+}
+
 fn default_true() -> bool {
     true
 }
@@ -5533,9 +5602,13 @@ if ($remote !== '127.0.0.1' && $remote !== '::1') {{
 
 // One-shot loopback auto-login seeded via process env from the OS keyring (never in URLs or files).
 $olsHost = (string) ($_SERVER['HTTP_HOST'] ?? '');
-$olsHostOk = $olsHost === '' || preg_match('/^(127\.0\.0\.1|localhost)(:\d+)?$/i', $olsHost) === 1;
+$olsHostOk = $olsHost !== '' && preg_match('/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i', $olsHost) === 1;
+$olsExpectedToken = (string) (getenv('OLS_AUTO_TOKEN') ?: '');
+$olsProvidedToken = (string) ($_GET['ols_token'] ?? '');
+$olsTokenOk = $olsExpectedToken !== '' && $olsProvidedToken !== '' && hash_equals($olsExpectedToken, $olsProvidedToken);
 if (
     $olsHostOk
+    && $olsTokenOk
     && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
     && isset($_GET['ols_auto'])
     && isset($_GET['username'])
@@ -5923,7 +5996,12 @@ fn normalize_existing_plugins_in_dir(plugins_dir: &Path) {
         };
         let normalized = normalize_compiled_plugin_php(&raw);
         if normalized != raw {
-            let _ = std::fs::write(&path, normalized.as_bytes());
+            let tmp = path.with_extension("php.ols-tmp");
+            if std::fs::write(&tmp, normalized.as_bytes()).is_ok()
+                && std::fs::rename(&tmp, &path).is_err()
+            {
+                let _ = std::fs::remove_file(&tmp);
+            }
         }
     }
 }
@@ -6077,14 +6155,43 @@ fn download_plugin_bytes(url: &str, plugin_name: &str) -> Result<Vec<u8>, CoreEr
                     "Try again later or import the .php file manually.",
                 ));
             }
-            let bytes = resp.bytes().await.map_err(|e| {
-                CoreError::failed_fix(
-                    format!("Failed to read Adminer plugin '{name}'"),
-                    e.to_string(),
-                    "Try again later.",
-                )
-            })?;
-            Ok(bytes.to_vec())
+            if resp
+                .content_length()
+                .is_some_and(|len| len > MAX_PLUGIN_BYTES)
+            {
+                return Err(CoreError::failed_fix(
+                    format!("Adminer plugin '{name}' is too large"),
+                    format!(
+                        "Plugin exceeds the {} MB safety limit.",
+                        MAX_PLUGIN_BYTES / (1024 * 1024)
+                    ),
+                    "Verify the plugin source before installing.",
+                ));
+            }
+            use futures_util::StreamExt;
+            let mut stream = resp.bytes_stream();
+            let mut out = Vec::new();
+            while let Some(chunk) = stream.next().await {
+                let chunk = chunk.map_err(|e| {
+                    CoreError::failed_fix(
+                        format!("Failed to read Adminer plugin '{name}'"),
+                        e.to_string(),
+                        "Try again later.",
+                    )
+                })?;
+                if (out.len() as u64).saturating_add(chunk.len() as u64) > MAX_PLUGIN_BYTES {
+                    return Err(CoreError::failed_fix(
+                        format!("Adminer plugin '{name}' is too large"),
+                        format!(
+                            "Plugin exceeds the {} MB safety limit.",
+                            MAX_PLUGIN_BYTES / (1024 * 1024)
+                        ),
+                        "Verify the plugin source before installing.",
+                    ));
+                }
+                out.extend_from_slice(&chunk);
+            }
+            Ok(out)
         })
     })
     .join()
@@ -6119,6 +6226,62 @@ impl Inner {
         crate::runtime::detect_system_install("php").map(|s| PathBuf::from(s.path))
     }
 
+    /// Copies the bundled Adminer file into `runtimes/adminer/<version>/adminer.php` once per
+    /// bundled version when no equal or newer version is already installed. Never overwrites or
+    /// downgrades a version the user installed on demand from Runtimes, and respects removal
+    /// after a bundled version has already been seeded once.
+    pub(crate) fn seed_bundled_adminer_if_needed(&self) {
+        let Some((bundled_ver, bundled_path)) = bundled_adminer() else {
+            return;
+        };
+        let last_seeded = crate::app::lock(&self.settings)
+            .get("adminer.bundled_seeded_version")
+            .and_then(|v| v.as_str().map(str::to_string));
+        if let Some(prev) = last_seeded.as_deref() {
+            if crate::runtime::compare_versions(prev, &bundled_ver) != std::cmp::Ordering::Less {
+                return;
+            }
+        }
+        let installed = self.runtimes.installed_versions("adminer");
+        let has_equal_or_newer = installed
+            .iter()
+            .any(|v| crate::runtime::compare_versions(v, &bundled_ver) != std::cmp::Ordering::Less);
+        if !has_equal_or_newer {
+            if let Err(err) = self.copy_bundled_adminer_to_runtimes(&bundled_ver, &bundled_path) {
+                tracing::warn!(error = %err, version = %bundled_ver, "failed to seed bundled Adminer into runtimes");
+                return;
+            }
+        }
+        let _ = crate::app::lock(&self.settings).set(
+            "adminer.bundled_seeded_version",
+            serde_json::json!(bundled_ver),
+        );
+    }
+
+    fn copy_bundled_adminer_to_runtimes(
+        &self,
+        version: &str,
+        src: &Path,
+    ) -> Result<PathBuf, std::io::Error> {
+        let dest_dir = self.runtimes.version_dir("adminer", version);
+        std::fs::create_dir_all(&dest_dir)?;
+        let dest = dest_dir.join("adminer.php");
+        let tmp = dest_dir.join(format!("adminer.php.tmp-{}", std::process::id()));
+        std::fs::copy(src, &tmp)?;
+        if let Err(e) = std::fs::rename(&tmp, &dest) {
+            let _ = std::fs::remove_file(&dest);
+            if let Err(e2) = std::fs::rename(&tmp, &dest) {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(if e2.kind() == std::io::ErrorKind::NotFound {
+                    e
+                } else {
+                    e2
+                });
+            }
+        }
+        Ok(dest)
+    }
+
     fn ensure_adminer_installed(&self) -> Result<(String, PathBuf), CoreError> {
         if let Some(v) = self
             .runtimes
@@ -6129,6 +6292,16 @@ impl Inner {
             if let Some(p) = self.runtimes.binary_path("adminer", &v) {
                 return Ok((v, p));
             }
+        }
+        if let Some((bundled_ver, bundled_path)) = bundled_adminer() {
+            if let Ok(dest) = self.copy_bundled_adminer_to_runtimes(&bundled_ver, &bundled_path) {
+                let _ = crate::app::lock(&self.settings).set(
+                    "adminer.bundled_seeded_version",
+                    serde_json::json!(&bundled_ver),
+                );
+                return Ok((bundled_ver, dest));
+            }
+            return Ok((bundled_ver, bundled_path));
         }
         let version = latest_available_version().ok_or_else(|| {
             CoreError::ServiceError("No Adminer version is available in the catalog.".into())
@@ -6791,6 +6964,10 @@ impl Inner {
         };
         if let Some(pid) = old_pid_to_stop {
             self.supervisor.stop(pid);
+            let wait = Instant::now();
+            while self.supervisor.is_alive(pid) && wait.elapsed() < Duration::from_secs(2) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
         }
 
         let php_exe = self.resolve_php_for_adminer().ok_or_else(|| {
@@ -6821,6 +6998,8 @@ impl Inner {
             fallback
         };
 
+        let mut proc_env = cred_env;
+        proc_env.push(("OLS_AUTO_TOKEN".into(), adminer_auto_token().to_string()));
         let pid = self.supervisor.start(ProcessSpec {
             name: "Adminer".into(),
             executable: php_exe.display().to_string(),
@@ -6831,7 +7010,7 @@ impl Inner {
                 serve_dir.display().to_string(),
             ],
             cwd: Some(serve_dir.display().to_string()),
-            env: cred_env,
+            env: proc_env,
             restart: None,
         });
 
@@ -6845,15 +7024,18 @@ impl Inner {
                 ));
             }
             if !crate::port::port_is_free(port) {
-                *self.adminer_server.lock().unwrap() = Some((pid, port));
-                *self.adminer_env_hash.lock().unwrap() = Some(env_hash);
+                *crate::app::lock(&self.adminer_server) = Some((pid, port));
+                *crate::app::lock(&self.adminer_env_hash) = Some(env_hash);
                 return Ok(port);
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-        *self.adminer_server.lock().unwrap() = Some((pid, port));
-        *self.adminer_env_hash.lock().unwrap() = Some(env_hash);
-        Ok(port)
+        self.supervisor.stop(pid);
+        Err(CoreError::failed_fix(
+            "Adminer timed out while starting",
+            format!("The local PHP server did not start listening on 127.0.0.1:{port} within 5 seconds."),
+            "Check Logs for PHP errors or try restarting Adminer on a different port.",
+        ))
     }
 
     /// Downloads Adminer if needed, starts the loopback PHP server, and opens the target
@@ -6905,6 +7087,11 @@ impl Inner {
             }
             _ => adminer_url_with_user(port, engine, db_port, database, path, &username)?,
         };
+        let url = if url.contains("ols_auto=1") {
+            format!("{url}&ols_token={}", adminer_auto_token())
+        } else {
+            url
+        };
         self.open_url(&url)?;
         Ok(url)
     }
@@ -6942,6 +7129,9 @@ mod tests {
         assert!(php.contains("::1"));
         assert!(php.contains("HTTP_HOST"));
         assert!(php.contains("ols_auto"));
+        assert!(php.contains("OLS_AUTO_TOKEN"));
+        assert!(php.contains("hash_equals"));
+        assert!(php.contains("$olsHost !== ''"));
         assert!(php.contains("session_write_close();"));
         assert!(php.contains("ols-glassy.css"));
         assert!(php.contains("public function css()"));

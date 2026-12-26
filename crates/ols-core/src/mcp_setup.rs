@@ -316,6 +316,7 @@ fn write_with_backup(path: &Path, content: &str) -> Result<(), CoreError> {
         std::process::id()
     ));
     std::fs::write(&tmp, content).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
         CoreError::failed_fix(
             format!("Could not write temporary config {}", tmp.display()),
             e.to_string(),

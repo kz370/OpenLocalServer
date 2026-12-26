@@ -45,6 +45,7 @@ export function TrayConfirmationWindow() {
   }, [action, sending])
 
   useEffect(() => {
+    let alive = true
     let unlisten: (() => void) | undefined
     void listen<string>('ols:tray-confirmation-request', (event) => {
       if (event.payload !== 'stop-all' && event.payload !== 'quit') {
@@ -57,6 +58,10 @@ export function TrayConfirmationWindow() {
       setError(null)
       setAnimationId(0)
     }).then((cleanup) => {
+      if (!alive) {
+        cleanup()
+        return
+      }
       unlisten = cleanup
       void emit('ols:tray-confirmation-ui-ready').catch((reason: unknown) => {
         console.error('Could not report that the tray confirmation is ready:', reason)
@@ -64,22 +69,31 @@ export function TrayConfirmationWindow() {
     }).catch((reason: unknown) => {
       console.error('Could not listen for tray confirmation requests:', reason)
     })
-    return () => unlisten?.()
+    return () => {
+      alive = false
+      unlisten?.()
+    }
   }, [])
 
   useEffect(() => {
+    let alive = true
     let unlisten: (() => void) | undefined
     void listen('ols:tray-confirmation-animate', () => {
       setAnimationId((current) => current + 1)
     }).then((cleanup) => {
-      unlisten = cleanup
+      if (!alive) cleanup()
+      else unlisten = cleanup
     }).catch((reason: unknown) => {
       console.error('Could not listen for the tray confirmation animation:', reason)
     })
-    return () => unlisten?.()
+    return () => {
+      alive = false
+      unlisten?.()
+    }
   }, [])
 
   useEffect(() => {
+    let alive = true
     let unlisten: (() => void) | undefined
     void listen<string>('ols:tray-confirmation-play-sound', (event) => {
       const sound = event.payload
@@ -92,11 +106,15 @@ export function TrayConfirmationWindow() {
         console.error('Could not play the tray confirmation sound:', reason)
       })
     }).then((cleanup) => {
-      unlisten = cleanup
+      if (!alive) cleanup()
+      else unlisten = cleanup
     }).catch((reason: unknown) => {
       console.error('Could not listen for tray confirmation sounds:', reason)
     })
-    return () => unlisten?.()
+    return () => {
+      alive = false
+      unlisten?.()
+    }
   }, [])
 
   useEffect(() => {

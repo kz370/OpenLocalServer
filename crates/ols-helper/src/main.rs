@@ -105,10 +105,68 @@ fn protected_exclusion_roots() -> (Vec<String>, Vec<String>) {
     (inside, vec![users])
 }
 
-/// May `p` be added as a Defender exclusion? A local drive path to an existing folder, no
-/// characters that could break out of the PowerShell string, no `.`/`..` parts, not a drive
-/// root, not inside a system folder, and not a user profile root or its `AppData`.
-pub fn valid_exclusion_path(p: &str) -> bool {
+fn strip_verbatim_prefix(p: &str) -> String {
+    if let Some(rest) = p.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = p.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        p.to_string()
+    }
+}
+
+#[cfg(windows)]
+fn has_reparse_point_in_chain(path: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+    let mut cur = path;
+    loop {
+        if let Ok(meta) = std::fs::symlink_metadata(cur) {
+            if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                return true;
+            }
+        }
+        match cur.parent() {
+            Some(parent) if parent != cur => cur = parent,
+            _ => break,
+        }
+    }
+    false
+}
+
+#[cfg(not(windows))]
+fn has_reparse_point_in_chain(_path: &Path) -> bool {
+    false
+}
+
+#[cfg(windows)]
+fn is_fixed_drive(drive_letter: u8) -> bool {
+    const DRIVE_FIXED: u32 = 3;
+    let root = [drive_letter as u16, b':' as u16, b'\\' as u16, 0u16];
+    // SAFETY: valid NUL-terminated UTF-16 drive root path.
+    unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(root.as_ptr()) == DRIVE_FIXED }
+}
+
+#[cfg(not(windows))]
+fn is_fixed_drive(_drive_letter: u8) -> bool {
+    true
+}
+
+/// True when `parts` (segments below `C:\Users\<name>\`) point inside OLS's own data folder
+/// under `AppData\Roaming` or `AppData\Local` (never `AppData` or the profile root itself).
+fn is_ols_appdata_path(parts: &[&str]) -> bool {
+    if parts.len() < 4 || parts[1] != "appdata" {
+        return false;
+    }
+    let scope = parts[2];
+    if scope != "roaming" && scope != "local" {
+        return false;
+    }
+    let app = parts[3];
+    app == "openlocalserver" || app == "ols" || app.starts_with("com.openlocalserver.")
+}
+
+fn check_exclusion_text(p: &str) -> bool {
     let b = p.as_bytes();
     if p.len() < 4 || p.len() > 240 {
         return false;
@@ -147,13 +205,37 @@ pub fn valid_exclusion_path(p: &str) -> bool {
         }
         if let Some(rest) = lower.strip_prefix(&format!("{users}\\")) {
             let parts: Vec<&str> = rest.split('\\').collect();
-            // C:\Users\<name> itself, or C:\Users\<name>\AppData itself.
-            if parts.len() == 1 || (parts.len() == 2 && parts[1] == "appdata") {
+            // Block C:\Users\<name>, C:\Users\<name>\AppData, and any AppData path outside OLS's
+            // own data folder (canonicalized and reparse-checked by `valid_exclusion_path`).
+            if parts.len() == 1
+                || (parts.len() >= 2 && parts[1] == "appdata" && !is_ols_appdata_path(&parts))
+            {
                 return false;
             }
         }
     }
-    Path::new(p).is_dir()
+    true
+}
+
+/// May `p` be added as a Defender exclusion? A local fixed-drive path to an existing non-reparse
+/// folder, no characters that could break out of the PowerShell string, no `.`/`..` parts, not a
+/// drive root, not inside a system folder, and not a user profile root or its `AppData` tree.
+pub fn valid_exclusion_path(p: &str) -> bool {
+    if !check_exclusion_text(p) {
+        return false;
+    }
+    let raw = Path::new(p);
+    if !raw.is_dir() || has_reparse_point_in_chain(raw) {
+        return false;
+    }
+    let Ok(canon) = std::fs::canonicalize(raw) else {
+        return false;
+    };
+    let canon_str = strip_verbatim_prefix(&canon.to_string_lossy());
+    if !check_exclusion_text(&canon_str) {
+        return false;
+    }
+    is_fixed_drive(canon_str.as_bytes()[0])
 }
 
 fn map_io(e: std::io::Error) -> HelperError {
@@ -366,13 +448,37 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ols-excl-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.display().to_string();
+        // Temp under AppData\Local\Temp is NOT OLS's data folder and must be refused.
+        let lower = p.to_lowercase();
         let ok = valid_exclusion_path(&p);
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(ok, "{p} should be accepted");
+        if lower.contains("\\appdata\\") {
+            assert!(!ok, "{p} under AppData outside OLS data must be refused");
+        } else {
+            assert!(ok, "{p} should be accepted");
+        }
         assert!(
             !valid_exclusion_path(&p),
             "a folder that does not exist is refused"
         );
+        // Check pure AppData policy: OLS's own data folder allowed, other apps refused.
+        let user = std::env::var("USERNAME").unwrap_or_else(|_| "alice".into());
+        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        assert!(check_exclusion_text(&format!(
+            r"{drive}\Users\{user}\AppData\Roaming\OpenLocalServer"
+        )));
+        assert!(check_exclusion_text(&format!(
+            r"{drive}\Users\{user}\AppData\Local\OpenLocalServer\data"
+        )));
+        assert!(!check_exclusion_text(&format!(
+            r"{drive}\Users\{user}\AppData"
+        )));
+        assert!(!check_exclusion_text(&format!(
+            r"{drive}\Users\{user}\AppData\Roaming"
+        )));
+        assert!(!check_exclusion_text(&format!(
+            r"{drive}\Users\{user}\AppData\Roaming\OtherApp"
+        )));
     }
 
     #[test]

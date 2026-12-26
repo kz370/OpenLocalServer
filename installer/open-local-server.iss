@@ -117,6 +117,10 @@ Source: "{#LibDir}\ols-vm.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; resources::find_cpu_limiter looks in the current exe's directory first, so a
 ; default install can cap CPU with nothing configured.
 Source: "{#OutputDir}\cpulimit.exe"; DestDir: "{app}"; Flags: ignoreversion
+; Built-in Adminer so fresh installs work immediately (including offline).
+; Users can still update to newer Adminer releases on demand from Runtimes.
+Source: "{#OutputDir}\adminer.php"; DestDir: "{app}\adminer"; Flags: ignoreversion
+Source: "{#OutputDir}\adminer-version.txt"; DestName: "version.txt"; DestDir: "{app}\adminer"; Flags: ignoreversion
 Source: "{#LibDir}\*.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Tasks]
@@ -149,6 +153,8 @@ Filename: "{app}\{#AppName}.exe"; Description: "Launch {#AppName}"; WorkingDir: 
 
 [UninstallRun]
 Filename: "{app}\{#AppName}.exe"; Parameters: "--pathmgr-revert"; RunOnceId: "RevertPathMgr"; Flags: runhidden skipifdoesntexist
+Filename: "{sys}\sc.exe"; Parameters: "stop OpenLocalServerHelper"; RunOnceId: "StopHelperSvc"; Flags: runhidden skipifdoesntexist
+Filename: "{sys}\sc.exe"; Parameters: "delete OpenLocalServerHelper"; RunOnceId: "DeleteHelperSvc"; Flags: runhidden skipifdoesntexist
 
 
 [Code]
@@ -168,7 +174,7 @@ const
     holding the very exe it is about to overwrite, and the install reports
     success while the old version stays on disk. The legacy file is removed
     by PruneUnshippedFiles at ssPostInstall, which is the whole migration. }
-  LegacyAppExe = 'OLS.exe';
+  LegacyAppExe = 'Open Local Server.exe';
   { The background service. It is the *CLI* in daemon mode, spawned detached by
     `olsc.exe daemon` (crates/ols-cli/src/main.rs, spawn_daemon), so its image is
     olsc.exe -- it was AppExe here, which meant the daemon was never actually
@@ -302,15 +308,26 @@ var
   Attempt: Integer;
 begin
   Result := '';
-  for Attempt := 1 to 2 do
+  { Setup is 32-bit, so on 64-bit Windows System32 redirects to SysWOW64.
+    Sysnative reaches the real 64-bit PowerShell that can read x64 $_.Path. }
+  for Attempt := 1 to 3 do
   begin
     if Attempt = 1 then
+      Result := ExpandConstant('{win}\Sysnative\WindowsPowerShell\v1.0\powershell.exe')
+    else if Attempt = 2 then
       Result := ExpandConstant('{win}\System32\WindowsPowerShell\v1.0\powershell.exe')
     else
       Result := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
     if FileExists(Result) then
       Exit;
   end;
+end;
+
+function PsQuote(const S: String): String;
+begin
+  Result := S;
+  StringChangeEx(Result, '''', '''''', True);
+  Result := '''' + Result + '''';
 end;
 
 { How many processes are running FROM this install folder with this image name.
@@ -343,12 +360,12 @@ begin
   end;
   OutFile := ExpandConstant('{tmp}\ols-processes.txt');
   DeleteFile(OutFile);
-  Script := '$d = ' + Q + Lowercase(AddBackslash(ExpandConstant('{app}'))) + Q + ';' +
+  Script := '$d = ' + PsQuote(Lowercase(AddBackslash(ExpandConstant('{app}')))) + ';' +
             '(Get-Process -ErrorAction SilentlyContinue | Where-Object {' +
             ' $_.Path -and $_.Path.ToLower().StartsWith($d) -and ' +
-            '[IO.Path]::GetFileName($_.Path).ToLower() -eq ' + Q +
-            Lowercase(ImageName) + Q + ' } | Measure-Object).Count' +
-            ' | Set-Content -LiteralPath ' + Q + OutFile + Q;
+            '[IO.Path]::GetFileName($_.Path).ToLower() -eq ' + PsQuote(Lowercase(ImageName)) +
+            ' } | Measure-Object).Count' +
+            ' | Set-Content -LiteralPath ' + PsQuote(OutFile);
   { PowerShell is run directly and writes its own output file. Going through
     `cmd /C` with a `>` redirect looked equivalent and was not: the pipe and
     the braces end up inside a nested quoted command line, the query came back
@@ -396,18 +413,29 @@ function StopAppImage(const ImageName: String): Boolean;
 var
   ResultCode: Integer;
   Attempts: Integer;
-  Taskkill: String;
+  Ps: String;
+  Script: String;
 begin
   if not ImageRunningInApp(ImageName) then
   begin
     Result := True;
     Exit;
   end;
-  Taskkill := ExpandConstant('{sys}\taskkill.exe');
+  Ps := PowerShellPath;
+  if Ps = '' then
+  begin
+    Result := False;
+    Exit;
+  end;
+  Script := '$d = ' + PsQuote(Lowercase(AddBackslash(ExpandConstant('{app}')))) + ';' +
+            'Get-Process -ErrorAction SilentlyContinue | Where-Object {' +
+            ' $_.Path -and $_.Path.ToLower().StartsWith($d) -and ' +
+            '[IO.Path]::GetFileName($_.Path).ToLower() -eq ' + PsQuote(Lowercase(ImageName)) +
+            ' } | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }';
   Log('ols: stopping ' + ImageName + ' from ' + ExpandConstant('{app}'));
-  Exec(Taskkill, '/F /IM "' + ImageName + '"', '', SW_HIDE,
+  Exec(Ps, '-NoProfile -NonInteractive -Command "' + Script + '"', '', SW_HIDE,
        ewWaitUntilTerminated, ResultCode);
-  Log('ols: taskkill exit=' + IntToStr(ResultCode));
+  Log('ols: scoped stop exit=' + IntToStr(ResultCode));
   for Attempts := 1 to 20 do
   begin
     if not ImageRunningInApp(ImageName) then
@@ -511,8 +539,8 @@ begin
     in the test because an install that predates the rename is running under
     that name, and it holds the file [Files] is about to write. }
   if not (ImageRunning(AppExe) or ImageRunning(LegacyAppExe) or
-          ImageRunning(DaemonExe) or ImageRunning(McpExe) or
-          ImageRunning(VmExe)) then
+          ImageRunning(DaemonExe) or ImageRunning(HelperExe) or
+          ImageRunning(McpExe) or ImageRunning(VmExe)) then
   begin
     Result := True;
     Exit;

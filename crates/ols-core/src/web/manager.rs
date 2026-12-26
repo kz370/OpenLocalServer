@@ -2075,12 +2075,27 @@ fn tail(path: &Path, lines: usize) -> String {
 }
 
 fn write_atomic(path: &Path, content: &str) -> std::io::Result<()> {
+    use std::io::Write;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let tmp = path.with_extension("tmp-write");
-    std::fs::write(&tmp, content)?;
-    std::fs::rename(&tmp, path)
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("config");
+    let tmp = path.with_file_name(format!("{name}.tmp-write-{}", std::process::id()));
+    let mut f = std::fs::File::create(&tmp)?;
+    if let Err(e) = f.write_all(content.as_bytes()).and_then(|_| f.sync_all()) {
+        drop(f);
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    drop(f);
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(())
 }
 
 /// Puts every touched file back exactly as it was (or removes it if it didn't exist).
@@ -2088,10 +2103,16 @@ fn restore(snapshot: &HashMap<PathBuf, Option<String>>) {
     for (path, old) in snapshot {
         match old {
             Some(text) => {
-                let _ = write_atomic(path, text);
+                if let Err(err) = write_atomic(path, text) {
+                    tracing::warn!(path = %path.display(), error = %err, "failed to restore rolled-back web config");
+                }
             }
             None => {
-                let _ = std::fs::remove_file(path);
+                if let Err(err) = std::fs::remove_file(path) {
+                    if err.kind() != std::io::ErrorKind::NotFound {
+                        tracing::warn!(path = %path.display(), error = %err, "failed to remove rolled-back web config");
+                    }
+                }
             }
         }
     }
