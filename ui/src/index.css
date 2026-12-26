@@ -780,13 +780,14 @@ body {
   .dashboard-services-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding: 8px 12px 10px;
+    border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
   }
-  .dashboard-service-row:nth-child(odd) {
-    border-right: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
-  }
-  .dashboard-service-row:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-    border-right: none;
+  .dashboard-service-row {
+    border: 1px solid color-mix(in srgb, var(--border) 60%, transparent) !important;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--muted) 22%, transparent);
   }
 }
 
