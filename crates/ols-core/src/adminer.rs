@@ -5470,7 +5470,7 @@ if (
             $olsUser = (string) $_GET['username'];
             $olsLocal = $olsDriver === 'sqlite'
                 || $olsServer === ''
-                || preg_match('/^(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?$/i', $olsServer) === 1;
+                || preg_match('/^(127\.0\.0\.1|localhost|\[::1\])(:\d{{1,5}})?$/i', $olsServer) === 1;
             if ($olsLocal) {{
                 $olsEnvPw = $olsEngine === 'sqlite' ? false : getenv('OLS_DB_PW_' . strtoupper($olsEngine));
                 $olsPw = is_string($olsEnvPw) ? $olsEnvPw : '';
@@ -5549,7 +5549,7 @@ function adminer_object() {{
                 ?? ($_GET['redis']
                 ?? ($_GET['elastic']
                 ?? ($_GET['clickhouse'] ?? ''))))))));
-            $isLocal = $server === '' || preg_match('/^(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?$/i', $server) === 1;
+            $isLocal = $server === '' || preg_match('/^(127\.0\.0\.1|localhost|\[::1\])(:\d{{1,5}})?$/i', $server) === 1;
             if ($password === '' && ($isLocal || $driver === 'sqlite')) {{
                 return true;
             }}
