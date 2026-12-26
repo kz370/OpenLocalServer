@@ -931,8 +931,8 @@ export function RuntimesPage() {
     <PageLayout
       mode="list"
       header={
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h1 className="text-xl font-semibold tracking-tight">Runtimes</h1>
           <p className="max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
             Languages, databases, and servers managed by OpenLocalServer. Every version runs from its own directory with vendor SHA-256 integrity verification.
@@ -940,9 +940,7 @@ export function RuntimesPage() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Button
-            size="sm"
-            variant="secondary"
-            className="h-9 shrink-0 gap-1.5 rounded-lg"
+            className="h-9 shrink-0 gap-1.5 rounded-lg px-3.5 text-sm font-medium shadow-sm"
             onClick={() => {
               setError(null)
               setAddRuntimeOpen(true)
