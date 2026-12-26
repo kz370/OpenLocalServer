@@ -1670,6 +1670,103 @@ th.ols-cell-editing {{
   background: var(--ols-primary);
   filter: brightness(1.06);
 }}
+.ols-modal-foot .ols-modal-foot-left {{
+  margin-inline-end: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}}
+.ols-modal-foot a.ols-modal-link {{
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--ols-muted-fg);
+  text-decoration: none !important;
+  border-radius: calc(var(--ols-radius) - 2px);
+}}
+.ols-modal-foot a.ols-modal-link:hover {{
+  color: var(--ols-primary);
+  background: var(--ols-accent);
+}}
+.ols-modal-close {{
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ols-muted-fg);
+  border-radius: calc(var(--ols-radius) - 2px);
+}}
+.ols-modal-close:hover {{
+  color: var(--fg);
+  background: var(--ols-accent);
+  border-color: var(--ols-border);
+}}
+.ols-modal-close svg {{
+  width: 15px;
+  height: 15px;
+}}
+.ols-edit-form table.layout {{
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+}}
+.ols-edit-form table.layout tr:not(:last-child) > th,
+.ols-edit-form table.layout tr:not(:last-child) > td {{
+  border-bottom: 1px solid color-mix(in srgb, var(--ols-border) 55%, transparent) !important;
+}}
+.ols-edit-form table.layout th {{
+  color: var(--ols-muted-fg);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  width: 1%;
+  padding: 9px 14px 9px 2px;
+  vertical-align: middle;
+}}
+.ols-edit-form table.layout td {{
+  padding: 8px 4px 8px 0;
+  vertical-align: middle;
+}}
+.ols-edit-form table.layout td.function {{
+  width: 1%;
+  white-space: nowrap;
+  padding-right: 8px;
+}}
+.ols-edit-form table.layout td > input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]),
+.ols-edit-form table.layout td > select {{
+  min-height: 30px;
+  width: 100%;
+  max-width: 100%;
+  font-size: 12.5px;
+}}
+.ols-edit-form table.layout td > textarea {{
+  width: 100%;
+  min-height: 76px;
+  font-size: 12.5px;
+  resize: vertical;
+}}
+.ols-edit-form > p:has(input[type="submit"]) {{
+  display: none !important;
+}}
+.ols-modal-status {{
+  padding: 18px 4px;
+  font-size: 13px;
+  color: var(--ols-muted-fg);
+  text-align: center;
+}}
 
 /* Inline SQL preview & in-place editor bar on select= pages */
 #content p:has(> code.sql) {{
@@ -4008,6 +4105,229 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     }
   }
 
+  function openRowEditModal(href) {
+    var targetUrl = null;
+    try {
+      targetUrl = new URL(href, window.location.href);
+      if (targetUrl.origin !== window.location.origin) {
+        window.location.href = href;
+        return;
+      }
+    } catch (_e) {
+      window.location.href = href;
+      return;
+    }
+
+    var params = new URLSearchParams(window.location.search || '');
+    var tbl = currentTable(params);
+
+    var backdrop = document.createElement('div');
+    backdrop.className = 'ols-modal-backdrop';
+
+    var modal = document.createElement('div');
+    modal.className = 'ols-modal is-wide';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', tbl ? 'Edit row in ' + tbl : 'Edit row');
+
+    var head = document.createElement('div');
+    head.className = 'ols-modal-head';
+    var editIcon = makeIcon('edit');
+    if (editIcon) head.appendChild(editIcon);
+    var headText = document.createElement('div');
+    var title = document.createElement('h3');
+    title.className = 'ols-modal-title';
+    title.textContent = tbl ? 'Edit: ' + tbl : 'Edit row';
+    var sub = document.createElement('p');
+    sub.className = 'ols-modal-sub';
+    sub.textContent = 'Modify row fields and save without leaving this table.';
+    headText.appendChild(title);
+    headText.appendChild(sub);
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'ols-modal-close';
+    closeBtn.setAttribute('aria-label', 'Close');
+    var xIconTop = makeIcon('x');
+    if (xIconTop) closeBtn.appendChild(xIconTop);
+    head.appendChild(headText);
+    head.appendChild(closeBtn);
+
+    var body = document.createElement('div');
+    body.className = 'ols-modal-body';
+    var loading = document.createElement('div');
+    loading.className = 'ols-modal-status';
+    loading.textContent = 'Loading row…';
+    body.appendChild(loading);
+
+    var foot = document.createElement('div');
+    foot.className = 'ols-modal-foot';
+    var footLeft = document.createElement('div');
+    footLeft.className = 'ols-modal-foot-left';
+    var fullLink = document.createElement('a');
+    fullLink.className = 'ols-modal-link';
+    fullLink.href = targetUrl.href;
+    fullLink.textContent = 'Open full page';
+    var cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    var xIconFoot = makeIcon('x');
+    if (xIconFoot) cancelBtn.appendChild(xIconFoot);
+    cancelBtn.appendChild(document.createTextNode('Cancel'));
+    var saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'ols-btn-save';
+    saveBtn.disabled = true;
+    var sIcon = makeIcon('save');
+    if (sIcon) saveBtn.appendChild(sIcon);
+    saveBtn.appendChild(document.createTextNode('Save'));
+
+    foot.appendChild(footLeft);
+    foot.appendChild(fullLink);
+    foot.appendChild(cancelBtn);
+    foot.appendChild(saveBtn);
+
+    modal.appendChild(head);
+    modal.appendChild(body);
+    modal.appendChild(foot);
+    backdrop.appendChild(modal);
+    document.body.appendChild(backdrop);
+
+    var closed = false;
+    var adoptedForm = null;
+    var postUrl = targetUrl.href;
+
+    var closeModal = function () {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener('keydown', onKey, true);
+      backdrop.remove();
+    };
+    var onKey = function (ke) {
+      if (ke.key === 'Escape') {
+        ke.preventDefault();
+        ke.stopPropagation();
+        closeModal();
+      } else if ((ke.key === 's' || ke.key === 'S') && (ke.ctrlKey || ke.metaKey) && adoptedForm && !saveBtn.disabled) {
+        ke.preventDefault();
+        ke.stopPropagation();
+        submitAction(null);
+      }
+    };
+    closeBtn.addEventListener('click', closeModal);
+    cancelBtn.addEventListener('click', closeModal);
+    backdrop.addEventListener('click', function (be) {
+      if (be.target === backdrop) closeModal();
+    });
+    document.addEventListener('keydown', onKey, true);
+
+    var showError = function (nodeOrMsg) {
+      var oldErr = body.querySelector(':scope > .error');
+      if (oldErr) oldErr.remove();
+      var el;
+      if (typeof nodeOrMsg === 'string') {
+        el = document.createElement('p');
+        el.className = 'error';
+        el.textContent = nodeOrMsg;
+      } else {
+        el = document.importNode(nodeOrMsg, true);
+      }
+      body.insertBefore(el, body.firstChild);
+      body.scrollTop = 0;
+    };
+
+    var submitAction = function (extraPair) {
+      if (!adoptedForm) return;
+      var fd = new FormData(adoptedForm);
+      if (extraPair) fd.append(extraPair[0], extraPair[1]);
+      saveBtn.disabled = true;
+      cancelBtn.disabled = true;
+      var origLabel = saveBtn.lastChild;
+      var prevText = origLabel ? origLabel.textContent : 'Save';
+      if (origLabel) origLabel.textContent = extraPair && extraPair[0] === 'delete' ? 'Deleting…' : 'Saving…';
+
+      fetch(postUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: fd
+      }).then(function (res) {
+        return res.text().then(function (html) { return { ok: res.ok, html: html }; });
+      }).then(function (out) {
+        if (closed) return;
+        var doc = new DOMParser().parseFromString(out.html, 'text/html');
+        var err = doc.querySelector('#content .error');
+        if (err || !out.ok) {
+          showError(err || 'Could not save changes. Please review the values and try again.');
+          saveBtn.disabled = false;
+          cancelBtn.disabled = false;
+          if (origLabel) origLabel.textContent = prevText;
+          return;
+        }
+        closeModal();
+        window.location.reload();
+      }).catch(function () {
+        if (closed) return;
+        showError('Network error while saving row. Please try again.');
+        saveBtn.disabled = false;
+        cancelBtn.disabled = false;
+        if (origLabel) origLabel.textContent = prevText;
+      });
+    };
+
+    saveBtn.addEventListener('click', function () { submitAction(null); });
+
+    fetch(targetUrl.href, { credentials: 'same-origin' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.text();
+      })
+      .then(function (html) {
+        if (closed) return;
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var remoteForm = doc.querySelector('#content form#form') || doc.querySelector('#form');
+        if (!remoteForm || !remoteForm.querySelector('table.layout')) {
+          closeModal();
+          window.location.href = targetUrl.href;
+          return;
+        }
+        var scripts = remoteForm.querySelectorAll('script');
+        for (var s = 0; s < scripts.length; s++) scripts[s].remove();
+        var rawAction = remoteForm.getAttribute('action');
+        if (rawAction) {
+          try { postUrl = new URL(rawAction, targetUrl.href).href; } catch (_e) { /* keep targetUrl */ }
+        }
+        var remoteDel = remoteForm.querySelector('input[type="submit"][name="delete"]');
+        adoptedForm = document.importNode(remoteForm, true);
+        adoptedForm.classList.add('ols-edit-form');
+        adoptedForm.addEventListener('submit', function (se) {
+          se.preventDefault();
+          submitAction(null);
+        });
+        body.replaceChildren(adoptedForm);
+        saveBtn.disabled = false;
+
+        if (remoteDel) {
+          var delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'ols-btn-discard';
+          var tIcon = makeIcon('trash');
+          if (tIcon) delBtn.appendChild(tIcon);
+          delBtn.appendChild(document.createTextNode('Delete'));
+          delBtn.addEventListener('click', function () {
+            if (!window.confirm('Delete this row?')) return;
+            submitAction(['delete', remoteDel.getAttribute('value') || 'Delete']);
+          });
+          footLeft.appendChild(delBtn);
+        }
+
+        var firstInput = adoptedForm.querySelector('table.layout input:not([type="hidden"]):not([disabled]), table.layout textarea:not([disabled]), table.layout select:not([disabled])');
+        if (firstInput && firstInput.focus) firstInput.focus();
+      })
+      .catch(function () {
+        if (closed) return;
+        closeModal();
+        window.location.href = targetUrl.href;
+      });
+  }
+
   function enhanceRowEditLinks() {
     var links = document.querySelectorAll('#content table tbody a.edit');
     for (var i = 0; i < links.length; i++) {
@@ -4021,6 +4341,30 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       if (!a.getAttribute('aria-label')) a.setAttribute('aria-label', label + ' row');
       a.textContent = '';
       a.appendChild(icon);
+      if (/[?&]select=/.test(window.location.search || '')) {
+        a.addEventListener('click', function (e) {
+          if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          e.stopPropagation();
+          openRowEditModal(this.href);
+        });
+      }
+    }
+
+    // Also open the same modal when exactly 1 row is checked and footer "Edit" is clicked.
+    var footerEdit = document.querySelector('.footer input[type="submit"][name="edit"]');
+    if (footerEdit && footerEdit.dataset.olsModal !== '1' && /[?&]select=/.test(window.location.search || '')) {
+      footerEdit.dataset.olsModal = '1';
+      footerEdit.addEventListener('click', function (e) {
+        var checked = document.querySelectorAll('#content table tbody input[name="check[]"]:checked');
+        if (checked.length !== 1) return;
+        var row = checked[0].closest('tr');
+        var rowEdit = row ? row.querySelector('a.edit') : null;
+        if (!rowEdit) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openRowEditModal(rowEdit.href);
+      });
     }
   }
 
