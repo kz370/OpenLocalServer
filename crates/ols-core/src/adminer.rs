@@ -1732,6 +1732,41 @@ tr.checked td {{
   color: var(--ols-primary) !important;
 }}
 
+tbody td.check {{
+  white-space: nowrap;
+  vertical-align: middle;
+}}
+tbody td.check input[type="checkbox"] {{
+  vertical-align: middle;
+  margin: 0;
+}}
+tbody td a.edit,
+tbody a.edit[data-ols-icon="1"] {{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin-inline-end: 6px;
+  border-radius: 4px;
+  color: var(--ols-muted-fg);
+  vertical-align: middle;
+  text-decoration: none !important;
+  transition: color 120ms ease, background-color 120ms ease;
+}}
+tbody td a.edit:hover,
+tbody a.edit[data-ols-icon="1"]:hover {{
+  color: var(--ols-primary);
+  background: color-mix(in srgb, var(--ols-primary) 14%, transparent) !important;
+}}
+tbody td a.edit svg,
+tbody a.edit[data-ols-icon="1"] svg {{
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}}
+
 tbody td.hover,
 tbody tr:hover td.hover,
 .js .checkable tbody tr.checked td.hover {{
@@ -3312,6 +3347,56 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     }
   }
 
+  function enhanceRowEditLinks() {
+    var links = document.querySelectorAll('#content table tbody a.edit');
+    for (var i = 0; i < links.length; i++) {
+      var a = links[i];
+      if (a.dataset.olsIcon === '1') continue;
+      var icon = makeIcon('edit');
+      if (!icon) continue;
+      var label = (a.textContent || '').trim() || 'Edit';
+      a.dataset.olsIcon = '1';
+      if (!a.getAttribute('title')) a.setAttribute('title', label + ' row');
+      if (!a.getAttribute('aria-label')) a.setAttribute('aria-label', label + ' row');
+      a.textContent = '';
+      a.appendChild(icon);
+    }
+  }
+
+  function enableDoubleClickEdit(table) {
+    if (table.dataset.olsDblEdit === '1') return;
+    if (!/[?&]select=/.test(window.location.search || '')) return;
+    var tbody = table.tBodies && table.tBodies[0];
+    if (!tbody || isEditableTable(table, tbody)) return;
+    table.dataset.olsDblEdit = '1';
+
+    tbody.addEventListener('dblclick', function (e) {
+      var target = e.target;
+      if (!target || !target.closest) return;
+      if (target.closest('a, input, textarea, select, button, label, td.hover, td.check')) return;
+      var td = target.closest('td, th');
+      if (!td || !tbody.contains(td)) return;
+      if (td.querySelector('input, textarea, select')) return;
+
+      // Defer one tick so Adminer's own dblclick handler gets first chance.
+      setTimeout(function () {
+        if (td.querySelector('input, textarea, select')) return;
+        try {
+          var sel = window.getSelection && window.getSelection();
+          if (sel) sel.removeAllRanges();
+        } catch (_e) {
+          // ignore
+        }
+        td.dispatchEvent(new MouseEvent('click', {
+          bubbles: true,
+          cancelable: true,
+          view: window,
+          ctrlKey: true
+        }));
+      }, 0);
+    });
+  }
+
   function scan() {
     compactDatabaseChrome();
     ensureViewDataTab();
@@ -3319,11 +3404,13 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     decorateHeaderTabs();
     compactSelectBar();
     enhanceFooterButtons();
+    enhanceRowEditLinks();
     enhanceSidebarTablesFilter();
     var tables = document.querySelectorAll('#content table');
     for (var i = 0; i < tables.length; i++) {
       enhanceTable(tables[i]);
       enableResizableColumns(tables[i]);
+      enableDoubleClickEdit(tables[i]);
     }
 
     // 3. Place the quick-search toolbar and Adminer's search-in-tables fieldset on ONE row inside the same <form>.
