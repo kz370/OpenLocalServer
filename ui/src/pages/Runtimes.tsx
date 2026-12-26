@@ -1032,10 +1032,10 @@ export function RuntimesPage() {
       <Table className="table-fixed" wrapperClassName={cn('overflow-visible rounded-none border-0 bg-transparent transition-opacity', loading && 'opacity-90')}>
         <TableHeader sticky>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="h-9 w-[22%] text-[11px] font-medium uppercase tracking-wider">Runtime</TableHead>
-            <TableHead className="h-9 w-[28%] text-[11px] font-medium uppercase tracking-wider">Installed</TableHead>
-            <TableHead className="h-9 w-[22%] text-[11px] font-medium uppercase tracking-wider">Status</TableHead>
-            <TableHead className="h-9 text-right text-[11px] font-medium uppercase tracking-wider">Actions</TableHead>
+            <TableHead className="h-9 w-[20%] text-[11px] font-medium uppercase tracking-wider">Runtime</TableHead>
+            <TableHead className="h-9 w-[23%] text-[11px] font-medium uppercase tracking-wider">Installed</TableHead>
+            <TableHead className="h-9 w-[19%] text-[11px] font-medium uppercase tracking-wider">Status</TableHead>
+            <TableHead className="h-9 w-[38%] text-right text-[11px] font-medium uppercase tracking-wider">Actions</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -1191,65 +1191,71 @@ export function RuntimesPage() {
                   </div>
                 </TableCell>
                 <TableCell className="py-3 text-right align-middle">
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    {status.statusKind === 'update_available' && status.targetUpdateVersion && !hiddenUpdatesSet.has(g.id) && (() => {
-                      const updateVersion = status.targetUpdateVersion
-                      const isMajor = status.isMajorUpgrade
-                      const updateKey = `${g.id}@${updateVersion}`
-                      const updateEvt = progress[updateKey]
-                      const isUpdating = pending.has(updateKey) || updateEvt?.kind === 'progress'
-                      return (
+                  <div className="flex flex-col-reverse items-end justify-end gap-1.5 xl:flex-row xl:items-center xl:gap-2">
+                    <div className="flex shrink-0 items-center justify-end gap-2 empty:hidden">
+                      {status.statusKind === 'update_available' && status.targetUpdateVersion && !hiddenUpdatesSet.has(g.id) && (() => {
+                        const updateVersion = status.targetUpdateVersion
+                        const isMajor = status.isMajorUpgrade
+                        const updateKey = `${g.id}@${updateVersion}`
+                        const updateEvt = progress[updateKey]
+                        const isUpdating = pending.has(updateKey) || updateEvt?.kind === 'progress'
+                        return (
+                          <Button
+                            size="sm"
+                            disabled={isUpdating}
+                            className={cn(
+                              "h-8 shrink-0 whitespace-nowrap px-3 text-xs font-medium",
+                              isMajor && "border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 hover:text-amber-800 dark:hover:text-amber-200 shadow-sm"
+                            )}
+                            onClick={() => void handleUpdate(g, updateVersion, isMajor)}
+                            title={`Download and install ${g.name} ${updateVersion}`}
+                          >
+                            {isUpdating ? <Spinner className="size-3.5 shrink-0" /> : <Download className="size-3.5 shrink-0" />}
+                            <span>{isUpdating ? 'Updating…' : `Update ${updateVersion}`}</span>
+                            {isMajor && !isUpdating && (
+                              <Badge variant="warning" className="ml-1 shrink-0 px-1 py-0 text-[9px] font-semibold uppercase leading-none">
+                                Major
+                              </Badge>
+                            )}
+                          </Button>
+                        )
+                      })()}
+                      {g.id === 'adminer' && (
                         <Button
                           size="sm"
-                          disabled={isUpdating}
-                          className={cn(
-                            "h-8 px-3 text-xs font-medium shrink-0",
-                            isMajor && "border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 hover:text-amber-800 dark:hover:text-amber-200 shadow-sm"
-                          )}
-                          onClick={() => void handleUpdate(g, updateVersion, isMajor)}
-                          title={`Download and install ${g.name} ${updateVersion}`}
+                          variant="ghost"
+                          className="h-8 shrink-0 whitespace-nowrap px-2.5 text-xs font-normal text-muted-foreground hover:text-foreground"
+                          onClick={() => setAdminerPluginsOpen(true)}
+                          title="Install, enable, or import Adminer plugins and driver plugins"
                         >
-                          {isUpdating ? <Spinner className="size-3.5" /> : <Download className="size-3.5" />}
-                          <span>{isUpdating ? 'Updating…' : `Update to ${updateVersion}`}</span>
-                          {isMajor && !isUpdating && (
-                            <Badge variant="warning" className="ml-1 px-1 py-0 text-[9px] font-semibold uppercase leading-none">
-                              Major
-                            </Badge>
-                          )}
+                          <Puzzle className="size-3.5 opacity-70" /> Plugins
                         </Button>
-                      )
-                    })()}
-                    {(status.totalInstalled > 0 || hiddenUpdatesSet.has(g.id)) && (
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {(status.totalInstalled > 0 || hiddenUpdatesSet.has(g.id)) ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="size-8 p-0 text-muted-foreground hover:text-foreground shrink-0"
+                          title={hiddenUpdatesSet.has(g.id) ? `Show update notices for ${g.name}` : `Hide update notices for ${g.name}`}
+                          aria-label={hiddenUpdatesSet.has(g.id) ? `Show update notices for ${g.name}` : `Hide update notices for ${g.name}`}
+                          onClick={() => void toggleRuntimeUpdatesHidden(g.id, !hiddenUpdatesSet.has(g.id))}
+                        >
+                          {hiddenUpdatesSet.has(g.id) ? <BellOff className="size-3.5 text-amber-500" /> : <Bell className="size-3.5 opacity-60" />}
+                        </Button>
+                      ) : (
+                        <span aria-hidden className="size-8 shrink-0" />
+                      )}
                       <Button
                         size="sm"
-                        variant="ghost"
-                        className="size-8 p-0 text-muted-foreground hover:text-foreground shrink-0"
-                        title={hiddenUpdatesSet.has(g.id) ? `Show update notices for ${g.name}` : `Hide update notices for ${g.name}`}
-                        aria-label={hiddenUpdatesSet.has(g.id) ? `Show update notices for ${g.name}` : `Hide update notices for ${g.name}`}
-                        onClick={() => void toggleRuntimeUpdatesHidden(g.id, !hiddenUpdatesSet.has(g.id))}
+                        variant="secondary"
+                        className="h-8 min-w-[90px] px-3 text-xs font-normal shrink-0"
+                        onClick={() => openVersions(g)}
                       >
-                        {hiddenUpdatesSet.has(g.id) ? <BellOff className="size-3.5 text-amber-500" /> : <Bell className="size-3.5 opacity-60" />}
+                        <Settings2 className="size-3.5 opacity-70" /> Manage
                       </Button>
-                    )}
-                    {g.id === 'adminer' && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 px-2.5 text-xs font-normal text-muted-foreground hover:text-foreground shrink-0"
-                        onClick={() => setAdminerPluginsOpen(true)}
-                        title="Install, enable, or import Adminer plugins and driver plugins"
-                      >
-                        <Puzzle className="size-3.5 opacity-70" /> Plugins
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="h-8 min-w-[90px] px-3 text-xs font-normal shrink-0"
-                      onClick={() => openVersions(g)}
-                    >
-                      <Settings2 className="size-3.5 opacity-70" /> Manage
-                    </Button>
+                    </div>
                   </div>
                 </TableCell>
               </TableRow>
