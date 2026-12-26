@@ -590,10 +590,12 @@ pub fn render_glassy_css(t: &AdminerThemeTokens) -> String {
         "rgba(15, 23, 42, 0.06)"
     };
     let row_checked = "color-mix(in srgb, var(--ols-primary) 16%, transparent)";
-    let thead_bg = "color-mix(in srgb, var(--bg) 82%, var(--ols-muted))";
-    let sticky_cell_bg = "color-mix(in srgb, var(--bg) 78%, var(--ols-card))";
-    let dock_bg = "color-mix(in srgb, var(--bg) 86%, var(--ols-card))";
-    let legend_bg = "color-mix(in srgb, var(--bg) 90%, var(--ols-card))";
+    // Mix solid --bg with --fg so sticky table headers, sticky columns, and the bottom dock stay
+    // 100% opaque (preventing scrolled row text from bleeding behind them regardless of card alpha).
+    let thead_bg = "color-mix(in srgb, var(--bg) 91%, var(--fg))";
+    let sticky_cell_bg = "color-mix(in srgb, var(--bg) 95%, var(--fg))";
+    let dock_bg = "color-mix(in srgb, var(--bg) 93%, var(--fg))";
+    let legend_bg = "color-mix(in srgb, var(--bg) 94%, var(--fg))";
     let val_char = if t.is_dark { "#6ee7b7" } else { "#047857" };
     let val_date = if t.is_dark { "#93c5fd" } else { "#1d4ed8" };
     let val_enum = if t.is_dark { "#fcd34d" } else { "#b45309" };
@@ -870,7 +872,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
 #menu p.links {{
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 6px;
   padding: 8px 0;
   background: transparent;
   border: none;
@@ -965,7 +967,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   right: 0;
   height: 48px;
   margin: 0;
-  padding: 0 120px 0 24px;
+  padding: 0 170px 0 24px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1021,17 +1023,23 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
 .logout {{
   position: fixed;
   top: 8px;
-  right: 16px;
+  right: 18px;
   margin: 0;
   padding: 0;
   background: transparent !important;
   box-shadow: none !important;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   z-index: 25;
   font-size: 12px;
   color: var(--ols-muted-fg);
+}}
+.logout #donation {{
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 2px;
+  text-decoration: none;
 }}
 .logout input[type="submit"] {{
   padding: 5px 12px;
@@ -1105,9 +1113,16 @@ legend a.toggle {{
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  padding: 5px 8px;
+  gap: 6px;
+  padding: 6px 8px;
   margin: 4px 0 12px;
+}}
+
+#content fieldset > div {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }}
 
 #content p.links a {{
@@ -1124,12 +1139,12 @@ legend a.toggle {{
   color: var(--ols-primary);
 }}
 
-/* Scrollable table wrapper */
+/* Scrollable table wrapper — keeps sticky thead pinned cleanly at top: 0 */
 .scrollable {{
   margin: 12px 0 0;
   max-width: 100%;
-  overflow-x: auto;
-  overflow-y: visible;
+  max-height: calc(100vh - 210px);
+  overflow: auto;
 }}
 .scrollable > table {{
   width: 100%;
@@ -1139,8 +1154,13 @@ legend a.toggle {{
   box-shadow: none;
   background: transparent;
 }}
+.scrollable thead {{
+  position: sticky;
+  top: 0;
+  z-index: 7;
+}}
 
-/* Data tables — override all Adminer dark.css blue rows & borders */
+/* Data tables — no overflow:hidden so sticky thead pins cleanly with zero gap/clipping */
 table {{
   margin: 12px 0 0;
   border-collapse: separate;
@@ -1149,7 +1169,6 @@ table {{
   background: var(--ols-card);
   border: 1px solid var(--ols-border);
   border-radius: var(--ols-radius);
-  overflow: hidden;
   box-shadow: {shadow_panel};
 }}
 table, td, th, .column {{
@@ -1168,21 +1187,42 @@ table.layout th, table.layout td {{
 thead {{
   position: sticky;
   top: 48px;
-  z-index: 5;
+  z-index: 7;
 }}
-thead th, thead td {{
-  background: {thead_bg};
+thead th,
+thead td,
+thead td.hover,
+thead tr:hover td.hover {{
+  background: {thead_bg} !important;
+  background-clip: padding-box;
   color: var(--ols-muted-fg);
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  border: none;
-  border-bottom: 1px solid var(--ols-border);
+  border: none !important;
+  border-bottom: 1px solid var(--ols-border) !important;
   padding: 9px 12px;
   text-align: left;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}}
+thead tr:first-child > :first-child {{
+  border-top-left-radius: calc(var(--ols-radius) - 1px);
+}}
+thead tr:first-child > :last-child {{
+  border-top-right-radius: calc(var(--ols-radius) - 1px);
+}}
+tbody tr:last-child > :first-child {{
+  border-bottom-left-radius: calc(var(--ols-radius) - 1px);
+}}
+tbody tr:last-child > :last-child {{
+  border-bottom-right-radius: calc(var(--ols-radius) - 1px);
+}}
+.scrollable table thead tr:first-child > :first-child,
+.scrollable table thead tr:first-child > :last-child,
+.scrollable table tbody tr:last-child > :first-child,
+.scrollable table tbody tr:last-child > :last-child {{
+  border-radius: 0;
 }}
 thead th a, thead td a {{
   color: var(--fg) !important;
@@ -1250,9 +1290,9 @@ tr.checked td {{
   color: var(--ols-primary) !important;
 }}
 
-td.hover,
-tr:hover td.hover,
-.js .checkable .checked td.hover {{
+tbody td.hover,
+tbody tr:hover td.hover,
+.js .checkable tbody tr.checked td.hover {{
   background: transparent !important;
   border-bottom-width: 0;
 }}
@@ -1261,7 +1301,7 @@ tr:hover td.hover,
 .footer {{
   position: sticky;
   bottom: 10px;
-  z-index: 6;
+  z-index: 8;
   margin: 16px 0 0;
   margin-inline-end: 0;
   padding: 0;
@@ -1304,7 +1344,26 @@ tr:hover td.hover,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+}}
+
+/* Consistent inline spacing when Adminer renders adjacent buttons/inputs outside flex rows */
+input[type="submit"] + input[type="submit"],
+input[type="submit"] + button,
+button + input[type="submit"],
+button + button,
+select + input[type="submit"],
+input + input[type="submit"],
+input[type="submit"] + select,
+input[type="submit"] + label,
+label + input[type="submit"] {{
+  margin-inline-start: 6px;
+}}
+.footer fieldset > div > *,
+#content fieldset > div > *,
+#content p.links > *,
+#menu p.links > * {{
+  margin-inline-start: 0;
 }}
 
 /* Value type colors with readable contrast */
