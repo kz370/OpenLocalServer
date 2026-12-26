@@ -1048,13 +1048,21 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   box-shadow: inset 2px 0 0 var(--ols-primary);
 }}
 
-html[lang="ar"] #menu h1::after {{
-  content: "سمة OLS";
+html[dir="rtl"] #menu h1::after {{
   padding: 8px 24px 0 2px;
   background-position: calc(100% - 1px) calc(50% + 4px);
 }}
+html[lang="ar"] #menu h1::after {{
+  content: "سمة OLS";
+}}
 html[lang="ar"] #menu::after {{
   content: "Adminer · بتصميم OpenLocalServer";
+}}
+html[lang="fa"] #menu h1::after {{
+  content: "پوسته OLS";
+}}
+html[lang="he"] #menu h1::after {{
+  content: "ערכת OLS";
 }}
 html[dir="rtl"] #tables li a.active,
 html[dir="rtl"] #menu .active {{
@@ -3110,7 +3118,7 @@ input[type="submit"][name="truncate"]:hover {{
   display: block;
   width: 100% !important;
   padding: 0 !important;
-  text-align: left !important;
+  text-align: start !important;
   border: none !important;
   background: transparent !important;
 }}
@@ -3305,110 +3313,47 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
   var STOP = function (e) { e.stopPropagation(); };
   var globalInputs = [];
   var isRtl = (document.documentElement.getAttribute('dir') || '').toLowerCase() === 'rtl';
-  var lang = (document.documentElement.getAttribute('lang') || 'en').toLowerCase().split('-')[0];
-  var I18N = {
-    en: {
-      filterTables: 'Filter tables… (Alt+T)',
-      quickSearch: 'Quick search all columns… (Alt+/)',
-      quickSearchAria: 'Quick search all columns',
-      filterCol: 'Filter {col}',
-      filterPlaceholder: 'Filter…',
-      hideColFilters: 'Hide column filters',
-      showColFilters: 'Column filters',
-      clear: 'Clear',
-      rows: '{n} rows',
-      rowsFiltered: '{shown} / {total} rows',
-      viewData: 'View data',
-      viewDataTitle: 'Browse rows in {table}',
-      query: 'Query',
-      queryTitle: 'Open SQL query editor',
-      tables: 'Tables',
-      importTab: 'Import',
-      showStructure: 'Show structure',
-      alterTable: 'Alter table',
-      newItem: 'New item',
-      run: 'Run',
-      runTitle: 'Run query (Ctrl+Enter)',
-      cancel: 'Cancel',
-      save: 'Save',
-      saving: 'Saving…',
-      deleting: 'Deleting…',
-      del: 'Delete',
-      editSql: 'Edit SQL query',
-      queryTab: 'Query tab',
-      editTitle: 'Edit: {table}',
-      editRow: 'Edit row',
-      editSub: 'Modify row fields and save without leaving this table.',
-      openFullPage: 'Open full page',
-      loadingRow: 'Loading row…',
-      unsavedChanges: 'Unsaved changes',
-      unsavedSub: 'You modified "{col}". Save or discard your edit before leaving this row.',
-      unsavedSubGeneric: 'Save or discard your edit before leaving this row.',
-      previous: 'Previous',
-      yourEdit: 'Your edit',
-      empty: '(empty)',
-      keepEditing: 'Keep editing',
-      discard: 'Discard',
-      signInTitle: 'Sign in to Adminer',
-      signInSub: 'Enter your server, port, and database credentials.',
-      serverHost: 'Server host',
-      portLabel: 'Port',
-      resizeTip: 'Drag to resize · Double-click to reset columns',
-      confirmDelete: 'Delete this row?'
-    },
-    ar: {
-      filterTables: 'تصفية الجداول… (Alt+T)',
-      quickSearch: 'بحث سريع في كل الأعمدة… (Alt+/)',
-      quickSearchAria: 'بحث سريع في كل الأعمدة',
-      filterCol: 'تصفية {col}',
-      filterPlaceholder: 'تصفية…',
-      hideColFilters: 'إخفاء فلاتر الأعمدة',
-      showColFilters: 'فلاتر الأعمدة',
-      clear: 'مسح',
-      rows: '{n} صف',
-      rowsFiltered: '{shown} / {total} صف',
-      viewData: 'عرض البيانات',
-      viewDataTitle: 'عرض الصفوف في {table}',
-      query: 'استعلام',
-      queryTitle: 'فتح محرر استعلام SQL',
-      tables: 'الجداول',
-      importTab: 'استيراد',
-      showStructure: 'عرض البنية',
-      alterTable: 'تعديل الجدول',
-      newItem: 'سجل جديد',
-      run: 'تشغيل',
-      runTitle: 'تشغيل الاستعلام (Ctrl+Enter)',
-      cancel: 'إلغاء',
-      save: 'حفظ',
-      saving: 'جارٍ الحفظ…',
-      deleting: 'جارٍ الحذف…',
-      del: 'حذف',
-      editSql: 'تعديل استعلام SQL',
-      queryTab: 'تبويب الاستعلام',
-      editTitle: 'تعديل: {table}',
-      editRow: 'تعديل السجل',
-      editSub: 'عدّل الحقول واحفظ دون مغادرة الجدول.',
-      openFullPage: 'فتح الصفحة الكاملة',
-      loadingRow: 'جارٍ تحميل السجل…',
-      unsavedChanges: 'تغييرات غير محفوظة',
-      unsavedSub: 'لقد عدّلت "{col}". احفظ أو تجاهل التعديل قبل مغادرة هذا الصف.',
-      unsavedSubGeneric: 'احفظ أو تجاهل التعديل قبل مغادرة هذا الصف.',
-      previous: 'السابق',
-      yourEdit: 'تعديلك',
-      empty: '(فارغ)',
-      keepEditing: 'متابعة التعديل',
-      discard: 'تجاهل',
-      signInTitle: 'تسجيل الدخول إلى Adminer',
-      signInSub: 'أدخل الخادم والمنفذ وبيانات قاعدة البيانات.',
-      serverHost: 'عنوان الخادم',
-      portLabel: 'المنفذ',
-      resizeTip: 'اسحب لتغيير العرض · انقر مرتين لإعادة الضبط',
-      confirmDelete: 'هل تريد حذف هذا السجل؟'
-    }
+  var rawLang = (document.documentElement.getAttribute('lang') || 'en').toLowerCase();
+  var lang = rawLang.split('-')[0];
+  // Compact tuple order matches I18N_KEYS so 21 Adminer languages stay small and zero-dependency.
+  var I18N_KEYS = [
+    'filterTables','quickSearch','quickSearchAria','filterCol','filterPlaceholder',
+    'hideColFilters','showColFilters','clear','rows','rowsFiltered',
+    'viewData','viewDataTitle','query','queryTitle','tables','importTab',
+    'showStructure','alterTable','newItem','run','runTitle','cancel','save','del',
+    'editSql','queryTab','editTitle','editRow','editSub','openFullPage','loadingRow',
+    'unsavedChanges','unsavedSub','unsavedSubGeneric','previous','yourEdit','empty',
+    'keepEditing','discard','signInTitle','signInSub','serverHost','portLabel',
+    'resizeTip','confirmDelete'
+  ];
+  var I18N_DATA = {
+    en: ['Filter tables… (Alt+T)','Quick search all columns… (Alt+/)','Quick search all columns','Filter {col}','Filter…','Hide column filters','Column filters','Clear','{n} rows','{shown} / {total} rows','View data','Browse rows in {table}','Query','Open SQL query editor','Tables','Import','Show structure','Alter table','New item','Run','Run query (Ctrl+Enter)','Cancel','Save','Delete','Edit SQL query','Query tab','Edit: {table}','Edit row','Modify row fields and save without leaving this table.','Open full page','Loading row…','Unsaved changes','You modified "{col}". Save or discard your edit before leaving this row.','Save or discard your edit before leaving this row.','Previous','Your edit','(empty)','Keep editing','Discard','Sign in to Adminer','Enter your server, port, and database credentials.','Server host','Port','Drag to resize · Double-click to reset columns','Delete this row?'],
+    ar: ['تصفية الجداول… (Alt+T)','بحث سريع في كل الأعمدة… (Alt+/)','بحث سريع في كل الأعمدة','تصفية {col}','تصفية…','إخفاء فلاتر الأعمدة','فلاتر الأعمدة','مسح','{n} صف','{shown} / {total} صف','عرض البيانات','عرض الصفوف في {table}','استعلام','فتح محرر استعلام SQL','الجداول','استيراد','عرض البنية','تعديل الجدول','سجل جديد','تشغيل','تشغيل الاستعلام (Ctrl+Enter)','إلغاء','حفظ','حذف','تعديل استعلام SQL','تبويب الاستعلام','تعديل: {table}','تعديل السجل','عدّل الحقول واحفظ دون مغادرة الجدول.','فتح الصفحة الكاملة','جارٍ تحميل السجل…','تغييرات غير محفوظة','لقد عدّلت "{col}". احفظ أو تجاهل التعديل قبل مغادرة هذا الصف.','احفظ أو تجاهل التعديل قبل مغادرة هذا الصف.','السابق','تعديلك','(فارغ)','متابعة التعديل','تجاهل','تسجيل الدخول إلى Adminer','أدخل الخادم والمنفذ وبيانات قاعدة البيانات.','عنوان الخادم','المنفذ','اسحب لتغيير العرض · انقر مرتين لإعادة الضبط','هل تريد حذف هذا السجل؟'],
+    fa: ['فیلتر جدول‌ها… (Alt+T)','جستجوی سریع در همه ستون‌ها… (Alt+/)','جستجوی سریع در همه ستون‌ها','فیلتر {col}','فیلتر…','پنهان کردن فیلتر ستون‌ها','فیلتر ستون‌ها','پاک کردن','{n} ردیف','{shown} / {total} ردیف','نمایش داده‌ها','مرور ردیف‌ها در {table}','پرس‌وجو','باز کردن ویرایشگر SQL','جدول‌ها','ورود داده','نمایش ساختار','ویرایش جدول','رکورد جدید','اجرا','اجرای پرس‌وجو (Ctrl+Enter)','لغو','ذخیره','حذف','ویرایش SQL','تب پرس‌وجو','ویرایش: {table}','ویرایش ردیف','فیلدها را بدون خروج از جدول ویرایش و ذخیره کنید.','باز کردن صفحه کامل','در حال بارگذاری…','تغییرات ذخیره‌نشده','شما "{col}" را تغییر دادید. پیش از خروج ذخیره یا لغو کنید.','پیش از خروج تغییرات را ذخیره یا لغو کنید.','قبلی','ویرایش شما','(خالی)','ادامه ویرایش','دور انداختن','ورود به Adminer','سرور، پورت و اطلاعات ورود را وارد کنید.','آدرس سرور','پورت','برای تغییر اندازه بکشید · دوبار کلیک برای بازنشانی','این ردیف حذف شود؟'],
+    he: ['סנן טבלאות… (Alt+T)','חיפוש מהיר בכל העמודות… (Alt+/)','חיפוש מהיר בכל העמודות','סנן {col}','סנן…','הסתר מסנני עמודות','מסנני עמודות','נקה','{n} שורות','{shown} / {total} שורות','הצג נתונים','עיין בשורות ב-{table}','שאילתה','פתח עורך SQL','טבלאות','ייבוא','הצג מבנה','שנה טבלה','רשומה חדשה','הרץ','הרץ שאילתה (Ctrl+Enter)','ביטול','שמור','מחק','ערוך SQL','לשונית שאילתה','ערוך: {table}','ערוך שורה','ערוך שדות ושמור מבלי לעזוב את הטבלה.','פתח עמוד מלא','טוען שורה…','שינויים שלא נשמרו','שינית את "{col}". שמור או בטל לפני המעבר.','שמור או בטל שינויים לפני המעבר.','קודם','העריכה שלך','(ריק)','המשך עריכה','בטל שינויים','כניסה ל-Adminer','הזן שרת, פורט ופרטי גישה.','שרת','פורט','גרור לשינוי רוחב · לחיצה כפולה לאיפוס','למחוק שורה זו?'],
+    fr: ['Filtrer les tables… (Alt+T)','Recherche rapide… (Alt+/)','Recherche rapide','Filtrer {col}','Filtrer…','Masquer les filtres','Filtres','Effacer','{n} lignes','{shown} / {total} lignes','Afficher','Parcourir {table}','Requête','Éditeur SQL','Tables','Importer','Structure','Modifier','Nouveau','Exécuter','Exécuter (Ctrl+Enter)','Annuler','Enregistrer','Supprimer','Modifier SQL','Onglet Requête','Modifier : {table}','Modifier la ligne','Modifiez et enregistrez sans quitter la table.','Ouvrir en pleine page','Chargement…','Modifications non enregistrées','Vous avez modifié « {col} ». Enregistrez ou ignorez.','Enregistrez ou ignorez vos modifications.','Précédent','Votre édition','(vide)','Continuer','Ignorer','Connexion à Adminer','Saisissez le serveur, le port et vos identifiants.','Serveur','Port','Glisser pour redimensionner · Double-clic pour réinitialiser','Supprimer cette ligne ?'],
+    de: ['Tabellen filtern… (Alt+T)','Schnellsuche… (Alt+/)','Schnellsuche','{col} filtern','Filtern…','Filter ausblenden','Spaltenfilter','Leeren','{n} Zeilen','{shown} / {total} Zeilen','Daten anzeigen','Zeilen in {table}','Abfrage','SQL-Editor öffnen','Tabellen','Importieren','Struktur','Tabelle ändern','Neuer Eintrag','Ausführen','Ausführen (Ctrl+Enter)','Abbrechen','Speichern','Löschen','SQL bearbeiten','Abfrage-Tab','Bearbeiten: {table}','Zeile bearbeiten','Felder direkt hier ändern und speichern.','Vollbild öffnen','Lädt…','Ungespeicherte Änderungen','"{col}" wurde geändert. Speichern oder verwerfen?','Änderungen speichern oder verwerfen?','Vorher','Ihre Änderung','(leer)','Weiter bearbeiten','Verwerfen','Bei Adminer anmelden','Server, Port und Zugangsdaten eingeben.','Server','Port','Ziehen zum Skalieren · Doppelklick zum Zurücksetzen','Diese Zeile löschen?'],
+    es: ['Filtrar tablas… (Alt+T)','Búsqueda rápida… (Alt+/)','Búsqueda rápida','Filtrar {col}','Filtrar…','Ocultar filtros','Filtros','Limpiar','{n} filas','{shown} / {total} filas','Ver datos','Ver filas de {table}','Consulta','Editor SQL','Tablas','Importar','Estructura','Alterar tabla','Nuevo','Ejecutar','Ejecutar (Ctrl+Enter)','Cancelar','Guardar','Eliminar','Editar SQL','Pestaña Consulta','Editar: {table}','Editar fila','Edite y guarde sin salir de la tabla.','Abrir página completa','Cargando…','Cambios sin guardar','Modificaste "{col}". Guarda o descarta antes de salir.','Guarda o descarta los cambios antes de salir.','Anterior','Tu edición','(vacío)','Seguir editando','Descartar','Iniciar sesión en Adminer','Ingresa servidor, puerto y credenciales.','Servidor','Puerto','Arrastrar para redimensionar · Doble clic para restablecer','¿Eliminar esta fila?'],
+    pt: ['Filtrar tabelas… (Alt+T)','Pesquisa rápida… (Alt+/)','Pesquisa rápida','Filtrar {col}','Filtrar…','Ocultar filtros','Filtros','Limpar','{n} linhas','{shown} / {total} linhas','Ver dados','Ver linhas em {table}','Consulta','Editor SQL','Tabelas','Importar','Estrutura','Alterar tabela','Novo','Executar','Executar (Ctrl+Enter)','Cancelar','Salvar','Excluir','Editar SQL','Aba Consulta','Editar: {table}','Editar linha','Edite e salve sem sair da tabela.','Abrir página inteira','Carregando…','Alterações não salvas','Você alterou "{col}". Salve ou descarte antes de sair.','Salve ou descarte antes de sair.','Anterior','Sua edição','(vazio)','Continuar editando','Descartar','Entrar no Adminer','Informe servidor, porta e credenciais.','Servidor','Porta','Arraste para redimensionar · Duplo clique para redefinir','Excluir esta linha?'],
+    it: ['Filtra tabelle… (Alt+T)','Ricerca rapida… (Alt+/)','Ricerca rapida','Filtra {col}','Filtra…','Nascondi filtri','Filtri','Pulisci','{n} righe','{shown} / {total} righe','Vedi dati','Sfoglia {table}','Query','Editor SQL','Tabelle','Importa','Struttura','Modifica','Nuovo','Esegui','Esegui (Ctrl+Enter)','Annulla','Salva','Elimina','Modifica SQL','Scheda Query','Modifica: {table}','Modifica riga','Modifica e salva senza lasciare la tabella.','Apri pagina intera','Caricamento…','Modifiche non salvate','Hai modificato "{col}". Salva o scarta prima di uscire.','Salva o scarta le modifiche prima di uscire.','Precedente','La tua modifica','(vuoto)','Continua','Scarta','Accedi ad Adminer','Inserisci server, porta e credenziali.','Server','Porta','Trascina per ridimensionare · Doppio clic per ripristinare','Eliminare questa riga?'],
+    nl: ['Tabellen filteren… (Alt+T)','Snel zoeken… (Alt+/)','Snel zoeken','Filter {col}','Filter…','Filters verbergen','Filters','Wissen','{n} rijen','{shown} / {total} rijen','Gegevens','Bekijk {table}','Query','SQL-editor','Tabellen','Importeren','Structuur','Wijzigen','Nieuw','Uitvoeren','Uitvoeren (Ctrl+Enter)','Annuleren','Opslaan','Verwijderen','SQL bewerken','Query-tabblad','Bewerken: {table}','Rij bewerken','Bewerk en sla op zonder de tabel te verlaten.','Volledige pagina','Laden…','Niet-opgeslagen wijzigingen','Je hebt "{col}" gewijzigd. Opslaan of negeren?','Opslaan of negeren voordat je doorgaat?','Vorige','Jouw wijziging','(leeg)','Doorgaan','Negeren','Aanmelden bij Adminer','Voer server, poort en gegevens in.','Server','Poort','Sleep om aan te passen · Dubbelklik om te resetten','Deze rij verwijderen?'],
+    ru: ['Фильтр таблиц… (Alt+T)','Быстрый поиск… (Alt+/)','Быстрый поиск','Фильтр {col}','Фильтр…','Скрыть фильтры','Фильтры','Очистить','{n} строк','{shown} / {total} строк','Данные','Просмотр {table}','Запрос','Редактор SQL','Таблицы','Импорт','Структура','Изменить','Создать','Выполнить','Выполнить (Ctrl+Enter)','Отмена','Сохранить','Удалить','Изменить SQL','Вкладка Запрос','Изменить: {table}','Редактировать строку','Измените поля и сохраните без ухода со страницы.','Открыть отдельно','Загрузка…','Несохранённые изменения','Вы изменили «{col}». Сохранить или отменить?','Сохраните или отмените изменения.','Было','Стало','(пусто)','Продолжить','Отменить','Вход в Adminer','Укажите сервер, порт и учётные данные.','Сервер','Порт','Потяните для ширины · Двойной клик — сброс','Удалить эту строку?'],
+    uk: ['Фільтр таблиць… (Alt+T)','Швидкий пошук… (Alt+/)','Швидкий пошук','Фільтр {col}','Фільтр…','Сховати фільтри','Фільтри','Очистити','{n} рядків','{shown} / {total} рядків','Дані','Перегляд {table}','Запит','Редактор SQL','Таблиці','Імпорт','Структура','Змінити','Новий','Виконати','Виконати (Ctrl+Enter)','Скасувати','Зберегти','Видалити','Редагувати SQL','Вкладка Запит','Редагувати: {table}','Редагувати рядок','Змініть поля і збережіть тут же.','Відкрити окремо','Завантаження…','Незбережені зміни','Ви змінили «{col}». Зберегти чи скасувати?','Збережіть чи скасуйте зміни.','Було','Стало','(порожньо)','Продовжити','Скасувати','Вхід до Adminer','Вкажіть сервер, порт і дані входу.','Сервер','Порт','Тягніть для ширини · Подвійний клік — скидання','Видалити цей рядок?'],
+    tr: ['Tabloları filtrele… (Alt+T)','Hızlı arama… (Alt+/)','Hızlı arama','{col} filtrele','Filtrele…','Filtreleri gizle','Filtreler','Temizle','{n} satır','{shown} / {total} satır','Verileri gör','{table} satırları','Sorgu','SQL düzenleyici','Tablolar','İçe aktar','Yapı','Değiştir','Yeni','Çalıştır','Çalıştır (Ctrl+Enter)','İptal','Kaydet','Sil','SQL düzenle','Sorgu sekmesi','Düzenle: {table}','Satırı düzenle','Tablodan ayrılmadan düzenleyip kaydedin.','Tam sayfa aç','Yükleniyor…','Kaydedilmemiş değişiklikler','"{col}" alanını değiştirdiniz. Kaydedilsin mi?','Devam etmeden önce kaydedin veya vazgeçin.','Önceki','Düzenlemeniz','(boş)','Düzenlemeye devam','Vazgeç','Adminer Girişi','Sunucu, port ve giriş bilgilerini girin.','Sunucu','Port','Boyutlandırmak için sürükle · Sıfırlamak için çift tıkla','Bu satır silinsin mi?'],
+    pl: ['Filtruj tabele… (Alt+T)','Szybkie wyszukiwanie… (Alt+/)','Szybkie wyszukiwanie','Filtruj {col}','Filtruj…','Ukryj filtry','Filtry','Wyczyść','{n} wierszy','{shown} / {total} wierszy','Pokaż dane','Wiersze w {table}','Zapytanie','Edytor SQL','Tabele','Importuj','Struktura','Zmień','Nowy','Uruchom','Uruchom (Ctrl+Enter)','Anuluj','Zapisz','Usuń','Edytuj SQL','Karta Zapytanie','Edytuj: {table}','Edytuj wiersz','Edytuj i zapisz bez opuszczania tabeli.','Otwórz pełną stronę','Ładowanie…','Niezapisane zmiany','Zmodyfikowano "{col}". Zapisać czy odrzucić?','Zapisz lub odrzuć zmiany przed wyjściem.','Poprzednio','Twoja zmiana','(puste)','Edytuj dalej','Odrzuć','Logowanie do Adminer','Podaj serwer, port i dane logowania.','Serwer','Port','Przeciągnij aby zmienić · Kliknij dwukrotnie aby zresetować','Usunąć ten wiersz?'],
+    id: ['Filter tabel… (Alt+T)','Pencarian cepat… (Alt+/)','Pencarian cepat','Filter {col}','Filter…','Sembunyikan filter','Filter kolom','Hapus','{n} baris','{shown} / {total} baris','Lihat data','Jelajahi {table}','Kueri','Editor SQL','Tabel','Impor','Struktur','Ubah tabel','Baru','Jalankan','Jalankan (Ctrl+Enter)','Batal','Simpan','Hapus','Edit SQL','Tab Kueri','Edit: {table}','Edit baris','Ubah dan simpan tanpa meninggalkan tabel.','Buka halaman penuh','Memuat…','Perubahan belum disimpan','Anda mengubah "{col}". Simpan atau buang?','Simpan atau buang perubahan sebelum keluar.','Sebelumnya','Editan Anda','(kosong)','Lanjut mengedit','Buang','Masuk ke Adminer','Masukkan server, port, dan kredensial.','Host server','Port','Seret untuk ubah ukuran · Klik ganda untuk reset','Hapus baris ini?'],
+    vi: ['Lọc bảng… (Alt+T)','Tìm nhanh… (Alt+/)','Tìm nhanh','Lọc {col}','Lọc…','Ẩn bộ lọc','Bộ lọc','Xóa','{n} dòng','{shown} / {total} dòng','Xem dữ liệu','Duyệt {table}','Truy vấn','Trình sửa SQL','Bảng','Nhập','Cấu trúc','Sửa bảng','Mới','Chạy','Chạy (Ctrl+Enter)','Hủy','Lưu','Xóa','Sửa SQL','Tab Truy vấn','Sửa: {table}','Sửa dòng','Sửa và lưu ngay tại bảng này.','Mở trang đầy đủ','Đang tải…','Thay đổi chưa lưu','Bạn đã sửa "{col}". Lưu hay bỏ thay đổi?','Lưu hoặc bỏ thay đổi trước khi rời đi.','Trước đó','Chỉnh sửa','(trống)','Tiếp tục sửa','Bỏ thay đổi','Đăng nhập Adminer','Nhập máy chủ, cổng và thông tin đăng nhập.','Máy chủ','Cổng','Kéo để đổi cỡ · Nhấp đúp để đặt lại','Xóa dòng này?'],
+    zh: ['筛选数据表… (Alt+T)','快速搜索所有列… (Alt+/)','快速搜索所有列','筛选 {col}','筛选…','隐藏列筛选','列筛选','清除','{n} 行','{shown} / {total} 行','查看数据','浏览 {table}','查询','打开 SQL 编辑器','数据表','导入','结构','修改表','新建','运行','运行查询 (Ctrl+Enter)','取消','保存','删除','编辑 SQL','查询标签页','编辑：{table}','编辑行','在此直接修改并保存，无需离开当前表。','打开完整页面','正在加载…','未保存的更改','你修改了“{col}”。离开前要保存还是放弃？','离开前要保存还是放弃更改？','原值','当前修改','(空)','继续编辑','放弃','登录 Adminer','输入服务器、端口和数据库凭据。','服务器地址','端口','拖动调整列宽 · 双击重置','确定删除这一行吗？'],
+    'zh-tw': ['篩選資料表… (Alt+T)','快速搜尋所有欄… (Alt+/)','快速搜尋所有欄','篩選 {col}','篩選…','隱藏欄篩選','欄篩選','清除','{n} 列','{shown} / {total} 列','檢視資料','瀏覽 {table}','查詢','開啟 SQL 編輯器','資料表','匯入','結構','修改表','新增','執行','執行查詢 (Ctrl+Enter)','取消','儲存','刪除','編輯 SQL','查詢分頁','編輯：{table}','編輯列','在此直接修改並儲存，無需離開目前資料表。','開啟完整頁面','載入中…','未儲存的變更','你修改了「{col}」。離開前要儲存還是捨棄？','離開前要儲存還是捨棄變更？','原值','目前修改','(空)','繼續編輯','捨棄','登入 Adminer','輸入伺服器、連接埠與資料庫憑證。','伺服器位址','連接埠','拖曳調整欄寬 · 連按兩下重設','確定刪除此列嗎？'],
+    ja: ['テーブルを絞り込み… (Alt+T)','全列をクイック検索… (Alt+/)','全列をクイック検索','{col} を絞り込み','絞り込み…','列フィルタを隠す','列フィルタ','クリア','{n} 行','{shown} / {total} 行','データ表示','{table} の行を表示','クエリ','SQL エディタを開く','テーブル','インポート','構造','テーブル変更','新規','実行','実行 (Ctrl+Enter)','キャンセル','保存','削除','SQL を編集','クエリタブ','編集: {table}','行を編集','このテーブルのまま編集・保存できます。','フルページで開く','読み込み中…','未保存の変更','「{col}」が変更されています。保存または破棄しますか？','移動する前に保存または破棄してください。','変更前','編集内容','(空)','編集を続ける','破棄','Adminer にログイン','サーバー、ポート、認証情報を入力してください。','サーバー','ポート','ドラッグで幅調整 · ダブルクリックでリセット','この行を削除しますか？'],
+    ko: ['테이블 필터… (Alt+T)','전체 열 빠른 검색… (Alt+/)','전체 열 빠른 검색','{col} 필터','필터…','열 필터 숨기기','열 필터','지우기','{n}행','{shown} / {total}행','데이터 보기','{table} 행 보기','쿼리','SQL 편집기 열기','테이블','가져오기','구조','테이블 변경','새 항목','실행','실행 (Ctrl+Enter)','취소','저장','삭제','SQL 편집','쿼리 탭','편집: {table}','행 편집','테이블을 벗어나지 않고 수정·저장하세요.','전체 페이지 열기','불러오는 중…','저장되지 않은 변경사항','"{col}" 항목을 수정했습니다. 저장하거나 버리시겠습니까?','이동하기 전에 저장하거나 버리세요.','이전 값','수정 내용','(비어 있음)','계속 편집','버리기','Adminer 로그인','서버, 포트 및 인증 정보를 입력하세요.','서버 호스트','포트','드래그로 너비 조절 · 더블클릭으로 초기화','이 행을 삭제할까요?'],
+    hi: ['तालिकाएँ फ़िल्टर करें… (Alt+T)','सभी कॉलम खोजें… (Alt+/)','सभी कॉलम खोजें','{col} फ़िल्टर करें','फ़िल्टर…','कॉलम फ़िल्टर छिपाएँ','कॉलम फ़िल्टर','साफ़ करें','{n} पंक्तियाँ','{shown} / {total} पंक्तियाँ','डेटा देखें','{table} की पंक्तियाँ','क्वेरी','SQL संपादक खोलें','तालिकाएँ','आयात','संरचना','तालिका बदलें','नया','चलाएँ','चलाएँ (Ctrl+Enter)','रद्द करें','सहेजें','हटाएँ','SQL संपादित करें','क्वेरी टैब','संपादित करें: {table}','पंक्ति संपादित करें','तालिका छोड़े बिना बदलें और सहेजें।','पूरा पृष्ठ खोलें','लोड हो रहा है…','असहेजे परिवर्तन','आपने "{col}" बदला है। आगे बढ़ने से पहले सहेजें या छोड़ें।','आगे बढ़ने से पहले सहेजें या छोड़ें।','पिछला','आपका संपादन','(खाली)','संपादन जारी रखें','छोड़ दें','Adminer में लॉगिन करें','सर्वर, पोर्ट और विवरण दर्ज करें।','सर्वर होस्ट','पोर्ट','चौड़ाई बदलने के लिए खींचें · रीसेट के लिए डबल-क्लिक करें','क्या इस पंक्ति को हटाएँ?']
   };
+  var activeDict = I18N_DATA[rawLang] || I18N_DATA[lang] || I18N_DATA.en;
+  var hasExactLocale = Boolean(I18N_DATA[rawLang] || I18N_DATA[lang]);
   function t(key, vars) {
-    var dict = I18N[lang] || I18N.en;
-    var s = dict[key] || I18N.en[key] || key;
+    var i = I18N_KEYS.indexOf(key);
+    var s = i >= 0 ? (activeDict[i] || I18N_DATA.en[i] || key) : key;
     if (vars) {
       for (var k in vars) {
         if (Object.prototype.hasOwnProperty.call(vars, k)) {
@@ -3627,7 +3572,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     }
     var existing = links.querySelector('a[href*="select="]');
     if (existing) {
-      existing.textContent = t('viewData');
+      if (hasExactLocale) existing.textContent = t('viewData');
       if (links.firstElementChild !== existing) {
         links.insertBefore(existing, links.firstElementChild);
       }
