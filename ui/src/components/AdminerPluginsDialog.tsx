@@ -367,10 +367,12 @@ export function AdminerPluginsDialog({
                 <NumberInput
                   label="Default rows per page"
                   value={limitDraft}
-                  onChange={(n) => setLimitDraft(n)}
+                  onChange={(n) => setLimitDraft(n === null ? null : Math.min(10000, n))}
                   min={1}
                   max={10000}
+                  maxLength={5}
                   step={25}
+                  title="Biggest safe value: 10000 rows per page (higher values can slow the browser or exhaust PHP memory)"
                   className="h-8 text-xs tabular-nums"
                 />
               </div>
@@ -403,9 +405,10 @@ export function AdminerPluginsDialog({
                 <NumberInput
                   label="Adminer port"
                   value={portDraft}
-                  onChange={(n) => setPortDraft(n)}
+                  onChange={(n) => setPortDraft(n === null ? null : Math.min(65535, n))}
                   min={1024}
                   max={65535}
+                  maxLength={5}
                   step={1}
                   className="h-8 text-xs tabular-nums"
                 />

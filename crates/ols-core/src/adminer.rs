@@ -2480,6 +2480,13 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     for (var f = 0; f < fieldsets.length; f++) {
       bar.appendChild(fieldsets[f]);
     }
+    var limitInput = bar.querySelector('input[name="limit"]');
+    if (limitInput) {
+      limitInput.setAttribute('min', '1');
+      limitInput.setAttribute('max', '10000');
+      limitInput.setAttribute('maxlength', '5');
+      limitInput.setAttribute('title', 'Max safe value: 10000 rows per page');
+    }
   }
 
   function scan() {
