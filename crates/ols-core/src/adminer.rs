@@ -2682,8 +2682,16 @@ input[type="submit"]:hover, button:hover {{
   border-color: color-mix(in srgb, var(--ols-primary) 50%, var(--ols-border));
   background: var(--ols-accent);
 }}
-input[type="submit"]:active, button:active {{
+input[type="submit"]:active:not(:disabled), button:active:not(:disabled) {{
   transform: translateY(1px);
+}}
+input[type="submit"]:disabled, button:disabled {{
+  opacity: 0.45;
+  cursor: not-allowed;
+}}
+input[type="submit"]:disabled:hover, button:disabled:hover {{
+  border-color: var(--ols-border);
+  background: var(--ols-secondary);
 }}
 
 input[type="submit"].default,
@@ -3214,6 +3222,44 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       btn.parentNode.insertBefore(wrap, btn);
       wrap.appendChild(icon);
       wrap.appendChild(btn);
+    }
+    syncSelectedFooterButtons();
+  }
+
+  function syncSelectedFooterButtons() {
+    var ids = ['selected', 'selected3'];
+    var apply = function (span) {
+      var fs = span.closest('fieldset');
+      if (!fs) return;
+      var txt = (span.textContent || '').trim();
+      var m = /\d+/.exec(txt);
+      var count = m ? parseInt(m[0], 10) : 0;
+      var allCb = document.querySelector('input[name="all"]');
+      if (allCb && allCb.checked) count = Math.max(count, 1);
+      var disabled = count === 0;
+      var controls = fs.querySelectorAll('input[type="submit"], button');
+      for (var c = 0; c < controls.length; c++) {
+        controls[c].disabled = disabled;
+      }
+    };
+
+    for (var i = 0; i < ids.length; i++) {
+      var span = document.getElementById(ids[i]);
+      if (!span) continue;
+      apply(span);
+      if (span.dataset.olsObs === '1') continue;
+      span.dataset.olsObs = '1';
+      (function (el) {
+        if (window.MutationObserver) {
+          var obs = new MutationObserver(function () { apply(el); });
+          obs.observe(el, { childList: true, characterData: true, subtree: true });
+        }
+        document.addEventListener('change', function (e) {
+          if (e.target && e.target.type === 'checkbox') {
+            setTimeout(function () { apply(el); }, 0);
+          }
+        });
+      })(span);
     }
   }
 
