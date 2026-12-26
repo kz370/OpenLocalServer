@@ -520,6 +520,8 @@ if (
                 if ($existing !== false) {{
                     $_SESSION['pwds'][$olsDriver][$olsServer][$olsUser] = $olsPw;
                 }}
+                // Close before requiring adminer.php so its session ini_set() calls do not warn.
+                session_write_close();
             }}
         }}
     }}
@@ -1576,6 +1578,7 @@ mod tests {
         assert!(php.contains("::1"));
         assert!(php.contains("HTTP_HOST"));
         assert!(php.contains("ols_auto"));
+        assert!(php.contains("session_write_close();"));
         assert!(php.contains("OLS_DB_PW_"));
         assert!(php.contains(r"C:\\OLS\\runtimes\\adminer\\6.3.4\\adminer.php"));
         assert!(php.contains("function adminer_object()"));
