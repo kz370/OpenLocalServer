@@ -776,6 +776,16 @@ body {
   min-width: 0;
 }
 
+@container dashboard (min-width: 700px) and (max-width: 1099px) {
+  .dashboard-services-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dashboard-service-row:nth-child(odd) {
+    border-right: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  }
+}
+
 @container dashboard (max-width: 1099px) {
   .dashboard-left-stack {
     display: contents;
