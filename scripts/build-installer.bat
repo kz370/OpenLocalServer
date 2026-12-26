@@ -270,8 +270,11 @@ if not defined ISCC (
 )
 
 
+set "ADMINER_VERSION="
+if exist "%ADMINER_VER_SRC%" set /p "ADMINER_VERSION="<"%ADMINER_VER_SRC%"
+if not defined ADMINER_VERSION set "ADMINER_VERSION=6.3.4"
 echo [4/5] Creating installer...
-"%ISCC%" /Q "/DAppVersion=%VERSION%" "/DSourceExe=%STAGED%" "/DLibDir=%DIST%" "/DOutputDir=%DIST%" "%ROOT%installer\open-local-server.iss"
+"%ISCC%" /Q "/DAppVersion=%VERSION%" "/DAdminerVersion=%ADMINER_VERSION%" "/DSourceExe=%STAGED%" "/DLibDir=%DIST%" "/DOutputDir=%DIST%" "%ROOT%installer\open-local-server.iss"
 if errorlevel 1 (
   echo [x] Problem: Inno Setup failed. Cause: see ISCC output above.
   echo     Fix: fix the reported error and run this again.
@@ -393,8 +396,11 @@ if not defined ISCC (
   echo     The portable executable is still available in "%DIST%".
   goto :verify
 )
+set "ADMINER_VERSION="
+if exist "%ADMINER_VER_SRC%" set /p "ADMINER_VERSION="<"%ADMINER_VER_SRC%"
+if not defined ADMINER_VERSION set "ADMINER_VERSION=6.3.4"
 echo [inno] Creating installer...
-"%ISCC%" /Q "/DAppVersion=%VERSION%" "/DSourceExe=%STAGED%" "/DLibDir=%DIST%" "/DOutputDir=%DIST%" "%ROOT%installer\open-local-server.iss"
+"%ISCC%" /Q "/DAppVersion=%VERSION%" "/DAdminerVersion=%ADMINER_VERSION%" "/DSourceExe=%STAGED%" "/DLibDir=%DIST%" "/DOutputDir=%DIST%" "%ROOT%installer\open-local-server.iss"
 if errorlevel 1 (
   echo [x] Problem: Inno Setup failed. Cause: see ISCC output above.
   echo     Fix: fix the reported error and run this again.

@@ -29,8 +29,8 @@ in the same commit.
 
 - `scripts/build-installer.bat` verifies `ADMINER_SHA` and stages `adminer.php` +
   `adminer-version.txt` in `release\<version>\`.
-- `installer/open-local-server.iss` installs them to `{app}\adminer\adminer.php` and
-  `{app}\adminer\version.txt`.
-- `.github/workflows/build.yml` packages them into the portable zip under `adminer\`.
+- `installer/open-local-server.iss` installs it to `{app}\data\runtimes\adminer\<version>\adminer.php`
+  and cleans up legacy `{app}\adminer\` folders on upgrade.
+- `.github/workflows/build.yml` packages it into the portable zip under `data\runtimes\adminer\<version>\adminer.php`.
 - On launch, OLS seeds the bundled version into `runtimes/adminer/<version>/adminer.php`
   once per bundled version when no equal or newer version is already installed.

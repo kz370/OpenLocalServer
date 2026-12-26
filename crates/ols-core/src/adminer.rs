@@ -57,6 +57,39 @@ pub fn bundled_adminer() -> Option<(String, PathBuf)> {
     let mut candidates = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
+            // Primary layout: `{app}\data\runtimes\adminer\<version>\adminer.php`
+            let bundled_dir = dir.join("data").join("runtimes").join("adminer");
+            if let Ok(entries) = std::fs::read_dir(&bundled_dir) {
+                let mut found: Vec<(String, PathBuf)> = entries
+                    .flatten()
+                    .filter_map(|e| {
+                        let p = e.path();
+                        let php = p.join("adminer.php");
+                        if !p.is_dir() || !php.is_file() {
+                            return None;
+                        }
+                        let ver = e.file_name().to_str()?.trim_start_matches('v').to_string();
+                        if !ver.is_empty()
+                            && ver.bytes().all(|b| {
+                                b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+')
+                            })
+                        {
+                            Some((ver, php))
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                found.sort_by(|a, b| crate::runtime::compare_versions(&b.0, &a.0));
+                if let Some(best) = found.into_iter().next() {
+                    return Some(best);
+                }
+            }
+            // Backwards-compatible fallbacks for older bundled layouts.
+            candidates.push((
+                dir.join("resources").join("adminer").join("adminer.php"),
+                dir.join("resources").join("adminer").join("version.txt"),
+            ));
             candidates.push((
                 dir.join("adminer").join("adminer.php"),
                 dir.join("adminer").join("version.txt"),
@@ -6266,6 +6299,14 @@ impl Inner {
         let dest_dir = self.runtimes.version_dir("adminer", version);
         std::fs::create_dir_all(&dest_dir)?;
         let dest = dest_dir.join("adminer.php");
+        // In portable installs the bundled copy already sits at the runtime destination path.
+        if dest.is_file() {
+            if let (Ok(a), Ok(b)) = (std::fs::canonicalize(src), std::fs::canonicalize(&dest)) {
+                if a == b {
+                    return Ok(dest);
+                }
+            }
+        }
         let tmp = dest_dir.join(format!("adminer.php.tmp-{}", std::process::id()));
         std::fs::copy(src, &tmp)?;
         if let Err(e) = std::fs::rename(&tmp, &dest) {

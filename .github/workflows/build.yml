@@ -213,9 +213,10 @@ jobs:
           Copy-Item (Join-Path $dist 'olsc.exe') $stage
           Copy-Item (Join-Path $dist 'ols-vm.exe') $stage
           Copy-Item (Join-Path $dist 'cpulimit.exe') $stage
-          New-Item -ItemType Directory -Force (Join-Path $stage 'adminer') | Out-Null
-          Copy-Item (Join-Path $dist 'adminer.php') (Join-Path $stage 'adminer\adminer.php')
-          Copy-Item (Join-Path $dist 'adminer-version.txt') (Join-Path $stage 'adminer\version.txt')
+          $adminerVer = (Get-Content (Join-Path $dist 'adminer-version.txt') -Raw).Trim()
+          $adminerDest = Join-Path $stage "data\runtimes\adminer\$adminerVer"
+          New-Item -ItemType Directory -Force $adminerDest | Out-Null
+          Copy-Item (Join-Path $dist 'adminer.php') (Join-Path $adminerDest 'adminer.php')
           Copy-Item (Join-Path $dist '*.dll') $stage -ErrorAction SilentlyContinue
           Remove-Item $zip -Force -ErrorAction SilentlyContinue
           Compress-Archive -Path "$stage\*" -DestinationPath $zip

@@ -102,6 +102,15 @@ CloseApplicationsFilter=*.exe|*.dll
 ; back after an upgrade instead of leaving them at a desktop.
 RestartApplications=yes
 
+#ifndef AdminerVersion
+  #define AdminerVersion "6.3.4"
+#endif
+
+[InstallDelete]
+; Clean up old bundled Adminer folders from earlier builds now that it lives under `data\runtimes\adminer\`.
+Type: filesandordirs; Name: "{app}\adminer"
+Type: filesandordirs; Name: "{app}\resources\adminer"
+
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion
 ; The command line. It has to ship: the Explorer right-click menu is written to run
@@ -119,8 +128,7 @@ Source: "{#LibDir}\ols-vm.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#OutputDir}\cpulimit.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; Built-in Adminer so fresh installs work immediately (including offline).
 ; Users can still update to newer Adminer releases on demand from Runtimes.
-Source: "{#OutputDir}\adminer.php"; DestDir: "{app}\adminer"; Flags: ignoreversion
-Source: "{#OutputDir}\adminer-version.txt"; DestName: "version.txt"; DestDir: "{app}\adminer"; Flags: ignoreversion
+Source: "{#OutputDir}\adminer.php"; DestDir: "{app}\data\runtimes\adminer\{#AdminerVersion}"; Flags: ignoreversion
 Source: "{#LibDir}\*.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Tasks]

@@ -179,9 +179,11 @@ copy /y "%DIST%\%MCP_EXE%" "%STAGE%\" >nul || (echo Could not copy %MCP_EXE%. & 
 copy /y "%DIST%\%CLI_EXE%" "%STAGE%\" >nul || (echo Could not copy %CLI_EXE%. & exit /b 1)
 copy /y "%DIST%\%VM_EXE%" "%STAGE%\" >nul || (echo Could not copy %VM_EXE%. & exit /b 1)
 copy /y "%DIST%\%LIMITER_EXE%" "%STAGE%\" >nul || (echo Could not copy %LIMITER_EXE%. & exit /b 1)
-mkdir "%STAGE%\adminer" || (echo Could not create %STAGE%\adminer. & exit /b 1)
-copy /y "%DIST%\%ADMINER_PHP%" "%STAGE%\adminer\adminer.php" >nul || (echo Could not copy %ADMINER_PHP%. & exit /b 1)
-copy /y "%DIST%\%ADMINER_VER%" "%STAGE%\adminer\version.txt" >nul || (echo Could not copy %ADMINER_VER%. & exit /b 1)
+set "ADMINER_VERSION="
+set /p "ADMINER_VERSION="<"%DIST%\%ADMINER_VER%"
+if not defined ADMINER_VERSION set "ADMINER_VERSION=6.3.4"
+mkdir "%STAGE%\data\runtimes\adminer\%ADMINER_VERSION%" || (echo Could not create %STAGE%\data\runtimes\adminer\%ADMINER_VERSION%. & exit /b 1)
+copy /y "%DIST%\%ADMINER_PHP%" "%STAGE%\data\runtimes\adminer\%ADMINER_VERSION%\adminer.php" >nul || (echo Could not copy %ADMINER_PHP%. & exit /b 1)
 for %%d in ("%DIST%\*.dll") do copy /y "%%~d" "%STAGE%\" >nul || (echo Could not copy %%~nxd. & exit /b 1)
 if exist "%ZIPPATH%" del /f /q "%ZIPPATH%"
 powershell -NoProfile -Command "Compress-Archive -Path (Join-Path $env:STAGE '*') -DestinationPath $env:ZIPPATH -Force" || (echo Zip failed. & exit /b 1)
