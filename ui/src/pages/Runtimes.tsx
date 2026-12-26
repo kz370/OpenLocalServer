@@ -140,6 +140,7 @@ export function RuntimesPage() {
   const [extVersion, setExtVersion] = useState<string | null>(null)
   const [xdebugVersion, setXdebugVersion] = useState<string | null>(null)
   const [addRuntimeOpen, setAddRuntimeOpen] = useState(false)
+  const [addRuntimeBusy, setAddRuntimeBusy] = useState<'scan-picking' | 'scanning' | 'locate-picking' | 'locating' | null>(null)
   const [adminerPluginsOpen, setAdminerPluginsOpen] = useState(false)
   const [hiddenUpdates, setHiddenUpdates] = useState<string[]>(hiddenUpdatesCache.get)
 
@@ -305,33 +306,47 @@ export function RuntimesPage() {
 
   const addCustomInstall = () =>
     guarded(async () => {
-      const picked = await open({
-        multiple: false,
-        directory: false,
-        title: `Locate ${customId}${customLabel ? ` ${customLabel}` : ''}`,
-        filters: [{ name: 'Executable', extensions: ['exe'] }],
-      })
-      if (!picked || Array.isArray(picked)) return
-      await runCommand({ type: 'set_custom_install', id: customId, label: customLabel, path: picked })
-      setCustomLabel('')
-      setAddRuntimeOpen(false)
-      await refresh()
+      if (addRuntimeBusy) return
+      setAddRuntimeBusy('locate-picking')
+      try {
+        const picked = await open({
+          multiple: false,
+          directory: false,
+          title: `Locate ${customId}${customLabel ? ` ${customLabel}` : ''}`,
+          filters: [{ name: 'Executable', extensions: ['exe'] }],
+        })
+        if (!picked || Array.isArray(picked)) return
+        setAddRuntimeBusy('locating')
+        await runCommand({ type: 'set_custom_install', id: customId, label: customLabel, path: picked })
+        setCustomLabel('')
+        setAddRuntimeOpen(false)
+        await refresh()
+      } finally {
+        setAddRuntimeBusy(null)
+      }
     })
 
   const scanPhpFolder = () =>
     guarded(async () => {
-      const picked = await open({ directory: true, multiple: false, title: 'Folder containing your PHP versions' })
-      if (!picked || Array.isArray(picked)) return
-      const res = await runCommand({ type: 'scan_php_folder', dir: picked })
-      if (res.type === 'php_scan') {
-        if (res.found.length === 0) {
-          notify.warning('No PHP installs found there. A PHP folder needs both php.exe and php-cgi.exe.')
-        } else {
-          notify.success(`Added ${res.found.length} PHP version${res.found.length === 1 ? '' : 's'}: ${res.found.map((f) => f.version).join(', ')}`)
-          setAddRuntimeOpen(false)
+      if (addRuntimeBusy) return
+      setAddRuntimeBusy('scan-picking')
+      try {
+        const picked = await open({ directory: true, multiple: false, title: 'Folder containing your PHP versions' })
+        if (!picked || Array.isArray(picked)) return
+        setAddRuntimeBusy('scanning')
+        const res = await runCommand({ type: 'scan_php_folder', dir: picked })
+        if (res.type === 'php_scan') {
+          if (res.found.length === 0) {
+            notify.warning('No PHP installs found there. A PHP folder needs both php.exe and php-cgi.exe.')
+          } else {
+            notify.success(`Added ${res.found.length} PHP version${res.found.length === 1 ? '' : 's'}: ${res.found.map((f) => f.version).join(', ')}`)
+            setAddRuntimeOpen(false)
+          }
         }
+        await refresh()
+      } finally {
+        setAddRuntimeBusy(null)
       }
-      await refresh()
     })
 
   const removeCustomInstall = (entry: CustomInstall) =>
@@ -1563,11 +1578,13 @@ export function RuntimesPage() {
 
       <Dialog
         open={addRuntimeOpen}
-        onClose={() => setAddRuntimeOpen(false)}
+        onClose={() => {
+          if (!addRuntimeBusy) setAddRuntimeOpen(false)
+        }}
         title="Add a runtime"
         description="Scan an existing folder of PHP installs or register a single executable."
         footer={
-          <Button variant="ghost" onClick={() => setAddRuntimeOpen(false)}>
+          <Button variant="ghost" disabled={addRuntimeBusy !== null} onClick={() => setAddRuntimeOpen(false)}>
             Close
           </Button>
         }
@@ -1584,10 +1601,22 @@ export function RuntimesPage() {
               size="sm"
               variant="outline"
               className="h-8 shrink-0 gap-1.5 text-xs"
+              disabled={addRuntimeBusy !== null}
               onClick={scanPhpFolder}
               title="Scan a folder for installed runtimes. Adds every PHP version found in the folder you pick"
             >
-              <FolderSearch className="size-3.5" /> Scan folder
+              {addRuntimeBusy === 'scan-picking' || addRuntimeBusy === 'scanning' ? (
+                <Spinner className="size-3.5" />
+              ) : (
+                <FolderSearch className="size-3.5" />
+              )}
+              <span>
+                {addRuntimeBusy === 'scan-picking'
+                  ? 'Opening…'
+                  : addRuntimeBusy === 'scanning'
+                    ? 'Scanning…'
+                    : 'Scan folder'}
+              </span>
             </Button>
           </div>
 
@@ -1602,6 +1631,7 @@ export function RuntimesPage() {
               <Select
                 aria-label="Executable runtime"
                 value={customId}
+                disabled={addRuntimeBusy !== null}
                 onChange={(e) => setCustomId(e.target.value)}
                 className="w-[112px] shrink-0"
                 triggerClassName="h-8 text-sm px-2.5"
@@ -1615,15 +1645,48 @@ export function RuntimesPage() {
               <Input
                 aria-label="Executable version"
                 value={customLabel}
+                disabled={addRuntimeBusy !== null}
                 onChange={(e) => setCustomLabel(e.target.value)}
                 placeholder="Version (e.g. 8.1.2)"
                 className="h-8 min-w-36 flex-1 text-sm"
               />
-              <Button size="sm" variant="secondary" className="h-8 shrink-0 gap-1.5 text-xs" onClick={addCustomInstall}>
-                <FolderSearch className="size-3.5" /> Locate
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-8 shrink-0 gap-1.5 text-xs"
+                disabled={addRuntimeBusy !== null}
+                onClick={addCustomInstall}
+              >
+                {addRuntimeBusy === 'locate-picking' || addRuntimeBusy === 'locating' ? (
+                  <Spinner className="size-3.5" />
+                ) : (
+                  <FolderSearch className="size-3.5" />
+                )}
+                <span>
+                  {addRuntimeBusy === 'locate-picking'
+                    ? 'Opening…'
+                    : addRuntimeBusy === 'locating'
+                      ? 'Adding…'
+                      : 'Locate'}
+                </span>
               </Button>
             </div>
           </div>
+
+          {addRuntimeBusy && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Spinner className="size-3.5 shrink-0" />
+              <span>
+                {addRuntimeBusy === 'scan-picking'
+                  ? 'Opening folder picker…'
+                  : addRuntimeBusy === 'scanning'
+                    ? 'Scanning selected folder for PHP versions…'
+                    : addRuntimeBusy === 'locate-picking'
+                      ? 'Opening file picker…'
+                      : `Adding ${customId}${customLabel ? ` ${customLabel}` : ''}…`}
+              </span>
+            </div>
+          )}
 
           {error && (
             <div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs">
