@@ -48,7 +48,8 @@ pub(crate) fn file_name(path: &str) -> String {
 
 /// Returns the admin helper service's installation and update status.
 pub(crate) fn helper_service_status() -> CoreResponse {
-    let version = crate::elevate::service_version();
+    // Retry briefly so a busy or still-starting helper pipe doesn't falsely report "not installed".
+    let version = crate::elevate::service_version_retries(5);
     let status = version
         .as_deref()
         .map(|v| crate::updater::update_status(v, crate::elevate::ADMIN_HELPER_VERSION));
