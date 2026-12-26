@@ -1,0 +1,3 @@
+# Preserve exact bytes of SHA-256-pinned vendored assets across Windows CRLF checkouts.
+vendor/adminer/adminer.php -text
+vendor/adminer/version.txt -text
