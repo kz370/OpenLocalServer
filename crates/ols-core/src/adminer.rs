@@ -1436,15 +1436,28 @@ legend a.toggle {{
   box-shadow: none;
   background: transparent;
 }}
-/* True max-content columns + mouse-drag resizing (OLS theme only) */
+/* True max-content columns with seamless filler + mouse-drag resizing (OLS theme only) */
 .scrollable > table.ols-resizable {{
-  width: max-content;
-  min-width: 0;
-  border-right: 1px solid color-mix(in srgb, var(--ols-border) 62%, transparent);
+  width: 100%;
+  min-width: 100%;
 }}
 .scrollable > table.ols-resizable.ols-cols-fixed {{
   table-layout: fixed;
-  min-width: 0;
+  min-width: 100%;
+}}
+table.ols-resizable:not(.ols-cols-fixed) th.ols-filler,
+table.ols-resizable:not(.ols-cols-fixed) td.ols-filler {{
+  width: 100%;
+}}
+table.ols-resizable th.ols-filler,
+table.ols-resizable td.ols-filler {{
+  padding: 0 !important;
+  user-select: none;
+  cursor: default;
+}}
+table.ols-resizable thead th.ols-filler,
+table.ols-resizable thead td.ols-filler {{
+  border-left: none !important;
 }}
 table.ols-resizable thead th,
 table.ols-resizable thead td,
@@ -3328,7 +3341,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     var params = new URLSearchParams(window.location.search || '');
     var db = params.get('db') || params.get('ns') || '';
     var target = params.get('select') || params.get('table') || (params.has('sql') ? '__sql__' : '__db__');
-    return 'ols.colw.' + db + '.' + target;
+    return 'ols.colw2.' + db + '.' + target;
   }
 
   function loadSavedWidths(key) {
@@ -3366,6 +3379,32 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     table.dataset.olsResize = '1';
     table.classList.add('ols-resizable');
 
+    // Add a seamless trailing filler column only when the table is narrower than its container
+    // so narrow tables keep crisp max-content data columns while header, filter bar, zebra stripes,
+    // borders, and hover fill the full card width without adding empty scroll space to wide tables.
+    var hostScroller = table.parentElement && table.parentElement.classList.contains('scrollable')
+      ? table.parentElement
+      : null;
+    if (hostScroller && !headerRow.querySelector(':scope > .ols-filler')) {
+      table.style.width = 'max-content';
+      var needsFiller = table.offsetWidth < hostScroller.clientWidth - 2;
+      table.style.width = '';
+      if (needsFiller) {
+        for (var hr = 0; hr < thead.rows.length; hr++) {
+          var fth = document.createElement('th');
+          fth.className = 'ols-filler';
+          fth.setAttribute('aria-hidden', 'true');
+          thead.rows[hr].appendChild(fth);
+        }
+        for (var br = 0; br < tbody.rows.length; br++) {
+          var ftd = document.createElement('td');
+          ftd.className = 'ols-filler';
+          ftd.setAttribute('aria-hidden', 'true');
+          tbody.rows[br].appendChild(ftd);
+        }
+      }
+    }
+
     var storageKey = colWidthStorageKey();
     var cols = [];
     var cells = headerRow.cells;
@@ -3377,9 +3416,11 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       var cg = document.createElement('colgroup');
       cols = [];
       for (var c = 0; c < cells.length; c++) {
+        var isFiller = cells[c].classList.contains('ols-filler');
         var span = cells[c].colSpan || 1;
         for (var s = 0; s < span; s++) {
           var col = document.createElement('col');
+          if (isFiller) col.className = 'ols-filler-col';
           cg.appendChild(col);
           cols.push(col);
         }
@@ -3392,7 +3433,15 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       var total = 0;
       var colIdx = 0;
       for (var c = 0; c < cells.length; c++) {
+        var isFiller = cells[c].classList.contains('ols-filler');
         var span = cells[c].colSpan || 1;
+        if (isFiller) {
+          for (var sf = 0; sf < span; sf++) {
+            cols[colIdx].style.width = '';
+            colIdx++;
+          }
+          continue;
+        }
         var w = Math.max(44, Math.round(cells[c].getBoundingClientRect().width));
         var per = Math.round(w / span);
         for (var s = 0; s < span; s++) {
@@ -3402,15 +3451,22 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
         }
       }
       table.classList.add('ols-cols-fixed');
-      table.style.width = total + 'px';
+      var scroller = table.parentElement && table.parentElement.classList.contains('scrollable')
+        ? table.parentElement.clientWidth
+        : 0;
+      table.style.width = Math.max(scroller, total) + 'px';
     }
 
     function updateTotalWidth() {
       var total = 0;
       for (var i = 0; i < cols.length; i++) {
+        if (cols[i].classList.contains('ols-filler-col')) continue;
         total += parseFloat(cols[i].style.width) || 0;
       }
-      if (total > 0) table.style.width = Math.round(total) + 'px';
+      var scroller = table.parentElement && table.parentElement.classList.contains('scrollable')
+        ? table.parentElement.clientWidth
+        : 0;
+      if (total > 0) table.style.width = Math.max(scroller, Math.round(total)) + 'px';
     }
 
     function resetAll() {
@@ -3480,6 +3536,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       var colStart = runningIdx;
       runningIdx += span;
       if (span !== 1) continue;
+      if (cell.classList.contains('ols-filler')) continue;
       var isChk = cell.classList.contains('hover') || (cell.querySelector('input[type="checkbox"]') && cleanLabel(cell) === '');
       if (isChk) continue;
 
@@ -3745,7 +3802,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
         if (activeEdit) discardActiveEdit();
         return;
       }
-      if (target.closest('a, input, textarea, select, button, label, td.hover, td.check')) return;
+      if (target.closest('a, input, textarea, select, button, label, td.hover, td.check, .ols-filler')) return;
       var td = target.closest('td, th');
       if (!td || !tbody.contains(td)) return;
       beginSnapshot(td);
@@ -3755,7 +3812,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     tbody.addEventListener('dblclick', function (e) {
       var target = e.target;
       if (!target || !target.closest) return;
-      if (target.closest('a, input, textarea, select, button, label, td.hover, td.check')) return;
+      if (target.closest('a, input, textarea, select, button, label, td.hover, td.check, .ols-filler')) return;
       var td = target.closest('td, th');
       if (!td || !tbody.contains(td)) return;
       beginSnapshot(td);
