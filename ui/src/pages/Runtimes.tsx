@@ -143,10 +143,18 @@ export function RuntimesPage() {
   const [addRuntimeBusy, setAddRuntimeBusy] = useState<
     'scan-picking' | 'scan-dialog-open' | 'scanning' | 'locate-picking' | 'locate-dialog-open' | 'locating' | null
   >(null)
+  const pickerPendingRef = useRef(false)
   const [adminerPluginsOpen, setAdminerPluginsOpen] = useState(false)
 
   useEffect(() => {
-    if (addRuntimeBusy !== 'scan-picking' && addRuntimeBusy !== 'locate-picking') return
+    if (
+      addRuntimeBusy !== 'scan-picking' &&
+      addRuntimeBusy !== 'locate-picking' &&
+      addRuntimeBusy !== 'scan-dialog-open' &&
+      addRuntimeBusy !== 'locate-dialog-open'
+    ) {
+      return
+    }
     const onBlur = () => {
       setAddRuntimeBusy((cur) =>
         cur === 'scan-picking'
@@ -156,8 +164,17 @@ export function RuntimesPage() {
             : cur,
       )
     }
+    const onFocus = () => {
+      setAddRuntimeBusy((cur) =>
+        cur === 'scan-dialog-open' || cur === 'locate-dialog-open' ? null : cur,
+      )
+    }
     window.addEventListener('blur', onBlur)
-    return () => window.removeEventListener('blur', onBlur)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.removeEventListener('blur', onBlur)
+      window.removeEventListener('focus', onFocus)
+    }
   }, [addRuntimeBusy])
   const [hiddenUpdates, setHiddenUpdates] = useState<string[]>(hiddenUpdatesCache.get)
 
@@ -323,7 +340,8 @@ export function RuntimesPage() {
 
   const addCustomInstall = () =>
     guarded(async () => {
-      if (addRuntimeBusy) return
+      if (addRuntimeBusy || pickerPendingRef.current) return
+      pickerPendingRef.current = true
       setAddRuntimeBusy('locate-picking')
       try {
         const picked = await open({
@@ -339,13 +357,15 @@ export function RuntimesPage() {
         setAddRuntimeOpen(false)
         await refresh()
       } finally {
+        pickerPendingRef.current = false
         setAddRuntimeBusy(null)
       }
     })
 
   const scanPhpFolder = () =>
     guarded(async () => {
-      if (addRuntimeBusy) return
+      if (addRuntimeBusy || pickerPendingRef.current) return
+      pickerPendingRef.current = true
       setAddRuntimeBusy('scan-picking')
       try {
         const picked = await open({ directory: true, multiple: false, title: 'Folder containing your PHP versions' })
@@ -362,6 +382,7 @@ export function RuntimesPage() {
         }
         await refresh()
       } finally {
+        pickerPendingRef.current = false
         setAddRuntimeBusy(null)
       }
     })
