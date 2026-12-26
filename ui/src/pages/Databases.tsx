@@ -18,6 +18,8 @@ import {
   GripVertical,
   Import,
   Info,
+  PanelLeft,
+  PanelTop,
   Pencil,
   Play,
   Plus,
@@ -44,7 +46,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog } from '@/components/ui/dialog'
-import { Field, Select } from '@/components/ui/form'
+import { Field, Select, Tabs } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { ToolArgsEditor } from '@/components/ToolArgsEditor'
 import { FloatingMenu, type MenuAnchor, type MenuItem } from '@/components/ui/menu'
@@ -85,9 +87,11 @@ import {
 
 type Tab = 'mariadb' | 'mysql' | 'postgres' | 'mongodb' | 'redis' | 'memcached' | 'sqlite' | 'tools'
 type HideableTab = Exclude<Tab, 'tools'>
+type TabLayout = 'sidebar' | 'tabs'
 
 const HIDDEN_TABS_KEY = 'ui.databases.hidden_tabs'
 const TAB_ORDER_KEY = 'ui.databases.tab_order'
+const TAB_LAYOUT_KEY = 'ui.databases.tab_layout'
 const DEFAULT_TAB_ORDER: HideableTab[] = ['mariadb', 'mysql', 'postgres', 'mongodb', 'redis', 'memcached', 'sqlite']
 const ALL_DATABASE_TABS: { id: Tab; label: string }[] = [
   { id: 'mariadb', label: 'MariaDB' },
@@ -144,6 +148,7 @@ const sqlUsersCache = createPersistentCache<Record<string, DbUser[]>>('databases
 const sqlBackupsCache = createPersistentCache<Record<string, DbBackup[]>>('databases_sql_backups', {})
 const hiddenTabsCache = createPersistentCache<HideableTab[]>('databases_hidden_tabs', [])
 const tabOrderCache = createPersistentCache<HideableTab[]>('databases_tab_order', DEFAULT_TAB_ORDER)
+const tabLayoutCache = createPersistentCache<TabLayout>('databases_tab_layout', 'sidebar')
 const confirmOpenDbCache = createPersistentCache<boolean>('settings_confirm_open_db', true)
 const OPEN_WITH_CONFIRM_KEY = 'database.open_with.confirmation.enabled'
 
@@ -151,6 +156,7 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
   const [tab, setTab] = useState<Tab>('mariadb')
   const [hiddenTabs, setHiddenTabs] = useState<HideableTab[]>(hiddenTabsCache.get)
   const [tabOrder, setTabOrder] = useState<HideableTab[]>(() => sanitizeTabOrder(tabOrderCache.get()))
+  const [tabLayout, setTabLayout] = useState<TabLayout>(() => (tabLayoutCache.get() === 'tabs' ? 'tabs' : 'sidebar'))
   const [dragState, setDragState] = useState<{
     id: HideableTab
     startIndex: number
@@ -196,9 +202,10 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
       runCommand({ type: 'list_external_tools' }),
       runCommand({ type: 'get_setting', key: HIDDEN_TABS_KEY }),
       runCommand({ type: 'get_setting', key: TAB_ORDER_KEY }),
+      runCommand({ type: 'get_setting', key: TAB_LAYOUT_KEY }),
       runCommand({ type: 'get_setting', key: OPEN_WITH_CONFIRM_KEY }),
       ...['mariadb', 'mysql', 'postgres', 'mongodb', 'redis', 'sqlite'].map((engine) => runCommand({ type: 'get_setting', key: `database.default_tool.${engine}` })),
-    ]).then(([detected, external, hiddenSetting, orderSetting, confirmOpenSetting, ...settings]) => {
+    ]).then(([detected, external, hiddenSetting, orderSetting, layoutSetting, confirmOpenSetting, ...settings]) => {
       if (hiddenSetting.type === 'setting') {
         const parsedHidden = sanitizeHiddenTabs(hiddenSetting.value)
         setHiddenTabs(parsedHidden)
@@ -208,6 +215,11 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
         const parsedOrder = sanitizeTabOrder(orderSetting.value)
         setTabOrder(parsedOrder)
         tabOrderCache.set(parsedOrder)
+      }
+      if (layoutSetting.type === 'setting') {
+        const nextLayout: TabLayout = layoutSetting.value === 'tabs' ? 'tabs' : 'sidebar'
+        setTabLayout(nextLayout)
+        tabLayoutCache.set(nextLayout)
       }
       if (confirmOpenSetting.type === 'setting') {
         const nextConfirm = confirmOpenSetting.value !== false
@@ -316,6 +328,19 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
     }
   }
 
+  async function updateTabLayout(next: TabLayout) {
+    const previous = tabLayout
+    setTabLayout(next)
+    tabLayoutCache.set(next)
+    try {
+      await runCommand({ type: 'set_setting', key: TAB_LAYOUT_KEY, value: next })
+    } catch (e) {
+      setTabLayout(previous)
+      tabLayoutCache.set(previous)
+      setError(e as Diagnostic)
+    }
+  }
+
   function moveTab(id: HideableTab, delta: -1 | 1) {
     const idx = tabOrder.indexOf(id)
     const target = idx + delta
@@ -404,9 +429,32 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
     contentScrollRef.current?.scrollTo({ top: 0 })
   }, [tab])
 
+  const activeTabBody = (
+    <div className="flex flex-col gap-6 pb-2">
+      {(tab === 'mariadb' || tab === 'mysql' || tab === 'postgres') && <SqlEngine key={tab} engine={tab} service={services.find((s) => s.id === tab)} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
+      {tab === 'mongodb' && <Mongo service={services.find((s) => s.id === 'mongodb')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
+      {tab === 'redis' && <Redis service={services.find((s) => s.id === 'redis')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
+      {tab === 'memcached' && <Memcached service={services.find((s) => s.id === 'memcached')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} />}
+      {tab === 'sqlite' && <Sqlite dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
+      {tab === 'tools' && (
+        <Tools
+          dbTools={dbTools}
+          externalTools={externalTools}
+          adminerStatus={adminerStatus}
+          adminerEngine={adminerHeaderEngine}
+          refreshAdminer={refreshAdminer}
+          onToolsUpdated={(tools) => {
+            setExternalTools(tools)
+            externalToolsCache.set(tools)
+          }}
+        />
+      )}
+    </div>
+  )
+
   return (
     <PageLayout
-      mode="fill"
+      mode={tabLayout === 'sidebar' ? 'fill' : 'scroll'}
       resetKey={tab}
       header={
       <div className="flex items-start justify-between gap-4">
@@ -427,6 +475,44 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
           </Button>
         </div>
       </div>
+      }
+      toolbar={
+        tabLayout === 'tabs' ? (
+          <div className="flex items-end justify-between gap-2 shadow-[inset_0_-1px_0_var(--border)]">
+            <Tabs
+              tabs={visibleTabs}
+              value={tab}
+              onChange={setTab}
+            />
+            <div className="flex shrink-0 items-center gap-1 pb-1.5">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
+                title="Show, hide, or arrange database tabs"
+                onClick={() => setTabMenuOpen(true)}
+              >
+                <SlidersHorizontal className="size-3.5" />
+                <span>Tabs</span>
+                {hiddenTabs.length > 0 && (
+                  <Badge variant="secondary" className="px-1.5 py-0 text-[10px] tabular-nums">
+                    {ALL_DATABASE_TABS.length - 1 - hiddenTabs.length}/{ALL_DATABASE_TABS.length - 1}
+                  </Badge>
+                )}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="size-7 p-0 text-muted-foreground hover:text-foreground"
+                title="Switch to vertical sidebar"
+                aria-label="Switch to vertical sidebar"
+                onClick={() => void updateTabLayout('sidebar')}
+              >
+                <PanelLeft className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+        ) : undefined
       }
     >
       <Dialog
@@ -453,6 +539,31 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
           </>
         }
       >
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/20 px-3 py-2">
+          <span className="text-xs font-medium text-muted-foreground">Navigation layout</span>
+          <div className="inline-flex rounded-md border border-border bg-background/70 p-0.5">
+            <button
+              type="button"
+              onClick={() => void updateTabLayout('sidebar')}
+              className={cn(
+                'inline-flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors',
+                tabLayout === 'sidebar' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              <PanelLeft className="size-3.5" /> Sidebar
+            </button>
+            <button
+              type="button"
+              onClick={() => void updateTabLayout('tabs')}
+              className={cn(
+                'inline-flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors',
+                tabLayout === 'tabs' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              <PanelTop className="size-3.5" /> Top tabs
+            </button>
+          </div>
+        </div>
         <div className={cn('flex flex-col gap-1.5', dragState && 'select-none')}>
           {orderedHideableTabs.map((t, index) => {
             const visible = !hiddenTabSet.has(t.id)
@@ -555,98 +666,95 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
       </Dialog>
       <MigrateDialog open={migrating} onClose={() => setMigrating(false)} />
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
-      <div className="flex min-h-0 flex-1 flex-row gap-5">
-        <nav
-          className="flex min-h-0 w-48 shrink-0 flex-col justify-between gap-3 border-r border-border/60 pr-3"
-          aria-label="Database engines"
-        >
-          <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain ols-scroll-thin pr-1">
-            {visibleTabs.map((t) => {
-              const isActive = tab === t.id
-              const svc = t.id === 'sqlite' || t.id === 'tools' ? undefined : services.find((s) => s.id === t.id)
-              return (
-                <Fragment key={t.id}>
-                  {t.id === 'tools' && <div className="my-1.5 h-px bg-border/60" />}
-                  <button
-                    type="button"
-                    aria-current={isActive ? 'page' : undefined}
-                    onClick={() => setTab(t.id)}
-                    className={cn(
-                      'group relative flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium transition-all duration-150',
-                      isActive
-                        ? 'border border-primary/70 bg-gradient-to-r from-primary/15 via-primary/5 to-transparent text-foreground font-semibold shadow-xs dark:border-primary/80 dark:from-primary/20 dark:via-primary/5 dark:to-transparent dark:text-white dark:shadow-[0_0_15px_var(--ring)]'
-                        : 'border border-transparent text-muted-foreground hover:bg-accent/40 hover:text-foreground',
-                    )}
-                  >
-                    {isActive && (
-                      <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-primary shadow-[0_0_8px_var(--primary)]" />
-                    )}
-                    <span className="inline-flex size-4.5 shrink-0 items-center justify-center transition-transform duration-150 group-hover:scale-105 [&>svg]:size-4.5">
-                      {t.icon}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">{t.label}</span>
-                    {svc && (
-                      <span
-                        className={cn(
-                          'size-2 shrink-0 rounded-full',
-                          svc.running
-                            ? svc.healthy === false
-                              ? 'bg-amber-500'
-                              : 'bg-emerald-500'
-                            : 'bg-muted-foreground/35',
-                        )}
-                        title={svc.running ? (svc.healthy === false ? 'Unhealthy' : 'Running') : 'Stopped'}
-                      />
-                    )}
-                  </button>
-                </Fragment>
-              )
-            })}
-          </div>
-          <div className="shrink-0 border-t border-border/60 pt-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-8 w-full justify-between gap-2 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-              title="Show, hide, or arrange database tabs"
-              onClick={() => setTabMenuOpen(true)}
-            >
-              <span className="inline-flex items-center gap-2">
-                <SlidersHorizontal className="size-3.5" />
-                <span>Manage tabs</span>
-              </span>
-              {hiddenTabs.length > 0 && (
-                <Badge variant="secondary" className="px-1.5 py-0 text-[10px] tabular-nums">
-                  {ALL_DATABASE_TABS.length - 1 - hiddenTabs.length}/{ALL_DATABASE_TABS.length - 1}
-                </Badge>
-              )}
-            </Button>
-          </div>
-        </nav>
+      {tabLayout === 'sidebar' ? (
+        <div className="flex min-h-0 flex-1 flex-row gap-5">
+          <nav
+            className="flex min-h-0 w-48 shrink-0 flex-col justify-between gap-3 border-r border-border/60 pr-3"
+            aria-label="Database engines"
+          >
+            <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain ols-scroll-thin pr-1">
+              {visibleTabs.map((t) => {
+                const isActive = tab === t.id
+                const svc = t.id === 'sqlite' || t.id === 'tools' ? undefined : services.find((s) => s.id === t.id)
+                return (
+                  <Fragment key={t.id}>
+                    {t.id === 'tools' && <div className="my-1.5 h-px bg-border/60" />}
+                    <button
+                      type="button"
+                      aria-current={isActive ? 'page' : undefined}
+                      onClick={() => setTab(t.id)}
+                      className={cn(
+                        'group relative flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium transition-all duration-150',
+                        isActive
+                          ? 'border border-primary/70 bg-gradient-to-r from-primary/15 via-primary/5 to-transparent text-foreground font-semibold shadow-xs dark:border-primary/80 dark:from-primary/20 dark:via-primary/5 dark:to-transparent dark:text-white dark:shadow-[0_0_15px_var(--ring)]'
+                          : 'border border-transparent text-muted-foreground hover:bg-accent/40 hover:text-foreground',
+                      )}
+                    >
+                      {isActive && (
+                        <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-primary shadow-[0_0_8px_var(--primary)]" />
+                      )}
+                      <span className="inline-flex size-4.5 shrink-0 items-center justify-center transition-transform duration-150 group-hover:scale-105 [&>svg]:size-4.5">
+                        {t.icon}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">{t.label}</span>
+                      {svc && (
+                        <span
+                          className={cn(
+                            'size-2 shrink-0 rounded-full',
+                            svc.running
+                              ? svc.healthy === false
+                                ? 'bg-amber-500'
+                                : 'bg-emerald-500'
+                              : 'bg-muted-foreground/35',
+                          )}
+                          title={svc.running ? (svc.healthy === false ? 'Unhealthy' : 'Running') : 'Stopped'}
+                        />
+                      )}
+                    </button>
+                  </Fragment>
+                )
+              })}
+            </div>
+            <div className="flex shrink-0 items-center gap-1 border-t border-border/60 pt-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-8 min-w-0 flex-1 justify-between gap-2 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                title="Show, hide, or arrange database tabs"
+                onClick={() => setTabMenuOpen(true)}
+              >
+                <span className="inline-flex min-w-0 items-center gap-2">
+                  <SlidersHorizontal className="size-3.5 shrink-0" />
+                  <span className="truncate">Manage tabs</span>
+                </span>
+                {hiddenTabs.length > 0 && (
+                  <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px] tabular-nums">
+                    {ALL_DATABASE_TABS.length - 1 - hiddenTabs.length}/{ALL_DATABASE_TABS.length - 1}
+                  </Badge>
+                )}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="size-8 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+                title="Switch to horizontal tabs"
+                aria-label="Switch to horizontal tabs"
+                onClick={() => void updateTabLayout('tabs')}
+              >
+                <PanelTop className="size-3.5" />
+              </Button>
+            </div>
+          </nav>
 
-        <div ref={contentScrollRef} className="@container/db-content min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain ols-scroll pr-2.5">
-          <div className="flex flex-col gap-6 pb-2">
-            {(tab === 'mariadb' || tab === 'mysql' || tab === 'postgres') && <SqlEngine key={tab} engine={tab} service={services.find((s) => s.id === tab)} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
-            {tab === 'mongodb' && <Mongo service={services.find((s) => s.id === 'mongodb')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
-            {tab === 'redis' && <Redis service={services.find((s) => s.id === 'redis')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
-            {tab === 'memcached' && <Memcached service={services.find((s) => s.id === 'memcached')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} />}
-            {tab === 'sqlite' && <Sqlite dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
-            {tab === 'tools' && (
-              <Tools
-                dbTools={dbTools}
-                externalTools={externalTools}
-                adminerStatus={adminerStatus}
-                adminerEngine={adminerHeaderEngine}
-                refreshAdminer={refreshAdminer}
-                onToolsUpdated={(tools) => {
-                  setExternalTools(tools)
-                  externalToolsCache.set(tools)
-                }}
-              />
-            )}
+          <div ref={contentScrollRef} className="@container/db-content min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain ols-scroll pr-2.5">
+            {activeTabBody}
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="@container/db-content overflow-x-hidden">
+          {activeTabBody}
+        </div>
+      )}
     </PageLayout>
   )
 }
@@ -1695,16 +1803,16 @@ function Sqlite(toolProps: DatabaseToolProps) {
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {dbs.map((d) => (
-            <div key={d.path} className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border px-3 py-2.5 min-w-0">
-              <div className="min-w-0 flex-1">
+            <div key={d.path} className="flex flex-col gap-2.5 @4xl/db-content:flex-row @4xl/db-content:items-center @4xl/db-content:justify-between rounded-lg border border-border px-3 py-2.5 min-w-0">
+              <div className="min-w-0 w-full @4xl/db-content:w-auto @4xl/db-content:flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
                   <span className="truncate">{d.name}</span>
-                  {!d.exists && <Badge variant="destructive">missing</Badge>}
+                  {!d.exists && <Badge variant="destructive" className="shrink-0">missing</Badge>}
                   {d.project_id && <span className="text-xs text-muted-foreground">{projects.find((p) => p.id === d.project_id)?.name}</span>}
                 </div>
                 <div className="truncate font-mono text-xs text-muted-foreground">{d.path} · {formatBytes(d.size_bytes)} · {d.backups.length} backup(s)</div>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                 <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs" onClick={() => run('check', async () => { const r = await runCommand({ type: 'check_sqlite', path: d.path }); if (r.type === 'integrity') setMsg(r.result.ok ? `${d.name}: integrity check passed.` : `${d.name}: ${r.result.detail}`) })}>Integrity</Button>
                 <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs" onClick={() => run('backup', async () => { const r = await runCommand({ type: 'backup_sqlite', path: d.path }); if (r.type === 'text') setMsg(`Backed up to ${r.text}`); await refresh() })}>Backup</Button>
                 <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs" disabled={d.backups.length === 0} onClick={() => run('restore', async () => { if (!(await confirmAction('Restore the newest backup? The current file is backed up first.'))) return; const r = await runCommand({ type: 'restore_sqlite', path: d.path, backup: d.backups[0] }); if (r.type === 'text') setMsg(`Restored. Previous file saved as ${r.text || '(none)'}`); await refresh() })}>Restore</Button>
@@ -2199,7 +2307,7 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 @md/db-content:grid-cols-2">
               <Field label="Name" hint="Display name for menus and buttons">
                 <Input
                   value={draft.name}
@@ -2218,7 +2326,7 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
 
             {/* Launch Mode Selection */}
             <Field label="Launch Mode" hint="How connection parameters are passed to the program">
-              <div className="grid grid-cols-2 gap-2 pt-1">
+              <div className="grid grid-cols-1 @md/db-content:grid-cols-2 gap-2 pt-1">
                 <label
                   className={`flex cursor-pointer flex-col rounded-lg border p-2.5 transition text-xs ${
                     draft.launchMode === 'args'
@@ -2363,12 +2471,12 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
             return (
               <div
                 key={t.id}
-                className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm transition ${
+                className={`flex flex-col gap-2.5 rounded-lg border p-3.5 text-sm transition ${
                   isUnavailable ? 'border-dashed border-destructive/50 bg-destructive/5 opacity-80' : 'border-border bg-card'
                 }`}
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <TechIcon id={t.id} className="size-4.5 shrink-0" />
                     <span className="font-medium text-foreground">{t.name}</span>
                     <Badge variant="outline" className="font-mono text-[10px]">
@@ -2384,33 +2492,8 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
                     )}
                   </div>
 
-                  <div className="mt-1 flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs text-muted-foreground break-all">
-                      {t.executable ? t.executable : '(No executable path configured)'}
-                    </span>
-                  </div>
-
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                    <span>Engines:</span>
-                    {t.engines.length === 0 ? (
-                      <span className="rounded bg-muted px-1.5 py-0.2 text-[10px]">every engine</span>
-                    ) : (
-                      t.engines.map((e) => (
-                        <span key={e} className="rounded bg-muted px-1.5 py-0.2 text-[10px]">
-                          {e}
-                        </span>
-                      ))
-                    )}
-                    {t.launchMode === 'args' && !argsAreEmpty(t.args) && (
-                      <span className="min-w-0 max-w-full truncate font-mono text-[11px] text-muted-foreground">
-                        · args: {summarizeArgs(t.args)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Tool Actions */}
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {/* Tool Actions */}
+                  <div className="flex flex-wrap items-center gap-1.5">
                   {isUnavailable ? (
                     <Button
                       size="sm"
@@ -2519,6 +2602,29 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
                   >
                     <Trash2 className="size-3.5" />
                   </Button>
+                  </div>
+                </div>
+
+                <div className="min-w-0 font-mono text-xs text-muted-foreground truncate" title={t.executable || undefined}>
+                  {t.executable ? t.executable : '(No executable path configured)'}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground min-w-0">
+                  <span>Engines:</span>
+                  {t.engines.length === 0 ? (
+                    <span className="rounded bg-muted px-1.5 py-0.2 text-[10px]">every engine</span>
+                  ) : (
+                    t.engines.map((e) => (
+                      <span key={e} className="rounded bg-muted px-1.5 py-0.2 text-[10px]">
+                        {e}
+                      </span>
+                    ))
+                  )}
+                  {t.launchMode === 'args' && !argsAreEmpty(t.args) && (
+                    <span className="min-w-0 max-w-full truncate font-mono text-[11px] text-muted-foreground">
+                      · args: {summarizeArgs(t.args)}
+                    </span>
+                  )}
                 </div>
               </div>
             )
