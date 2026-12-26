@@ -27,13 +27,12 @@ export function Titlebar({ onNavigateLogs }: { onNavigateLogs?: (source?: string
   const showAdminerInTitlebar = adminerShortcut.installed && adminerShortcut.enabled
 
   async function openAdminerQuick() {
-    if (openingAdminer) return
+    if (openingAdminer || !adminerShortcut.running) return
     setOpeningAdminer(true)
     try {
-      await runCommand({ type: 'start_service', id: 'adminer' })
       await runCommand({ type: 'open_url', url: `http://127.0.0.1:${adminerShortcut.port}/` })
     } catch {
-      // ignore — Services/Dashboard displays detailed diagnostics if startup fails
+      // ignore — Services/Dashboard displays detailed diagnostics if opening fails
     } finally {
       setOpeningAdminer(false)
     }
@@ -85,11 +84,15 @@ export function Titlebar({ onNavigateLogs }: { onNavigateLogs?: (source?: string
             {showAdminerInTitlebar && (
               <button
                 type="button"
-                disabled={openingAdminer}
+                disabled={openingAdminer || !adminerShortcut.running}
                 onClick={() => void openAdminerQuick()}
-                title={`Open Adminer (http://127.0.0.1:${adminerShortcut.port}/)`}
+                title={
+                  adminerShortcut.running
+                    ? `Open Adminer (http://127.0.0.1:${adminerShortcut.port}/)`
+                    : 'Adminer is stopped — start it from Services or Dashboard'
+                }
                 aria-label="Open Adminer"
-                className="flex h-full cursor-pointer items-center gap-1.5 px-2 text-[11px] font-medium whitespace-nowrap text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground disabled:cursor-wait disabled:opacity-70"
+                className="flex h-full cursor-pointer items-center gap-1.5 px-2 text-[11px] font-medium whitespace-nowrap text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent"
               >
                 <TechIcon id="adminer" className="size-3.5 shrink-0" />
                 <span className="hidden sm:inline">Adminer</span>

@@ -396,7 +396,7 @@ export function OnThisPage({ root, labels }: { root: RefObject<HTMLElement | nul
   return (
     <nav
       aria-label="On this page"
-      className="flex flex-wrap items-center gap-x-1 gap-y-1 rounded-xl border border-border/80 bg-card px-2.5 py-1.5"
+      className="flex flex-wrap items-center gap-x-1 gap-y-1 rounded-xl border border-border/80 bg-card/95 px-2.5 py-1.5 backdrop-blur-md shadow-xs"
     >
       <span className="flex shrink-0 items-center gap-1.5 pr-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
         <ListTree className="size-3.5" /> On this page
