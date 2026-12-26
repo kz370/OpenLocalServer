@@ -13,6 +13,10 @@ import { setDashboardSecurity, useDashboardSecurity } from '@/lib/dashboardSecur
 import { setDockerizeMenu, useDockerizeMenuSetting } from '@/lib/dockerizeMenu'
 import { setHiddenSidebarItems, useHiddenSidebarItems } from '@/lib/sidebarVisibility'
 import {
+  setAdminerTitlebarEnabled,
+  useAdminerShortcutState,
+} from '@/lib/adminerShortcut'
+import {
   setVmShortcutPlacement,
   useVmShortcutPlacement,
   type VmShortcutPlacement,
@@ -27,6 +31,7 @@ export function SidebarItemsSettings() {
   const dockerizeMenu = useDockerizeMenuSetting()
   const dashboardSecurity = useDashboardSecurity()
   const vmShortcut = useVmShortcutPlacement()
+  const adminerShortcut = useAdminerShortcutState()
   const dockerHidden = hidden.has('docker')
   const [error, setError] = useState<Diagnostic | null>(null)
 
@@ -163,6 +168,20 @@ export function SidebarItemsSettings() {
             <option value="titlebar">Titlebar</option>
             <option value="both">Both</option>
           </Select>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 bg-card/60 px-3 py-2">
+          <span className="min-w-0 flex-1 text-sm">
+            <span className="block">Adminer button in titlebar</span>
+            <span className="block text-xs text-muted-foreground">
+              Show a quick-open Adminer button in the window titlebar whenever Adminer is installed.
+            </span>
+          </span>
+          <Switch
+            size="sm"
+            checked={adminerShortcut.enabled}
+            label={`${adminerShortcut.enabled ? 'Hide' : 'Show'} the Adminer button in the titlebar`}
+            onChange={(v) => setAdminerTitlebarEnabled(v).catch((err) => setError(asDiagnostic(err)))}
+          />
         </div>
       </CardContent>
     </Card>

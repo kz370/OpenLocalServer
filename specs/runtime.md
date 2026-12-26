@@ -1,7 +1,7 @@
 # RUNTIME
 
 ## Files to Process
-Total meaningful source files: 407 (excluding target/, node_modules/, .git/, dist/, data/services/postgres runtime data, icon bulk).
+Total meaningful source files: 408 (excluding target/, node_modules/, .git/, dist/, data/services/postgres runtime data, icon bulk).
 
 ### Rust core (crates/ols-core/src, 91 files)
 - src/lib.rs, app/ (mod.rs, domains.rs, projects.rs, quickapp.rs, system.rs, web.rs, tests.rs), command/ (mod.rs, types.rs, dispatch.rs, tests.rs), control.rs, api.rs, paths.rs, settings.rs, secrets.rs, db.rs
@@ -678,3 +678,5 @@ um() fallbacks are gone; min/max clamp both typing and stepping (PHP workers 1-1
 - [2026-12-26] feat(ui): Rendered **Dashboard → Services** category rows in a 2-column grid with a subtle vertical divider when the dashboard is stacked (`700px–1099px`), keeping 1 column on ultra-narrow (`< 700px`) and wide side-column (`>= 1100px`) views. No new files; `Files Processed` remains 407.
 - [2026-12-26] fix(ui): Made the last odd item in the 2-column **Dashboard → Services** grid (`:last-child:nth-child(odd)`) span full width with no right border so odd-count groups leave zero empty gap. No new files; `Files Processed` remains 407.
 - [2026-12-26] fix(ui): Switched the stacked 2-column **Dashboard → Services** grid (`700px–1099px`) to uniform rounded tiles with `gap: 6px` instead of spanning odd trailing items full width, eliminating both stretched rows and broken divider lines. No new files; `Files Processed` remains 407.
+- [2026-12-26] feat(ui): Added **Adminer ↗** quick-open titlebar button (`ui/src/lib/adminerShortcut.ts`, `Titlebar.tsx`) with live toggle in **Settings → Sidebar** and **Customize Adminer** (`adminer.titlebar_button`, default `true` when installed; starts Adminer if stopped). New file added; `Files Processed` is now 408, matching `Files to Process`.
+- [2026-12-26] fix(adminer): Set `ini_set('display_errors', '0')` in `render_wrapper_php` and initialized `$_SESSION['db'][...]` on auto-login so PHP 8.4 null-offset warnings (and local file paths) never render inside Adminer's login sidebar. `Files Processed` remains 408.

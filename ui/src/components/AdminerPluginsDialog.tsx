@@ -9,6 +9,11 @@ import { Dialog } from '@/components/ui/dialog'
 import { Input, NumberInput } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { type AdminerPluginEntry, type AdminerPluginsReport, type Diagnostic, runCommand } from '@/core'
+import {
+  setAdminerShortcutPort,
+  setAdminerTitlebarEnabled,
+  useAdminerShortcutState,
+} from '@/lib/adminerShortcut'
 import { confirmAction } from '@/lib/confirm'
 import { cn } from '@/lib/utils'
 
@@ -27,6 +32,7 @@ export function AdminerPluginsDialog({
   const [report, setReport] = useState<AdminerPluginsReport | null>(null)
   const [adminerTheme, setAdminerTheme] = useState<'ols-glassy' | 'classic'>('ols-glassy')
   const [adminerAutostart, setAdminerAutostart] = useState(false)
+  const adminerShortcut = useAdminerShortcutState()
   const [savedPort, setSavedPort] = useState(18080)
   const [portDraft, setPortDraft] = useState<number | null>(18080)
   const [savedLimit, setSavedLimit] = useState(50)
@@ -130,6 +136,7 @@ export function AdminerPluginsDialog({
       await runCommand({ type: 'set_setting', key: 'adminer.port', value: portValue })
       setSavedPort(portValue)
       setPortDraft(portValue)
+      setAdminerShortcutPort(portValue)
       setNotice(`Adminer port saved (${portValue}). If Adminer was running, it moved to http://127.0.0.1:${portValue}/ automatically.`)
     } catch (err) {
       const d = err as Diagnostic
@@ -357,6 +364,18 @@ export function AdminerPluginsDialog({
                 checked={adminerAutostart}
                 onChange={(v) => void updateAdminerAutostart(v)}
                 label="Start Adminer automatically with OLS"
+              />
+            </div>
+            <span aria-hidden className="hidden h-4 w-px bg-border sm:inline-block" />
+            <div
+              className="flex items-center gap-2"
+              title="Show a quick-open Adminer button in the window titlebar"
+            >
+              <span className="text-xs font-medium text-foreground whitespace-nowrap">Titlebar button</span>
+              <Switch
+                checked={adminerShortcut.enabled}
+                onChange={(v) => void setAdminerTitlebarEnabled(v).catch(() => undefined)}
+                label="Show Adminer button in titlebar"
               />
             </div>
           </div>

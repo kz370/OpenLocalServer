@@ -1,8 +1,12 @@
-import { ArrowUpRight, Copy, Minus, Square, X } from 'lucide-react'
+import { ArrowUpRight, Copy, Loader2, Minus, Square, X } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { useState } from 'react'
 
 import { NotificationsPopover } from '@/components/NotificationsPopover'
+import { TechIcon } from '@/components/TechIcon'
+import { runCommand } from '@/core'
+import { useAdminerShortcutState } from '@/lib/adminerShortcut'
 import { useAppMarkPath, useWindowState } from '@/lib/hooks'
 import { backgroundSuitsMode, useThemeSafe } from '@/lib/theme'
 import { cn } from '@/lib/utils'
@@ -18,6 +22,22 @@ export function Titlebar({ onNavigateLogs }: { onNavigateLogs?: (source?: string
   const theme = useThemeSafe()
   const vmPlacement = useVmShortcutPlacement()
   const showVmInTitlebar = vmPlacement === 'titlebar' || vmPlacement === 'both'
+  const adminerShortcut = useAdminerShortcutState()
+  const [openingAdminer, setOpeningAdminer] = useState(false)
+  const showAdminerInTitlebar = adminerShortcut.installed && adminerShortcut.enabled
+
+  async function openAdminerQuick() {
+    if (openingAdminer) return
+    setOpeningAdminer(true)
+    try {
+      await runCommand({ type: 'start_service', id: 'adminer' })
+      await runCommand({ type: 'open_url', url: `http://127.0.0.1:${adminerShortcut.port}/` })
+    } catch {
+      // ignore — Services/Dashboard displays detailed diagnostics if startup fails
+    } finally {
+      setOpeningAdminer(false)
+    }
+  }
   // Translucent acrylic only over a gradient that suits the mode; a mismatched one keeps the solid surface.
   const isGradient =
     theme?.options?.background?.type === 'gradient' &&
@@ -56,6 +76,24 @@ export function Titlebar({ onNavigateLogs }: { onNavigateLogs?: (source?: string
       </span>
       <div data-tauri-drag-region className="min-w-0 flex-1" />
       <div className="flex items-center gap-1.5">
+        {showAdminerInTitlebar && (
+          <button
+            type="button"
+            disabled={openingAdminer}
+            onClick={() => void openAdminerQuick()}
+            title={`Open Adminer (http://127.0.0.1:${adminerShortcut.port}/)`}
+            aria-label="Open Adminer"
+            className="flex h-6 cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border/70 bg-sidebar-accent/35 px-2 text-[11px] font-medium whitespace-nowrap text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground disabled:cursor-wait disabled:opacity-70"
+          >
+            <TechIcon id="adminer" className="size-3.5 shrink-0" />
+            <span className="hidden sm:inline">Adminer</span>
+            {openingAdminer ? (
+              <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+            ) : (
+              <ArrowUpRight className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+            )}
+          </button>
+        )}
         {showVmInTitlebar && isTauri() && (
           <button
             type="button"
