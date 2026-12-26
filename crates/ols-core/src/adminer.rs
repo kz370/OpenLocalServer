@@ -899,6 +899,45 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   text-decoration: none;
 }}
 
+#tables li.ols-row-hidden {{
+  display: none !important;
+}}
+
+/* Pinned HeidiSQL-style sidebar table search (OLS theme only) */
+.ols-sidebar-filter {{
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 2px 0 0;
+}}
+.ols-sidebar-filter input[type="search"] {{
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  height: 28px;
+  padding: 3px 9px;
+  font-size: 12px;
+  border-radius: calc(var(--ols-radius) - 2px);
+  background: var(--ols-input);
+  color: var(--fg);
+  border: 1px solid var(--ols-border);
+}}
+.ols-sidebar-filter input[type="search"].is-active {{
+  border-color: var(--ols-primary);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ols-primary) 35%, transparent);
+}}
+.ols-sidebar-filter .ols-sb-count {{
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ols-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}}
+
 #tables, #logins {{
   list-style: none;
   margin: 0;
@@ -2122,7 +2161,94 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     for (var x = 0; x < tbody.rows.length; x++) {
       if (!isSummaryRow(tbody.rows[x], isCheckable)) initial++;
     }
+    if (/[?&]select=/.test(window.location.search)) {
+      meta.title = 'Filters visible rows on this page (Adminer paginates with LIMIT 50 by default). Use Search above to query all rows in the database.';
+    }
     updateMeta(initial, initial, false);
+  }
+
+  var sidebarFilterInput = null;
+
+  function enhanceSidebarTablesFilter() {
+    var list = document.getElementById('tables');
+    if (!list || list.dataset.olsFilter === '1') return;
+    var items = list.querySelectorAll(':scope > li');
+    if (items.length < 2) return;
+    list.dataset.olsFilter = '1';
+
+    var wrap = document.createElement('div');
+    wrap.className = 'ols-sidebar-filter';
+    wrap.addEventListener('click', STOP);
+
+    var inp = document.createElement('input');
+    inp.type = 'search';
+    inp.placeholder = 'Filter tables… (Alt+T)';
+    inp.setAttribute('aria-label', 'Filter sidebar tables');
+    sidebarFilterInput = inp;
+
+    var countBadge = document.createElement('span');
+    countBadge.className = 'ols-sb-count';
+    countBadge.hidden = true;
+
+    wrap.appendChild(inp);
+    wrap.appendChild(countBadge);
+    list.parentNode.insertBefore(wrap, list);
+
+    var names = null;
+    var vis = null;
+    var raf = 0;
+
+    function buildIndex() {
+      var n = items.length;
+      names = new Array(n);
+      vis = new Uint8Array(n).fill(1);
+      for (var i = 0; i < n; i++) {
+        var links = items[i].querySelectorAll('a, span');
+        var nameEl = links.length > 1 ? links[links.length - 1] : links[0];
+        var label = (nameEl ? nameEl.textContent : items[i].textContent || '').trim();
+        if (nameEl && !nameEl.getAttribute('title') && label) {
+          nameEl.setAttribute('title', label);
+        }
+        names[i] = label.toLowerCase();
+      }
+    }
+
+    function applyFilter() {
+      raf = 0;
+      if (!names) buildIndex();
+      var q = inp.value.trim().toLowerCase();
+      var active = q.length > 0;
+      inp.classList.toggle('is-active', active);
+      var shown = 0;
+      var n = items.length;
+      for (var i = 0; i < n; i++) {
+        var match = !active || names[i].indexOf(q) !== -1;
+        var nv = match ? 1 : 0;
+        if (vis[i] !== nv) {
+          vis[i] = nv;
+          items[i].classList.toggle('ols-row-hidden', !match);
+        }
+        if (match) shown++;
+      }
+      if (active) {
+        countBadge.textContent = shown + '/' + n;
+        countBadge.hidden = false;
+      } else {
+        countBadge.hidden = true;
+      }
+    }
+
+    inp.addEventListener('input', function () {
+      if (!raf) raf = requestAnimationFrame(applyFilter);
+    });
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && inp.value) {
+        e.preventDefault();
+        e.stopPropagation();
+        inp.value = '';
+        if (!raf) raf = requestAnimationFrame(applyFilter);
+      }
+    });
   }
 
   function compactDatabaseChrome() {
@@ -2217,6 +2343,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
 
   function scan() {
     compactDatabaseChrome();
+    enhanceSidebarTablesFilter();
     var tables = document.querySelectorAll('#content table');
     for (var i = 0; i < tables.length; i++) enhanceTable(tables[i]);
 
@@ -2242,6 +2369,10 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       e.preventDefault();
       globalInputs[0].focus();
       globalInputs[0].select();
+    } else if (e.altKey && (e.key === 't' || e.key === 'T' || e.code === 'KeyT') && sidebarFilterInput) {
+      e.preventDefault();
+      sidebarFilterInput.focus();
+      sidebarFilterInput.select();
     }
   });
 
@@ -3507,6 +3638,7 @@ mod tests {
         assert!(!css.contains("display: none"));
         assert!(!css.contains("evil.test"));
         assert!(OLS_TABLE_SEARCH_JS.contains("ols-col-filter"));
+        assert!(OLS_TABLE_SEARCH_JS.contains("ols-sidebar-filter"));
         assert!(!OLS_TABLE_SEARCH_JS.contains("innerHTML"));
     }
 
