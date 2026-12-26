@@ -784,6 +784,10 @@ body {
   .dashboard-service-row:nth-child(odd) {
     border-right: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
   }
+  .dashboard-service-row:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    border-right: none;
+  }
 }
 
 @container dashboard (max-width: 1099px) {
