@@ -2990,6 +2990,163 @@ input[type="submit"][name="truncate"]:hover {{
   font-size: 12px;
 }}
 
+/* Centered modern Login card (OLS theme only) */
+#content:has(.ols-login-card) {{
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 58px 20px 28px;
+}}
+.ols-login-card {{
+  width: 100%;
+  max-width: 440px;
+  padding: 26px 26px 22px;
+  background: var(--ols-card);
+  border: 1px solid var(--ols-border);
+  border-radius: calc(var(--ols-radius) + 6px);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.34);
+}}
+.ols-login-head {{
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}}
+.ols-login-icon {{
+  width: 38px;
+  height: 38px;
+  border-radius: var(--ols-radius);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--ols-primary);
+  background: color-mix(in srgb, var(--ols-primary) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ols-primary) 32%, transparent);
+}}
+.ols-login-icon svg {{
+  width: 19px;
+  height: 19px;
+}}
+#content .ols-login-card h2 {{
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  font-size: 18px;
+  line-height: 1.2;
+}}
+.ols-login-sub {{
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--ols-muted-fg);
+}}
+.ols-login-card .error,
+.ols-login-card .message {{
+  margin: 0 0 14px;
+  font-size: 12.5px;
+}}
+.ols-login-card form {{
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}}
+.ols-login-card table.layout {{
+  width: 100%;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}}
+.ols-login-card table.layout tbody {{
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}}
+.ols-login-card table.layout tr {{
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}}
+.ols-login-card table.layout th,
+.ols-login-card table.layout td {{
+  display: block;
+  width: 100% !important;
+  padding: 0 !important;
+  text-align: left !important;
+  border: none !important;
+  background: transparent !important;
+}}
+.ols-login-card table.layout th {{
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ols-muted-fg);
+}}
+.ols-login-card table.layout input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]),
+.ols-login-card table.layout select {{
+  width: 100%;
+  height: 36px;
+  font-size: 13px;
+  box-sizing: border-box;
+}}
+.ols-server-port-row {{
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  gap: 8px;
+  width: 100%;
+}}
+.ols-server-port-row input.ols-port-input {{
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}}
+.ols-login-card form > p {{
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin: 6px 0 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}}
+.ols-login-card form > p input[type="submit"] {{
+  width: 100%;
+  height: 38px;
+  font-size: 13.5px;
+  font-weight: 650;
+  margin: 0 !important;
+  background: var(--ols-primary) !important;
+  color: var(--ols-primary-fg) !important;
+  border-color: transparent !important;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--ols-primary) 28%, transparent);
+}}
+.ols-login-card form > p input[type="submit"]:hover {{
+  filter: brightness(1.06);
+}}
+.ols-login-card form > p label {{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 !important;
+  font-size: 12px;
+  color: var(--ols-muted-fg);
+  cursor: pointer;
+}}
+
 /* Small screens */
 @media (min-width: 801px) {{
   /* Fit table pages tightly to the viewport so rows scroll inside .scrollable with zero page scroll. */
@@ -5102,8 +5259,118 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     }
   }
 
+  function enhanceLoginPage() {
+    var serverInput = document.querySelector('#content form input[name="auth[server]"]');
+    if (!serverInput) return;
+    var form = serverInput.closest('form');
+    var content = document.getElementById('content');
+    if (!form || !content || content.querySelector('.ols-login-card')) return;
+
+    var card = document.createElement('div');
+    card.className = 'ols-login-card';
+
+    var head = document.createElement('div');
+    head.className = 'ols-login-head';
+    var iconWrap = document.createElement('span');
+    iconWrap.className = 'ols-login-icon';
+    var dbIcon = makeIcon('db');
+    if (dbIcon) iconWrap.appendChild(dbIcon);
+    var textWrap = document.createElement('div');
+    var h2 = document.getElementById('title') || content.querySelector(':scope > h2');
+    if (h2) {
+      h2.textContent = 'Sign in to Adminer';
+      textWrap.appendChild(h2);
+    }
+    var sub = document.createElement('p');
+    sub.className = 'ols-login-sub';
+    sub.textContent = 'Enter your server, port, and database credentials.';
+    textWrap.appendChild(sub);
+    head.appendChild(iconWrap);
+    head.appendChild(textWrap);
+    card.appendChild(head);
+
+    var notices = content.querySelectorAll(':scope > .error, :scope > .message');
+    for (var n = 0; n < notices.length; n++) card.appendChild(notices[n]);
+    card.appendChild(form);
+    content.insertBefore(card, content.firstChild);
+
+    // Split Adminer's single "host:port" input into dedicated Host + Port fields.
+    var driverSelect = form.querySelector('select[name="auth[driver]"]');
+    var defaultPortFor = function (drv) {
+      var d = (drv || '').toLowerCase();
+      if (d === 'pgsql') return '5432';
+      if (d === 'mongo') return '27017';
+      if (d === 'redis') return '6379';
+      if (d === 'mssql') return '1433';
+      return '3306';
+    };
+
+    var row = document.createElement('div');
+    row.className = 'ols-server-port-row';
+    var hostInput = document.createElement('input');
+    hostInput.type = 'text';
+    hostInput.placeholder = '127.0.0.1';
+    hostInput.autocomplete = 'off';
+    hostInput.setAttribute('aria-label', 'Server host');
+
+    var portInput = document.createElement('input');
+    portInput.type = 'text';
+    portInput.inputMode = 'numeric';
+    portInput.maxLength = 5;
+    portInput.className = 'ols-port-input';
+    portInput.autocomplete = 'off';
+    portInput.setAttribute('aria-label', 'Port');
+    portInput.title = 'Database port (e.g. 3315 for MariaDB, 3307 for MySQL, 5432 for PostgreSQL)';
+
+    var splitHostPort = function (raw) {
+      var s = (raw || '').trim();
+      var m = /^(\[[^\]]+\]|[^:]+):(\d{1,5})$/.exec(s);
+      if (m) return { host: m[1], port: m[2] };
+      return { host: s, port: '' };
+    };
+
+    var initial = splitHostPort(serverInput.value);
+    hostInput.value = initial.host;
+    portInput.value = initial.port;
+    portInput.placeholder = defaultPortFor(driverSelect ? driverSelect.value : 'server');
+
+    var syncServerField = function () {
+      var h = hostInput.value.trim();
+      var p = portInput.value.replace(/\D+/g, '').slice(0, 5);
+      if (p !== portInput.value) portInput.value = p;
+      if (p && Number(p) > 65535) {
+        p = '65535';
+        portInput.value = p;
+      }
+      var hostOut = h || (p ? '127.0.0.1' : '');
+      serverInput.value = hostOut ? (p ? hostOut + ':' + p : hostOut) : '';
+    };
+
+    hostInput.addEventListener('input', function () {
+      var parsed = splitHostPort(hostInput.value);
+      if (parsed.port) {
+        hostInput.value = parsed.host;
+        portInput.value = parsed.port;
+      }
+      syncServerField();
+    });
+    portInput.addEventListener('input', syncServerField);
+    if (driverSelect) {
+      driverSelect.addEventListener('change', function () {
+        portInput.placeholder = defaultPortFor(driverSelect.value);
+      });
+    }
+    form.addEventListener('submit', syncServerField);
+
+    serverInput.type = 'hidden';
+    row.appendChild(hostInput);
+    row.appendChild(portInput);
+    serverInput.parentNode.insertBefore(row, serverInput);
+  }
+
   function scan() {
     scrubSensitiveUrl();
+    enhanceLoginPage();
     compactDatabaseChrome();
     ensureViewDataTab();
     ensureQueryTab();
@@ -5199,11 +5466,11 @@ if (
             }}
         }}
         if ($olsDriver !== null) {{
-            $olsServer = (string) $_GET[$olsDriver];
+            $olsServer = trim((string) $_GET[$olsDriver]);
             $olsUser = (string) $_GET['username'];
             $olsLocal = $olsDriver === 'sqlite'
                 || $olsServer === ''
-                || preg_match('/^(127\.0\.0\.1|localhost)(:\d+)?$/i', $olsServer) === 1;
+                || preg_match('/^(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?$/i', $olsServer) === 1;
             if ($olsLocal) {{
                 $olsEnvPw = $olsEngine === 'sqlite' ? false : getenv('OLS_DB_PW_' . strtoupper($olsEngine));
                 $olsPw = is_string($olsEnvPw) ? $olsEnvPw : '';
@@ -5275,14 +5542,14 @@ function adminer_object() {{
         }}
         public function login($login, $password) {{
             $driver = (string) ($_POST['auth']['driver'] ?? '');
-            $server = (string) ($_POST['auth']['server']
+            $server = trim((string) ($_POST['auth']['server']
                 ?? ($_GET['server']
                 ?? ($_GET['pgsql']
                 ?? ($_GET['mongo']
                 ?? ($_GET['redis']
                 ?? ($_GET['elastic']
-                ?? ($_GET['clickhouse'] ?? '')))))));
-            $isLocal = $server === '' || preg_match('/^(127\.0\.0\.1|localhost)(:\d+)?$/i', $server) === 1;
+                ?? ($_GET['clickhouse'] ?? ''))))))));
+            $isLocal = $server === '' || preg_match('/^(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?$/i', $server) === 1;
             if ($password === '' && ($isLocal || $driver === 'sqlite')) {{
                 return true;
             }}
