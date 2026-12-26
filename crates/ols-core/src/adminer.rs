@@ -623,6 +623,11 @@ pub fn render_glassy_css(t: &AdminerThemeTokens) -> String {
     let sticky_cell_bg = "color-mix(in srgb, var(--bg) 95%, var(--fg))";
     let dock_bg = "color-mix(in srgb, var(--bg) 93%, var(--fg))";
     let legend_bg = "color-mix(in srgb, var(--bg) 94%, var(--fg))";
+    let thead_shadow = if t.is_dark {
+        "0 2px 8px rgba(0, 0, 0, 0.28)"
+    } else {
+        "0 2px 8px rgba(15, 23, 42, 0.08)"
+    };
     let logo_variant = if t.is_dark { "dark" } else { "light" };
     let val_char = if t.is_dark { "#6ee7b7" } else { "#047857" };
     let val_date = if t.is_dark { "#93c5fd" } else { "#1d4ed8" };
@@ -1350,7 +1355,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
 }}
 
 /* Glass cards & containers */
-fieldset, #form table.layout, #content table.layout, .scrollable, #content > p.links {{
+fieldset, #content table.layout, .scrollable, #content > p.links {{
   background: var(--ols-card);
   color: var(--ols-card-fg);
   backdrop-filter: blur(16px) saturate(135%);
@@ -1458,6 +1463,10 @@ table.ols-resizable td.ols-filler {{
 table.ols-resizable thead th.ols-filler,
 table.ols-resizable thead td.ols-filler {{
   border-left: none !important;
+}}
+table.ols-filler-hidden .ols-filler,
+table.ols-filler-hidden .ols-filler-col {{
+  display: none;
 }}
 table.ols-resizable thead th,
 table.ols-resizable thead td,
@@ -1772,6 +1781,49 @@ table.layout th, table.layout td {{
   color: var(--ols-destructive);
 }}
 
+/* Full Query tab (?sql=) glass editor card */
+#content #form:not(.ols-inline-sql):has(textarea[name="query"]) {{
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--ols-card);
+  border: 1px solid var(--ols-border);
+  border-radius: var(--ols-radius);
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  box-shadow: {shadow_panel};
+}}
+#content #form:not(.ols-inline-sql):has(textarea[name="query"]) textarea[name="query"] {{
+  width: 100%;
+  min-height: 180px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+}}
+#content #form:not(.ols-inline-sql):has(textarea[name="query"]) > p:has(input[type="submit"]) {{
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}}
+#content #history {{
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}}
+#content #history > div {{
+  padding: 6px 10px;
+  border-radius: calc(var(--ols-radius) - 2px);
+  background: color-mix(in srgb, var(--ols-muted) 65%, transparent);
+  border: 1px solid var(--ols-border);
+}}
+
 thead {{
   position: sticky;
   top: 48px;
@@ -1797,7 +1849,7 @@ thead tr:hover td.hover {{
 thead tr:last-child > th,
 thead tr:last-child > td,
 thead tr:last-child > td.hover {{
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  box-shadow: {thead_shadow};
 }}
 
 /* Fast per-column table search (OLS theme only) */
@@ -2013,6 +2065,28 @@ tbody tr:hover td.hover,
   background: transparent !important;
   border-bottom-width: 0;
 }}
+/* Keep pinned left pen-icon + checkbox column opaque on horizontal scroll so cell text never bleeds behind it */
+tbody td.check.sticky,
+tbody td.hover.check.sticky {{
+  background: {sticky_cell_bg} !important;
+  z-index: 4;
+}}
+.odds tbody tr:nth-child(2n) td.check.sticky,
+.odds tbody tr:nth-child(2n) td.hover.check.sticky,
+tbody tr.odd td.check.sticky,
+tbody tr.odd td.hover.check.sticky {{
+  background: color-mix(in srgb, var(--bg) 92%, var(--fg)) !important;
+}}
+tbody tr:hover td.check.sticky,
+tbody tr:hover td.hover.check.sticky {{
+  background: color-mix(in srgb, var(--bg) 88%, var(--fg)) !important;
+}}
+.js .checkable tbody tr.checked td.check.sticky,
+.js .checkable tbody tr.checked td.hover.check.sticky,
+tr.checked td.check.sticky,
+tr.checked td.hover.check.sticky {{
+  background: color-mix(in srgb, var(--ols-primary) 20%, var(--bg)) !important;
+}}
 
 /* Sticky glass action footer (Selected / Move to another database) */
 .footer {{
@@ -2058,6 +2132,12 @@ tbody tr:hover td.hover,
 .footer fieldset + fieldset {{
   padding-left: 12px;
   border-left: 1px solid color-mix(in srgb, var(--ols-border) 70%, transparent);
+}}
+@media (max-width: 1120px) {{
+  .footer fieldset + fieldset {{
+    padding-left: 0;
+    border-left: none;
+  }}
 }}
 #content .footer legend,
 .footer legend {{
@@ -2343,12 +2423,12 @@ mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 
   filter: brightness(1.06);
 }}
 
-/* Prevent truncation in Limit (50/100/1000) and Text length (100) numeric inputs */
+/* Prevent truncation in Limit (50/100/10000) and Text length (100) numeric inputs */
 input.size,
 input[name="limit"],
 input[name="text_length"] {{
-  width: 78px !important;
-  min-width: 78px !important;
+  width: 72px !important;
+  min-width: 72px !important;
   padding: 4px 8px !important;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -2544,6 +2624,8 @@ input[type="submit"][name="truncate"]:hover {{
   #menu {{
     position: static;
     width: 100%;
+    height: auto;
+    max-height: none;
     overflow: visible;
     border-right: none;
     border-bottom: 1px solid var(--ols-sidebar-border);
@@ -2555,11 +2637,13 @@ input[type="submit"][name="truncate"]:hover {{
   #breadcrumb {{
     position: static;
     left: 0;
-    padding: 0 110px 0 16px;
+    padding: 0 16px;
   }}
   .logout {{
-    top: 8px;
-    right: 12px;
+    position: static;
+    padding: 8px 16px;
+    justify-content: flex-end;
+    border-bottom: 1px solid var(--ols-sidebar-border);
   }}
   #content {{
     margin-left: 0 !important;
@@ -3532,7 +3616,9 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       var scroller = table.parentElement && table.parentElement.classList.contains('scrollable')
         ? table.parentElement.clientWidth
         : 0;
-      table.style.width = Math.max(scroller, total) + 'px';
+      var hideFiller = scroller > 0 && total >= scroller - 2;
+      table.classList.toggle('ols-filler-hidden', hideFiller);
+      table.style.width = (hideFiller ? total : Math.max(scroller, total)) + 'px';
     }
 
     function updateTotalWidth() {
@@ -3544,12 +3630,17 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       var scroller = table.parentElement && table.parentElement.classList.contains('scrollable')
         ? table.parentElement.clientWidth
         : 0;
-      if (total > 0) table.style.width = Math.max(scroller, Math.round(total)) + 'px';
+      if (total > 0) {
+        var rounded = Math.round(total);
+        var hideFiller = scroller > 0 && rounded >= scroller - 2;
+        table.classList.toggle('ols-filler-hidden', hideFiller);
+        table.style.width = (hideFiller ? rounded : Math.max(scroller, rounded)) + 'px';
+      }
     }
 
     function resetAll() {
       saveWidths(storageKey, null);
-      table.classList.remove('ols-cols-fixed');
+      table.classList.remove('ols-cols-fixed', 'ols-filler-hidden');
       table.style.width = '';
       var cg = table.querySelector(':scope > colgroup');
       if (cg) cg.remove();
@@ -3807,7 +3898,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
             } else if (ke.key === 'Enter' && (ke.ctrlKey || ke.metaKey)) {
               ke.preventDefault();
               ke.stopPropagation();
-              form.submit();
+              runBtn.click();
             }
           });
 
@@ -3876,7 +3967,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       pendingEdit = {
         td: td,
         origNodes: clones,
-        origText: (td.textContent || '')
+        initVal: null
       };
     }
 
@@ -3887,6 +3978,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
         pendingEdit = null;
         return;
       }
+      pendingEdit.initVal = typeof ed.value === 'string' ? ed.value : null;
       activeEdit = pendingEdit;
       pendingEdit = null;
       td.classList.add('ols-cell-editing');
@@ -3953,21 +4045,24 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     tbody.addEventListener('keydown', function (e) {
       if (!activeEdit || !activeEdit.td.contains(e.target)) return;
       if (e.isComposing) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
+      if (e.key === 'Escape' || e.key === 'Tab') {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+        }
         discardActiveEdit();
         return;
       }
       var tag = (e.target.tagName || '').toLowerCase();
-      var saveShortcut = tag === 'textarea'
+      var isCtrlS = (e.key === 's' || e.key === 'S') && (e.ctrlKey || e.metaKey);
+      var saveShortcut = isCtrlS || (tag === 'textarea'
         ? (e.key === 'Enter' && (e.ctrlKey || e.metaKey))
-        : (e.key === 'Enter' && !e.shiftKey);
+        : (e.key === 'Enter' && !e.shiftKey));
       if (!saveShortcut) return;
       e.preventDefault();
       e.stopPropagation();
       var ed = editorInside(activeEdit.td);
-      if (ed && (tag === 'input' || tag === 'textarea') && ed.value === activeEdit.origText) {
+      if (ed && activeEdit.initVal !== null && ed.value === activeEdit.initVal) {
         discardActiveEdit();
         return;
       }
