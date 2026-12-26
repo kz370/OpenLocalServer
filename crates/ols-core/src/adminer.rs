@@ -1534,61 +1534,97 @@ th.ols-cell-editing {{
 }}
 .ols-inline-sql {{
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 5px 7px 5px 11px;
   margin: 0;
   background: var(--ols-card);
-  border: 1px solid color-mix(in srgb, var(--ols-primary) 45%, var(--ols-border));
+  border: 1px solid var(--ols-border);
   border-radius: var(--ols-radius);
   backdrop-filter: blur(16px) saturate(135%);
   -webkit-backdrop-filter: blur(16px) saturate(135%);
   box-shadow: {shadow_panel};
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}}
+.ols-inline-sql:focus-within {{
+  border-color: color-mix(in srgb, var(--ols-primary) 70%, var(--ols-border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ols-primary) 18%, transparent), {shadow_panel};
+}}
+.ols-inline-sql > svg.ols-inline-sql-lead {{
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--ols-primary);
+  opacity: 0.85;
 }}
 .ols-inline-sql textarea {{
-  flex: 1 1 320px;
-  min-height: 36px;
-  max-height: 220px;
-  resize: vertical;
+  flex: 1 1 auto;
+  min-width: 180px;
+  height: 30px;
+  min-height: 30px;
+  max-height: 180px;
+  resize: none;
+  overflow-y: auto;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
   font-size: 12.5px;
-  line-height: 1.45;
-  padding: 6px 9px;
+  line-height: 1.5;
+  padding: 5px 2px;
+  color: var(--fg);
 }}
 .ols-inline-sql .ols-inline-sql-actions {{
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+  padding-left: 8px;
+  border-left: 1px solid color-mix(in srgb, var(--ols-border) 70%, transparent);
 }}
 .ols-inline-sql button,
-.ols-inline-sql input[type="submit"],
 .ols-inline-sql a {{
   display: inline-flex;
   align-items: center;
-  height: 30px;
-  padding: 0 12px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1;
   border-radius: calc(var(--ols-radius) - 2px);
   box-sizing: border-box;
   margin: 0 !important;
+  white-space: nowrap;
+  text-decoration: none !important;
 }}
-.ols-inline-sql input[type="submit"] {{
+.ols-inline-sql button svg,
+.ols-inline-sql a svg {{
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}}
+.ols-inline-sql button[type="submit"] {{
   background: var(--ols-primary);
   color: var(--ols-primary-fg);
   border-color: transparent;
+  padding: 0 11px;
+}}
+.ols-inline-sql button[type="submit"]:hover {{
+  background: var(--ols-primary);
+  filter: brightness(1.06);
 }}
 .ols-inline-sql a {{
   background: transparent;
+  border: 1px solid transparent;
   color: var(--ols-muted-fg);
   font-weight: 500;
-  padding: 0 8px;
-  text-decoration: none !important;
+  padding: 0 9px;
 }}
 .ols-inline-sql a:hover {{
   color: var(--ols-primary);
+  border-color: var(--ols-border);
   background: var(--ols-accent);
 }}
 table.ols-resizable thead tr:first-child > th,
@@ -2589,7 +2625,9 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     arrowRight: [['line', { x1: 5, y1: 12, x2: 19, y2: 12 }], ['polyline', { points: '12 5 19 12 12 19' }]],
     check: [['polyline', { points: '20 6 9 17 4 12' }]],
     wrench: [['path', { d: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z' }]],
-    zap: [['polygon', { points: '13 2 3 14 12 14 11 22 21 10 12 10 13 2' }]]
+    zap: [['polygon', { points: '13 2 3 14 12 14 11 22 21 10 12 10 13 2' }]],
+    play: [['polygon', { points: '6 4 20 12 6 20 6 4' }]],
+    x: [['line', { x1: 18, y1: 6, x2: 6, y2: 18' }], ['line', { x1: 6, y1: 6, x2: 18, y2: 18' }]]
   };
 
   function makeIcon(key) {
@@ -3661,12 +3699,26 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
           form.method = 'post';
           form.action = actionUrl;
 
+          var leadIcon = makeIcon('terminal');
+          if (leadIcon) {
+            leadIcon.classList.add('ols-inline-sql-lead');
+            form.appendChild(leadIcon);
+          }
+
           var ta = document.createElement('textarea');
           ta.name = 'query';
-          ta.rows = 2;
+          ta.rows = 1;
           ta.value = (sqlCode.textContent || '').trim();
           ta.setAttribute('aria-label', 'Edit SQL query');
           ta.title = 'Ctrl+Enter to run · Escape to cancel';
+
+          var autoGrow = function () {
+            ta.style.height = '30px';
+            if (ta.scrollHeight > 30) {
+              ta.style.height = Math.min(180, ta.scrollHeight) + 'px';
+            }
+          };
+          ta.addEventListener('input', autoGrow);
 
           var tokenEl = document.querySelector('input[name="token"]');
           if (tokenEl && tokenEl.value) {
@@ -3680,19 +3732,26 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
           var actions = document.createElement('div');
           actions.className = 'ols-inline-sql-actions';
 
-          var runBtn = document.createElement('input');
+          var runBtn = document.createElement('button');
           runBtn.type = 'submit';
-          runBtn.value = 'Run';
           runBtn.title = 'Run query (Ctrl+Enter)';
+          var runIcon = makeIcon('play');
+          if (runIcon) runBtn.appendChild(runIcon);
+          runBtn.appendChild(document.createTextNode('Run'));
 
           var cancelBtn = document.createElement('button');
           cancelBtn.type = 'button';
-          cancelBtn.textContent = 'Cancel';
+          cancelBtn.title = 'Cancel (Esc)';
+          var cancelIcon = makeIcon('x');
+          if (cancelIcon) cancelBtn.appendChild(cancelIcon);
+          cancelBtn.appendChild(document.createTextNode('Cancel'));
 
           var tabLink = document.createElement('a');
           tabLink.href = fullUrl;
-          tabLink.textContent = 'Query tab';
           tabLink.title = 'Open full Query editor';
+          var tabIcon = makeIcon('terminal');
+          if (tabIcon) tabLink.appendChild(tabIcon);
+          tabLink.appendChild(document.createTextNode('Query tab'));
 
           var closeEditor = function () {
             form.remove();
@@ -3720,6 +3779,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
 
           bar.hidden = true;
           bar.parentNode.insertBefore(form, bar.nextSibling);
+          autoGrow();
           ta.focus();
           ta.setSelectionRange(ta.value.length, ta.value.length);
         };
