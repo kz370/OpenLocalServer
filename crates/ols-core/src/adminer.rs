@@ -1494,6 +1494,182 @@ th.ols-cell-editing {{
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ols-primary) 50%, transparent);
 }}
 
+/* Unsaved inline-edit comparison modal (OLS theme only) */
+.ols-modal-backdrop {{
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}}
+.ols-modal {{
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  background: {dock_bg};
+  color: var(--fg);
+  border: 1px solid var(--ols-border);
+  border-radius: calc(var(--ols-radius) + 4px);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}}
+.ols-modal.is-wide {{
+  max-width: 820px;
+}}
+.ols-modal-head {{
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--ols-border);
+}}
+.ols-modal-head svg {{
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--ols-warning);
+}}
+.ols-modal-title {{
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+}}
+.ols-modal-sub {{
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ols-muted-fg);
+}}
+.ols-modal-body {{
+  padding: 14px 18px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}}
+.ols-diff-grid {{
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}}
+@media (max-width: 700px) {{
+  .ols-diff-grid {{
+    grid-template-columns: 1fr;
+  }}
+}}
+.ols-diff-pane {{
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--ols-border);
+  border-radius: var(--ols-radius);
+  background: var(--ols-input);
+  overflow: hidden;
+}}
+.ols-diff-pane.is-prev {{
+  border-color: color-mix(in srgb, var(--ols-destructive) 36%, var(--ols-border));
+}}
+.ols-diff-pane.is-next {{
+  border-color: color-mix(in srgb, var(--ols-primary) 45%, var(--ols-border));
+}}
+.ols-diff-head {{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--ols-border);
+}}
+.ols-diff-pane.is-prev .ols-diff-head {{
+  color: var(--ols-destructive);
+  background: color-mix(in srgb, var(--ols-destructive) 10%, transparent);
+}}
+.ols-diff-pane.is-next .ols-diff-head {{
+  color: var(--ols-primary);
+  background: color-mix(in srgb, var(--ols-primary) 12%, transparent);
+}}
+.ols-diff-meta {{
+  font-size: 10.5px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ols-muted-fg);
+  font-variant-numeric: tabular-nums;
+}}
+.ols-diff-pre {{
+  margin: 0;
+  padding: 10px 12px;
+  min-height: 44px;
+  max-height: 260px;
+  overflow: auto;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--fg);
+  font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}}
+.ols-diff-pre.is-empty {{
+  color: var(--ols-muted-fg);
+  font-style: italic;
+  font-family: inherit;
+}}
+.ols-modal-foot {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--ols-border);
+  background: color-mix(in srgb, var(--ols-muted) 45%, transparent);
+}}
+.ols-modal-foot button {{
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin: 0 !important;
+}}
+.ols-modal-foot button svg {{
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}}
+.ols-modal-foot button.ols-btn-discard:hover {{
+  border-color: color-mix(in srgb, var(--ols-destructive) 65%, transparent);
+  color: var(--ols-destructive);
+}}
+.ols-modal-foot button.ols-btn-save {{
+  background: var(--ols-primary);
+  color: var(--ols-primary-fg);
+  border-color: transparent;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--ols-primary) 24%, transparent);
+}}
+.ols-modal-foot button.ols-btn-save:hover {{
+  background: var(--ols-primary);
+  filter: brightness(1.06);
+}}
+
 /* Inline SQL preview & in-place editor bar on select= pages */
 #content p:has(> code.sql) {{
   display: inline-flex;
@@ -3930,9 +4106,202 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
 
     var activeEdit = null;
     var pendingEdit = null;
+    var modalOpen = false;
 
     function editorInside(td) {
       return td.querySelector('input:not([type="hidden"]), textarea, select');
+    }
+
+    function readEditorValue(ed) {
+      if (!ed) return '';
+      if (ed.type === 'checkbox') return ed.checked ? 'true' : 'false';
+      return typeof ed.value === 'string' ? ed.value : '';
+    }
+
+    function columnLabelFor(td) {
+      var thead = table.tHead;
+      if (!thead || !thead.rows || thead.rows.length === 0) return '';
+      var hr = thead.rows[0];
+      var cell = hr.cells && hr.cells[td.cellIndex];
+      return cleanLabel(cell);
+    }
+
+    function formatCompareValue(raw) {
+      if (raw === null || raw === undefined || raw === '') {
+        return { text: '(empty)', empty: true, meta: '' };
+      }
+      var s = String(raw);
+      var trimmed = s.trim();
+      var isJson = false;
+      if (trimmed.length > 1 && s.length <= 200000 && ((trimmed[0] === '{' && trimmed[trimmed.length - 1] === '}') || (trimmed[0] === '[' && trimmed[trimmed.length - 1] === ']'))) {
+        try {
+          var parsed = JSON.parse(trimmed);
+          s = JSON.stringify(parsed, null, 2);
+          isJson = true;
+        } catch (_e) {
+          // leave raw string as-is
+        }
+      }
+      var parts = [];
+      if (isJson) parts.push('JSON');
+      if (s.length > 80 || isJson) parts.push(s.length.toLocaleString() + ' chars');
+      return { text: s, empty: false, meta: parts.join(' · ') };
+    }
+
+    function hasUnsavedChange() {
+      if (!activeEdit || activeEdit.initVal === null) return false;
+      var ed = editorInside(activeEdit.td);
+      if (!ed) return false;
+      return readEditorValue(ed) !== activeEdit.initVal;
+    }
+
+    function openUnsavedModal(editState, currentVal, onDiscard, onSave) {
+      if (modalOpen) return;
+      modalOpen = true;
+
+      var prevFmt = formatCompareValue(editState.initVal);
+      var nextFmt = formatCompareValue(currentVal);
+      var isLong = prevFmt.text.length > 60 || nextFmt.text.length > 60 || prevFmt.text.indexOf('\n') !== -1 || nextFmt.text.indexOf('\n') !== -1;
+
+      var backdrop = document.createElement('div');
+      backdrop.className = 'ols-modal-backdrop';
+
+      var modal = document.createElement('div');
+      modal.className = 'ols-modal' + (isLong ? ' is-wide' : '');
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      modal.setAttribute('aria-label', 'Unsaved changes');
+
+      var head = document.createElement('div');
+      head.className = 'ols-modal-head';
+      var warnIcon = makeIcon('edit');
+      if (warnIcon) head.appendChild(warnIcon);
+      var headText = document.createElement('div');
+      var title = document.createElement('h3');
+      title.className = 'ols-modal-title';
+      title.textContent = 'Unsaved changes';
+      var sub = document.createElement('p');
+      sub.className = 'ols-modal-sub';
+      sub.textContent = editState.colName
+        ? 'You modified "' + editState.colName + '". Save or discard your edit before leaving this row.'
+        : 'Save or discard your edit before leaving this row.';
+      headText.appendChild(title);
+      headText.appendChild(sub);
+      head.appendChild(headText);
+
+      var body = document.createElement('div');
+      body.className = 'ols-modal-body';
+      var grid = document.createElement('div');
+      grid.className = 'ols-diff-grid';
+
+      var makePane = function (label, cls, fmt) {
+        var pane = document.createElement('div');
+        pane.className = 'ols-diff-pane ' + cls;
+        var ph = document.createElement('div');
+        ph.className = 'ols-diff-head';
+        var pl = document.createElement('span');
+        pl.textContent = label;
+        ph.appendChild(pl);
+        if (fmt.meta) {
+          var pm = document.createElement('span');
+          pm.className = 'ols-diff-meta';
+          pm.textContent = fmt.meta;
+          ph.appendChild(pm);
+        }
+        var pre = document.createElement('pre');
+        pre.className = 'ols-diff-pre' + (fmt.empty ? ' is-empty' : '');
+        pre.textContent = fmt.text;
+        pane.appendChild(ph);
+        pane.appendChild(pre);
+        return pane;
+      };
+
+      grid.appendChild(makePane('Previous', 'is-prev', prevFmt));
+      grid.appendChild(makePane('Your edit', 'is-next', nextFmt));
+      body.appendChild(grid);
+
+      var foot = document.createElement('div');
+      foot.className = 'ols-modal-foot';
+
+      var keepBtn = document.createElement('button');
+      keepBtn.type = 'button';
+      var keepIcon = makeIcon('x');
+      if (keepIcon) keepBtn.appendChild(keepIcon);
+      keepBtn.appendChild(document.createTextNode('Keep editing'));
+
+      var discardBtn = document.createElement('button');
+      discardBtn.type = 'button';
+      discardBtn.className = 'ols-btn-discard';
+      var trashIcon = makeIcon('trash');
+      if (trashIcon) discardBtn.appendChild(trashIcon);
+      discardBtn.appendChild(document.createTextNode('Discard'));
+
+      var saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'ols-btn-save';
+      var saveIcon = makeIcon('save');
+      if (saveIcon) saveBtn.appendChild(saveIcon);
+      saveBtn.appendChild(document.createTextNode('Save'));
+
+      var closeModal = function (refocus) {
+        document.removeEventListener('keydown', onModalKey, true);
+        backdrop.remove();
+        modalOpen = false;
+        if (refocus && activeEdit && activeEdit.td.isConnected) {
+          var ed = editorInside(activeEdit.td);
+          if (ed && ed.focus) ed.focus();
+        }
+      };
+
+      var onModalKey = function (ke) {
+        if (ke.key === 'Escape') {
+          ke.preventDefault();
+          ke.stopPropagation();
+          closeModal(true);
+        } else if ((ke.key === 's' || ke.key === 'S') && (ke.ctrlKey || ke.metaKey)) {
+          ke.preventDefault();
+          ke.stopPropagation();
+          closeModal(false);
+          onSave();
+        } else if (ke.key === 'Enter' && (ke.ctrlKey || ke.metaKey)) {
+          ke.preventDefault();
+          ke.stopPropagation();
+          closeModal(false);
+          onSave();
+        }
+      };
+
+      keepBtn.addEventListener('click', function () { closeModal(true); });
+      discardBtn.addEventListener('click', function () {
+        closeModal(false);
+        onDiscard();
+      });
+      saveBtn.addEventListener('click', function () {
+        closeModal(false);
+        onSave();
+      });
+      backdrop.addEventListener('click', function (be) {
+        if (be.target === backdrop) closeModal(true);
+      });
+      document.addEventListener('keydown', onModalKey, true);
+
+      foot.appendChild(keepBtn);
+      foot.appendChild(discardBtn);
+      foot.appendChild(saveBtn);
+      modal.appendChild(head);
+      modal.appendChild(body);
+      modal.appendChild(foot);
+      backdrop.appendChild(modal);
+      document.body.appendChild(backdrop);
+      saveBtn.focus();
+    }
+
+    function triggerNativeSave() {
+      var saveBtn = document.getElementById('save');
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.click();
+      }
     }
 
     function discardActiveEdit() {
@@ -3954,10 +4323,30 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       }
     }
 
-    function beginSnapshot(td) {
-      if (activeEdit && activeEdit.td !== td) {
-        discardActiveEdit();
+    function requestLeaveEdit(onContinue) {
+      if (!activeEdit) {
+        if (onContinue) onContinue();
+        return;
       }
+      if (!hasUnsavedChange()) {
+        discardActiveEdit();
+        if (onContinue) onContinue();
+        return;
+      }
+      var ed = editorInside(activeEdit.td);
+      var currentVal = readEditorValue(ed);
+      openUnsavedModal(
+        activeEdit,
+        currentVal,
+        function () {
+          discardActiveEdit();
+          if (onContinue) onContinue();
+        },
+        triggerNativeSave
+      );
+    }
+
+    function beginSnapshot(td) {
       if (activeEdit && activeEdit.td === td) return;
       if (editorInside(td)) return;
       var clones = [];
@@ -3967,7 +4356,8 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       pendingEdit = {
         td: td,
         origNodes: clones,
-        initVal: null
+        initVal: null,
+        colName: columnLabelFor(td)
       };
     }
 
@@ -3978,38 +4368,15 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
         pendingEdit = null;
         return;
       }
-      pendingEdit.initVal = typeof ed.value === 'string' ? ed.value : null;
+      pendingEdit.initVal = readEditorValue(ed);
       activeEdit = pendingEdit;
       pendingEdit = null;
       td.classList.add('ols-cell-editing');
       if (ed.focus) ed.focus();
     }
 
-    // Capture phase ensures we discard the previous row's edit and snapshot BEFORE Adminer mutates the cell.
-    tbody.addEventListener('click', function (e) {
-      var target = e.target;
-      if (!target || !target.closest) return;
-      if (activeEdit && activeEdit.td.contains(target)) return;
-      if (!(e.ctrlKey || e.metaKey)) {
-        if (activeEdit) discardActiveEdit();
-        return;
-      }
-      if (target.closest('a, input, textarea, select, button, label, td.hover, td.check, .ols-filler')) return;
-      var td = target.closest('td, th');
-      if (!td || !tbody.contains(td)) return;
+    function openCellEditor(td) {
       beginSnapshot(td);
-      setTimeout(function () { promoteIfOpened(td); }, 0);
-    }, true);
-
-    tbody.addEventListener('dblclick', function (e) {
-      var target = e.target;
-      if (!target || !target.closest) return;
-      if (target.closest('a, input, textarea, select, button, label, td.hover, td.check, .ols-filler')) return;
-      var td = target.closest('td, th');
-      if (!td || !tbody.contains(td)) return;
-      beginSnapshot(td);
-
-      // Defer one tick so Adminer's own dblclick handler gets first chance.
       setTimeout(function () {
         if (editorInside(td)) {
           promoteIfOpened(td);
@@ -4029,28 +4396,91 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
         }));
         setTimeout(function () { promoteIfOpened(td); }, 0);
       }, 0);
+    }
+
+    // Capture phase ensures we check unsaved edits BEFORE Adminer handles row click / link / checkbox.
+    tbody.addEventListener('click', function (e) {
+      if (modalOpen) return;
+      var target = e.target;
+      if (!target || !target.closest) return;
+      if (activeEdit && activeEdit.td.contains(target)) return;
+      if (!(e.ctrlKey || e.metaKey)) {
+        if (activeEdit) {
+          if (hasUnsavedChange()) {
+            e.preventDefault();
+            e.stopPropagation();
+            requestLeaveEdit(null);
+          } else {
+            discardActiveEdit();
+          }
+        }
+        return;
+      }
+      if (target.closest('a, input, textarea, select, button, label, td.hover, td.check, .ols-filler')) return;
+      var td = target.closest('td, th');
+      if (!td || !tbody.contains(td)) return;
+      if (activeEdit && activeEdit.td !== td) {
+        if (hasUnsavedChange()) {
+          e.preventDefault();
+          e.stopPropagation();
+          requestLeaveEdit(function () { openCellEditor(td); });
+          return;
+        }
+        discardActiveEdit();
+      }
+      beginSnapshot(td);
+      setTimeout(function () { promoteIfOpened(td); }, 0);
     }, true);
 
-    // Clicking anywhere outside the active cell & footer discards changes immediately.
+    tbody.addEventListener('dblclick', function (e) {
+      if (modalOpen) return;
+      var target = e.target;
+      if (!target || !target.closest) return;
+      if (target.closest('a, input, textarea, select, button, label, td.hover, td.check, .ols-filler')) return;
+      var td = target.closest('td, th');
+      if (!td || !tbody.contains(td)) return;
+      if (activeEdit && activeEdit.td !== td) {
+        e.preventDefault();
+        e.stopPropagation();
+        requestLeaveEdit(function () { openCellEditor(td); });
+        return;
+      }
+      openCellEditor(td);
+    }, true);
+
+    // Clicking anywhere outside the active cell, modal, & footer prompts if changed (or discards if clean).
     document.addEventListener('click', function (e) {
-      if (!activeEdit) return;
+      if (!activeEdit || modalOpen) return;
       var target = e.target;
       if (!target || !target.closest) return;
       if (activeEdit.td.contains(target)) return;
-      if (target.closest('.footer')) return;
-      discardActiveEdit();
-    });
+      if (target.closest('.footer, .ols-modal-backdrop')) return;
+      if (hasUnsavedChange()) {
+        e.preventDefault();
+        e.stopPropagation();
+        requestLeaveEdit(null);
+      } else {
+        discardActiveEdit();
+      }
+    }, true);
 
-    // Enter saves single-line edits (Ctrl+Enter for textarea); Escape discards immediately.
+    // Enter saves single-line edits (Ctrl+Enter for textarea, Ctrl+S anywhere); Escape/Tab checks unsaved changes.
     tbody.addEventListener('keydown', function (e) {
+      if (modalOpen) return;
       if (!activeEdit || !activeEdit.td.contains(e.target)) return;
       if (e.isComposing) return;
       if (e.key === 'Escape' || e.key === 'Tab') {
-        if (e.key === 'Escape') {
+        if (hasUnsavedChange()) {
           e.preventDefault();
           e.stopPropagation();
+          requestLeaveEdit(null);
+        } else {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+          discardActiveEdit();
         }
-        discardActiveEdit();
         return;
       }
       var tag = (e.target.tagName || '').toLowerCase();
@@ -4061,16 +4491,11 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       if (!saveShortcut) return;
       e.preventDefault();
       e.stopPropagation();
-      var ed = editorInside(activeEdit.td);
-      if (ed && activeEdit.initVal !== null && ed.value === activeEdit.initVal) {
+      if (!hasUnsavedChange()) {
         discardActiveEdit();
         return;
       }
-      var saveBtn = document.getElementById('save');
-      if (saveBtn) {
-        saveBtn.disabled = false;
-        saveBtn.click();
-      }
+      triggerNativeSave();
     }, true);
   }
 
