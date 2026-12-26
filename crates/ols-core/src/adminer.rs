@@ -572,20 +572,46 @@ impl AdminerThemeTokens {
     }
 }
 
-/// Renders a modern glassy Adminer stylesheet derived from the active OLS theme tokens.
+/// Renders a modern, high-contrast glassy Adminer stylesheet derived from the active OLS theme tokens.
+/// Explicitly overrides Adminer 6's `default.css` and `dark.css` layout, blue palette, sticky bars,
+/// and `#lang`/`#menu` positioning so text stays crisp and elements never overlap.
 pub fn render_glassy_css(t: &AdminerThemeTokens) -> String {
     let scheme = if t.is_dark { "dark" } else { "light" };
     let glow_a = if t.is_dark { "0.14" } else { "0.10" };
     let glow_b = if t.is_dark { "0.08" } else { "0.06" };
     let table_stripe = if t.is_dark {
-        "rgba(255, 255, 255, 0.025)"
+        "rgba(255, 255, 255, 0.03)"
     } else {
-        "rgba(15, 23, 42, 0.025)"
+        "rgba(15, 23, 42, 0.03)"
+    };
+    let row_hover = if t.is_dark {
+        "rgba(255, 255, 255, 0.07)"
+    } else {
+        "rgba(15, 23, 42, 0.06)"
+    };
+    let row_checked = "color-mix(in srgb, var(--ols-primary) 16%, transparent)";
+    let thead_bg = "color-mix(in srgb, var(--bg) 82%, var(--ols-muted))";
+    let sticky_cell_bg = "color-mix(in srgb, var(--bg) 78%, var(--ols-card))";
+    let dock_bg = "color-mix(in srgb, var(--bg) 86%, var(--ols-card))";
+    let legend_bg = "color-mix(in srgb, var(--bg) 90%, var(--ols-card))";
+    let val_char = if t.is_dark { "#6ee7b7" } else { "#047857" };
+    let val_date = if t.is_dark { "#93c5fd" } else { "#1d4ed8" };
+    let val_enum = if t.is_dark { "#fcd34d" } else { "#b45309" };
+    let val_bin = if t.is_dark { "#fca5a5" } else { "#b91c1c" };
+    let mark_bg = if t.is_dark {
+        "rgba(250, 204, 21, 0.22)"
+    } else {
+        "rgba(250, 204, 21, 0.35)"
     };
     let shadow_panel = if t.is_dark {
-        "0 12px 36px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05)"
+        "0 10px 30px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06)"
     } else {
-        "0 10px 30px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7)"
+        "0 8px 24px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.78)"
+    };
+    let jush_block = if t.is_dark {
+        "--text-color:#e2e8f0;--bg-color:rgba(15,23,42,0.55);--border-color:var(--ols-border);--php-color:#fde68a;--string-color:#6ee7b7;--string-plain-color:#86efac;--keyword-color:#93c5fd;--identifier-color:#fca5a5;--value-color:#d8b4fe;--number-color:#5eead4;--attribute-color:#67e8f9;--js-bg-color:rgba(30,58,138,0.28);--css-bg-color:rgba(113,63,18,0.28);--php-bg-color:rgba(124,45,18,0.28);--php-sql-bg-color:rgba(113,63,18,0.28);--mark-bg-color:rgba(250,204,21,0.25);"
+    } else {
+        "--text-color:#0f172a;--bg-color:rgba(241,245,249,0.8);--border-color:var(--ols-border);--php-color:#7c2d12;--string-color:#047857;--string-plain-color:#15803d;--keyword-color:#1d4ed8;--identifier-color:#b91c1c;--value-color:#7e22ce;--number-color:#0f766e;--attribute-color:#0e7490;--js-bg-color:#eef2ff;--css-bg-color:#fef9c3;--php-bg-color:#fff1f2;--php-sql-bg-color:#fef3c7;--mark-bg-color:rgba(250,204,21,0.35);"
     };
     format!(
         r#"/* Adminer design ols-glassy */
@@ -593,6 +619,8 @@ pub fn render_glassy_css(t: &AdminerThemeTokens) -> String {
   color-scheme: {scheme};
   --bg: {bg};
   --fg: {fg};
+  --dim: {muted};
+  --lit: {accent};
   --ols-card: {card};
   --ols-card-fg: {card_fg};
   --ols-popover: {popover};
@@ -618,13 +646,14 @@ pub fn render_glassy_css(t: &AdminerThemeTokens) -> String {
 
 html, body {{
   min-height: 100%;
+  min-width: 0;
   margin: 0;
   color: var(--fg);
   background-color: var(--bg);
   background-image:
-    radial-gradient(60rem 36rem at 8% -8%, color-mix(in srgb, var(--ols-primary) 18%, transparent), transparent 62%),
-    radial-gradient(50rem 32rem at 92% 0%, color-mix(in srgb, var(--ols-muted-fg) 14%, transparent), transparent 60%),
-    radial-gradient(46rem 28rem at 55% 100%, color-mix(in srgb, var(--ols-primary) 10%, transparent), transparent 64%);
+    radial-gradient(56rem 34rem at 10% -10%, color-mix(in srgb, var(--ols-primary) 13%, transparent), transparent 62%),
+    radial-gradient(48rem 30rem at 92% 0%, color-mix(in srgb, var(--ols-muted-fg) 10%, transparent), transparent 60%),
+    radial-gradient(44rem 26rem at 52% 100%, color-mix(in srgb, var(--ols-primary) 7%, transparent), transparent 64%);
   background-attachment: fixed;
   font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   font-size: 13.5px;
@@ -639,21 +668,55 @@ a, a:link, a:visited {{
   transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
 }}
 a:hover, a:focus-visible {{
+  color: var(--ols-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  opacity: 0.92;
+}}
+button.link {{
+  color: var(--ols-primary);
+  background: none;
+  border: none;
+  padding: 0;
+}}
+button.link:hover {{ color: var(--fg); }}
+
+/* Reset Adminer dark.css inverted blue icon boxes */
+.icon {{
+  filter: none;
+  background-color: var(--ols-muted);
+  border: 1px solid var(--ols-border);
+  border-radius: 4px;
+}}
+.icon:hover {{
+  background-color: var(--ols-accent);
+}}
+
+/* Subtle doc link icons inside headers */
+a.jush-help, thead th a[href*="doc"], thead th a[href*="dev.mysql.com"], thead th a[href*="mariadb.com"], thead th a[href*="postgresql.org"], thead th a[href*="sqlite.org"] {{
+  opacity: 0.45;
+  font-size: 10px;
+  margin-inline-start: 4px;
+  vertical-align: middle;
+  filter: grayscale(1);
+}}
+a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.com"]:hover, thead th a[href*="mariadb.com"]:hover, thead th a[href*="postgresql.org"]:hover, thead th a[href*="sqlite.org"]:hover {{
+  opacity: 0.95;
+  filter: none;
   text-decoration: none;
-  opacity: 0.9;
 }}
 
 /* Scrollbars */
 ::-webkit-scrollbar {{ width: 9px; height: 9px; }}
 ::-webkit-scrollbar-track {{ background: transparent; }}
 ::-webkit-scrollbar-thumb {{
-  background: color-mix(in srgb, var(--ols-muted-fg) 35%, transparent);
+  background: color-mix(in srgb, var(--ols-muted-fg) 32%, transparent);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: content-box;
 }}
 ::-webkit-scrollbar-thumb:hover {{
-  background: color-mix(in srgb, var(--ols-muted-fg) 55%, transparent);
+  background: color-mix(in srgb, var(--ols-muted-fg) 54%, transparent);
   background-clip: content-box;
 }}
 
@@ -665,161 +728,344 @@ a:hover, a:focus-visible {{
   left: 0;
   width: 248px;
   margin: 0;
-  padding: 16px 12px 24px;
+  padding: 14px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   overflow-y: auto;
+  overflow-x: hidden;
   color: var(--fg);
   background: var(--ols-sidebar);
-  backdrop-filter: blur(20px) saturate(145%);
-  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
   border-right: 1px solid var(--ols-sidebar-border);
   box-shadow: 4px 0 28px rgba(0, 0, 0, {glow_a});
   z-index: 20;
 }}
 
-#menu h1 {{
-  margin: 0 0 12px;
-  padding: 10px 12px;
-  border-radius: var(--ols-radius);
-  background: color-mix(in srgb, var(--ols-card) 85%, transparent);
-  border: 1px solid var(--ols-border);
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+#menu > form {{
+  flex-shrink: 0;
+}}
+
+#menu > form:has(#lang) {{
+  order: 99;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--ols-sidebar-border);
+}}
+
+/* Keep language selector inside sidebar flow so it never overlaps h1 or breadcrumb */
+#lang {{
+  position: static !important;
+  inset: auto !important;
+  margin: 0;
+  padding: 2px 2px 0;
+  font-size: 11.5px;
+  color: var(--ols-muted-fg);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}}
+#lang label {{
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}}
+#lang select {{
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 4px 8px;
+  font-size: 12px;
 }}
 
-#menu h1 a {{
+#menu h1 {{
+  flex-shrink: 0;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--ols-radius);
+  background: var(--ols-card);
+  border: 1px solid var(--ols-border);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+}}
+
+/* Keeps Adminer's official name/logo/version intact while indicating the OLS theme */
+#menu h1::after {{
+  content: "OLS theme";
+  display: inline-flex;
+  align-items: center;
+  flex-basis: auto;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  padding: 3px 8px 3px 23px;
+  border-radius: 999px;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--ols-primary) 16%, transparent) url("ols-logo.png") 6px center / 13px 13px no-repeat;
+  border: 1px solid color-mix(in srgb, var(--ols-primary) 38%, transparent);
+}}
+
+#menu::after {{
+  content: "Adminer · styled by OpenLocalServer";
+  order: 100;
+  font-size: 10.5px;
+  color: var(--ols-muted-fg);
+  text-align: center;
+  padding: 4px 2px 2px;
+  opacity: 0.85;
+}}
+
+#menu h1 a, #h1 {{
   color: var(--fg) !important;
   background: none !important;
+  font-style: normal;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }}
 
-#menu .version {{
+#menu .version, .version {{
   font-size: 11px;
   font-weight: 500;
   color: var(--ols-muted-fg);
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: 999px;
   background: var(--ols-muted);
+  border: 1px solid var(--ols-border);
+  white-space: nowrap;
 }}
 
-#menu p, #menu .links {{
-  margin: 8px 0;
+#menu p, #menu .links, #dbs, #logins, #tables {{
+  margin: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--ols-sidebar-border);
 }}
 
-#dbs, #tables, #logins {{
-  margin: 10px 0;
-  padding: 0;
+#menu a, #tables a, #tables span, #logins a {{
+  background: transparent !important;
 }}
 
-#tables {{
+#dbs label {{
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--ols-muted-fg);
+}}
+#dbs select {{
+  width: 100%;
+}}
+
+#menu p.links {{
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 0;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--ols-sidebar-border);
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}}
+#menu p.links a {{
+  margin: 0;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg);
+  border-radius: calc(var(--ols-radius) - 2px);
+}}
+#menu p.links a:hover, #menu p.links a.active {{
+  background: var(--ols-accent) !important;
+  color: var(--ols-primary);
+  text-decoration: none;
+}}
+
+#tables, #logins {{
   list-style: none;
+  border-bottom: none;
+  padding: 4px 0 8px;
+  white-space: normal;
+  overflow: visible;
 }}
 
-#tables li {{
-  margin: 2px 0;
+#tables li, #logins li {{
+  margin: 1px 0;
   padding: 0;
   border-radius: calc(var(--ols-radius) - 2px);
   display: flex;
   align-items: center;
+  gap: 2px;
 }}
 
-#tables li a {{
+#tables li a, #logins li a {{
   display: block;
-  padding: 5px 10px;
+  padding: 4px 8px;
   border-radius: calc(var(--ols-radius) - 2px);
-  color: var(--ols-muted-fg);
-  font-size: 12.5px;
-  font-weight: 500;
-}}
-
-#tables li a:hover, #tables li a.active {{
   color: var(--fg);
-  background: var(--ols-accent);
-}}
-
-#tables li a.active {{
-  color: var(--ols-primary);
-  box-shadow: inset 2px 0 0 var(--ols-primary);
+  font-size: 12.5px;
+  font-weight: 450;
+  text-decoration: none;
 }}
 
 #tables li a.select {{
   flex: 0 0 auto;
-  padding: 5px 6px;
-  opacity: 0.7;
+  padding: 4px 6px;
+  font-size: 11px;
+  color: var(--ols-muted-fg);
 }}
 
-#tables li a.structure, #tables li a:last-child {{
+#tables li a.structure, #tables li a:last-child, #logins li a {{
   flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }}
 
+#tables li:hover, #logins li:hover {{
+  background: var(--ols-accent);
+}}
+#tables li a:hover, #logins li a:hover {{
+  color: var(--fg);
+  text-decoration: none;
+}}
+#tables li a.active, #menu .active {{
+  color: var(--ols-primary) !important;
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--ols-primary);
+}}
+
 /* Main content area */
 #content {{
   margin: 0 0 0 248px;
-  padding: 58px 28px 40px;
+  padding: 64px 24px 56px;
   min-height: 100vh;
+  min-width: 0;
   background: transparent;
 }}
 
-/* Login screen (no sidebar) */
-body.ltr:not(:has(#menu)) #content,
-body:has(#form table.layout) #content {{
-  margin-left: 248px;
-}}
-
-/* Sticky glass breadcrumb bar */
+/* Top glass breadcrumb bar + logout button */
 #breadcrumb {{
   position: fixed;
   top: 0;
   left: 248px;
   right: 0;
-  height: 46px;
+  height: 48px;
   margin: 0;
-  padding: 0 28px;
+  padding: 0 120px 0 24px;
   display: flex;
   align-items: center;
   gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
   font-size: 12.5px;
   color: var(--ols-muted-fg);
   background: var(--ols-sidebar);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
   border-bottom: 1px solid var(--ols-sidebar-border);
   z-index: 15;
 }}
-
 #breadcrumb a {{
   color: var(--fg);
   font-weight: 500;
 }}
-
-#lang {{
-  position: fixed;
-  top: 7px;
-  right: 18px;
-  left: auto;
-  margin: 0;
-  padding: 0;
-  font-size: 11.5px;
-  color: var(--ols-muted-fg);
-  z-index: 25;
+#breadcrumb a:hover {{
+  color: var(--ols-primary);
 }}
 
+#jump.fixed {{
+  position: static;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+}}
+#jump input[type="search"] {{
+  width: 11rem;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--ols-input);
+  border: 1px solid var(--ols-border);
+  color: var(--fg);
+  font-size: 12px;
+}}
+#jump-list {{
+  background: var(--ols-popover);
+  border: 1px solid var(--ols-border);
+  border-radius: var(--ols-radius);
+  box-shadow: {shadow_panel};
+  backdrop-filter: blur(20px);
+  color: var(--fg);
+  z-index: 40;
+}}
+#jump-list .current {{
+  background: var(--ols-accent);
+}}
+#jump-list li > small {{
+  color: var(--ols-muted-fg);
+}}
+
+.logout {{
+  position: fixed;
+  top: 8px;
+  right: 16px;
+  margin: 0;
+  padding: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 25;
+  font-size: 12px;
+  color: var(--ols-muted-fg);
+}}
+.logout input[type="submit"] {{
+  padding: 5px 12px;
+  font-size: 12px;
+  background: var(--ols-secondary) !important;
+  color: var(--ols-secondary-fg) !important;
+  border: 1px solid var(--ols-border) !important;
+  box-shadow: none !important;
+}}
+.logout input[type="submit"]:hover {{
+  border-color: color-mix(in srgb, var(--ols-primary) 55%, var(--ols-border)) !important;
+}}
+
+/* Page headings — override Adminer dark.css blue #3c678d banner */
 #content h2 {{
-  margin: 0 0 16px;
-  font-size: 20px;
+  margin: 0 0 14px;
+  margin-inline-start: 0;
+  padding: 13px 18px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--fg);
+  background: var(--ols-card);
+  border: 1px solid var(--ols-border);
+  border-left: 3px solid var(--ols-primary);
+  border-radius: var(--ols-radius);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  box-shadow: {shadow_panel};
 }}
 
 #content h3 {{
-  margin: 20px 0 10px;
-  font-size: 14px;
+  margin: 18px 0 8px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--fg);
 }}
@@ -836,41 +1082,67 @@ fieldset, #form table.layout, .scrollable, #content > p.links {{
 }}
 
 fieldset {{
-  margin: 12px 0;
-  padding: 12px 14px;
+  display: inline-block;
+  vertical-align: top;
+  margin: 10px 8px 0 0;
+  padding: 10px 14px 12px;
+  border-color: var(--ols-border);
 }}
 
 legend {{
-  padding: 0 6px;
-  font-size: 12px;
+  padding: 1px 7px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--ols-muted-fg);
+  background: {legend_bg};
+  border-radius: 4px;
+}}
+legend a.toggle {{
+  color: var(--fg);
 }}
 
-#content > p.links, p.links {{
+#content > p.links, #content p.links {{
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  margin: 6px 0 14px;
+  gap: 4px;
+  padding: 5px 8px;
+  margin: 4px 0 12px;
 }}
 
-p.links a {{
-  padding: 4px 10px;
+#content p.links a {{
+  margin: 0;
+  padding: 5px 10px;
   border-radius: calc(var(--ols-radius) - 2px);
   color: var(--fg);
   font-size: 12.5px;
   font-weight: 500;
+  text-decoration: none;
 }}
-
-p.links a:hover, p.links a.active {{
+#content p.links a:hover, #content p.links a.active {{
   background: var(--ols-accent);
   color: var(--ols-primary);
 }}
 
-/* Data tables */
+/* Scrollable table wrapper */
+.scrollable {{
+  margin: 12px 0 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: visible;
+}}
+.scrollable > table {{
+  width: 100%;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}}
+
+/* Data tables — override all Adminer dark.css blue rows & borders */
 table {{
+  margin: 12px 0 0;
   border-collapse: separate;
   border-spacing: 0;
   color: var(--ols-card-fg);
@@ -880,48 +1152,169 @@ table {{
   overflow: hidden;
   box-shadow: {shadow_panel};
 }}
-
-table.layout {{
-  padding: 14px 18px;
+table, td, th, .column {{
+  border-color: var(--ols-border);
 }}
 
+table.layout {{
+  padding: 12px 16px;
+}}
 table.layout th, table.layout td {{
   border: none !important;
   background: transparent !important;
   padding: 6px 10px;
 }}
 
-thead th, thead td, th {{
-  background: color-mix(in srgb, var(--ols-muted) 92%, transparent);
+thead {{
+  position: sticky;
+  top: 48px;
+  z-index: 5;
+}}
+thead th, thead td {{
+  background: {thead_bg};
   color: var(--ols-muted-fg);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  border: none;
   border-bottom: 1px solid var(--ols-border);
-  padding: 8px 10px;
+  padding: 9px 12px;
   text-align: left;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}}
+thead th a, thead td a {{
+  color: var(--fg) !important;
+  font-weight: 600;
+  text-decoration: none;
+}}
+thead th a:hover, thead td a:hover {{
+  color: var(--ols-primary) !important;
 }}
 
-td {{
-  padding: 7px 10px;
-  border-bottom: 1px solid color-mix(in srgb, var(--ols-border) 65%, transparent);
-  border-right: none;
-  border-left: none;
+td, tbody th {{
+  padding: 7px 12px;
+  border-width: 0 0 1px 0;
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--ols-border) 62%, transparent);
+  background: transparent;
+  color: var(--ols-card-fg);
+}}
+table > :first-child > :first-child > td,
+table > :first-child > :first-child > th {{
+  border-top-width: 0;
+}}
+td:first-child, th:first-child {{
+  border-inline-start-width: 0;
+}}
+
+tbody th, th.sticky {{
+  background: {sticky_cell_bg};
+  color: var(--fg);
+  font-weight: 500;
+}}
+
+.odds tbody tr,
+.odds tbody tr td,
+.odds tbody tr th {{
   background: transparent;
 }}
-
-tbody tr:last-child td {{
-  border-bottom: none;
-}}
-
+.odds tbody tr:nth-child(2n),
+.odds tbody tr:nth-child(2n) td,
+.odds tbody tr:nth-child(2n) th,
 tbody tr.odd td {{
   background: {table_stripe};
 }}
-
-tbody tr:hover td, tr.checked td {{
-  background: var(--ols-accent) !important;
+tbody tr:last-child td,
+tbody tr:last-child th {{
+  border-bottom-width: 0;
 }}
+
+tbody tr:hover td,
+tbody tr:hover th,
+#edit-fields tbody tr:hover td,
+#edit-fields tbody tr:hover th {{
+  background: {row_hover} !important;
+}}
+
+.js .checkable .checked td,
+.js .checkable .checked th,
+.js .checkable .checked:hover td,
+.js .checkable .checked:hover th,
+tr.checked td {{
+  background: {row_checked} !important;
+  color: var(--fg) !important;
+}}
+.js .checkable .checked a {{
+  color: var(--ols-primary) !important;
+}}
+
+td.hover,
+tr:hover td.hover,
+.js .checkable .checked td.hover {{
+  background: transparent !important;
+  border-bottom-width: 0;
+}}
+
+/* Sticky glass action footer (Selected / Move to another database) */
+.footer {{
+  position: sticky;
+  bottom: 10px;
+  z-index: 6;
+  margin: 16px 0 0;
+  margin-inline-end: 0;
+  padding: 0;
+  box-shadow: none;
+  background: transparent;
+}}
+.footer > div {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 20px;
+  padding: 10px 14px;
+  background: {dock_bg};
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid var(--ols-border);
+  border-radius: var(--ols-radius);
+  box-shadow: {shadow_panel};
+}}
+.footer fieldset {{
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}}
+.footer legend {{
+  padding: 0;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ols-muted-fg);
+}}
+.footer fieldset > div {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}}
+
+/* Value type colors with readable contrast */
+.char {{ color: {val_char}; }}
+.date {{ color: {val_date}; }}
+.enum {{ color: {val_enum}; }}
+.binary {{ color: {val_bin}; }}
+.time {{ color: var(--ols-muted-fg); }}
+mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 3px; }}
+:target {{ background: var(--ols-accent); color: var(--fg); }}
 
 /* Inputs, selects, textareas */
 input, select, textarea {{
@@ -929,13 +1322,16 @@ input, select, textarea {{
   background: var(--ols-input);
   border: 1px solid var(--ols-border);
   border-radius: calc(var(--ols-radius) - 2px);
-  padding: 6px 9px;
+  padding: 5px 9px;
   font-family: inherit;
   font-size: 12.5px;
   outline: none;
   transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
 }}
-
+input[type="checkbox"], input[type="radio"] {{
+  accent-color: var(--ols-primary);
+  cursor: pointer;
+}}
 input:focus, select:focus, textarea:focus {{
   border-color: var(--ols-primary);
   box-shadow: 0 0 0 2px var(--ols-ring);
@@ -944,7 +1340,6 @@ input:focus, select:focus, textarea:focus {{
 textarea, code, pre, .jush {{
   font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
 }}
-
 pre, code {{
   background: var(--ols-muted);
   border: 1px solid var(--ols-border);
@@ -952,75 +1347,101 @@ pre, code {{
   padding: 2px 6px;
   color: var(--fg);
 }}
-
 pre {{
   padding: 10px 12px;
   overflow: auto;
 }}
+pre.jush {{
+  background: var(--ols-card);
+}}
+.jush {{{jush_block}}}
 
-/* Primary buttons */
+/* Buttons — calm secondary glass by default, primary only on explicit primary actions */
 input[type="submit"], button {{
   cursor: pointer;
-  padding: 6px 14px;
+  padding: 6px 12px;
   border-radius: calc(var(--ols-radius) - 2px);
   border: 1px solid var(--ols-border);
   background: var(--ols-secondary);
   color: var(--ols-secondary-fg);
-  font-weight: 600;
+  font-weight: 550;
   font-size: 12.5px;
-  transition: transform 90ms ease, filter 120ms ease, background-color 120ms ease;
+  transition: transform 90ms ease, border-color 120ms ease, background-color 120ms ease;
+}}
+input[type="submit"]:hover, button:hover {{
+  border-color: color-mix(in srgb, var(--ols-primary) 50%, var(--ols-border));
+  background: var(--ols-accent);
+}}
+input[type="submit"]:active, button:active {{
+  transform: translateY(1px);
 }}
 
-input[type="submit"]:first-of-type,
 input[type="submit"].default,
-#form input[type="submit"] {{
+#form table.layout input[type="submit"],
+.sql-footer input[type="submit"],
+input[type="submit"][name="search"] {{
   background: var(--ols-primary);
   color: var(--ols-primary-fg);
   border-color: transparent;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--ols-primary) 26%, transparent);
+  font-weight: 600;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--ols-primary) 24%, transparent);
 }}
-
-input[type="submit"]:hover, button:hover {{
+input[type="submit"].default:hover,
+#form table.layout input[type="submit"]:hover,
+.sql-footer input[type="submit"]:hover,
+input[type="submit"][name="search"]:hover {{
+  background: var(--ols-primary);
   filter: brightness(1.06);
 }}
 
-input[type="submit"]:active, button:active {{
-  transform: translateY(1px);
+input[type="submit"][name="drop"]:hover,
+input[type="submit"][name="truncate"]:hover {{
+  border-color: color-mix(in srgb, var(--ols-destructive) 65%, transparent);
+  color: var(--ols-destructive);
 }}
 
 /* Status messages */
 .message {{
   padding: 10px 14px;
   border-radius: var(--ols-radius);
-  background: color-mix(in srgb, var(--ols-success) 14%, var(--ols-card));
+  background: color-mix(in srgb, var(--ols-success) 13%, var(--ols-card));
   border: 1px solid color-mix(in srgb, var(--ols-success) 40%, transparent);
   color: var(--fg);
   backdrop-filter: blur(12px);
 }}
-
 .error {{
   padding: 10px 14px;
   border-radius: var(--ols-radius);
-  background: color-mix(in srgb, var(--ols-destructive) 14%, var(--ols-card));
+  background: color-mix(in srgb, var(--ols-destructive) 13%, var(--ols-card));
   border: 1px solid color-mix(in srgb, var(--ols-destructive) 42%, transparent);
   color: var(--fg);
   backdrop-filter: blur(12px);
 }}
+.error b, .error pre code, .message table {{
+  background: transparent;
+  color: var(--fg);
+}}
 
-#foot, .logout {{
+#help {{
+  background: var(--ols-popover);
+  border: 1px solid var(--ols-border);
+  border-radius: calc(var(--ols-radius) - 2px);
+  color: var(--fg);
+  box-shadow: {shadow_panel};
+}}
+.column {{
+  background: var(--ols-popover);
+  color: var(--fg);
+  border-color: var(--ols-border);
+}}
+
+#foot {{
   color: var(--ols-muted-fg);
   font-size: 12px;
 }}
 
-.logout input[type="submit"] {{
-  background: var(--ols-secondary) !important;
-  color: var(--ols-secondary-fg) !important;
-  border-color: var(--ols-border) !important;
-  box-shadow: none !important;
-}}
-
 /* Small screens */
-@media (max-width: 768px) {{
+@media (max-width: 800px) {{
   #menu {{
     position: static;
     width: 100%;
@@ -1031,11 +1452,18 @@ input[type="submit"]:active, button:active {{
   #breadcrumb {{
     position: static;
     left: 0;
-    padding: 0 16px;
+    padding: 0 110px 0 16px;
   }}
-  #content, body.ltr:not(:has(#menu)) #content, body:has(#form table.layout) #content {{
-    margin-left: 0;
-    padding: 16px;
+  .logout {{
+    top: 8px;
+    right: 12px;
+  }}
+  #content {{
+    margin-left: 0 !important;
+    padding: 16px 16px 40px;
+  }}
+  thead {{
+    top: 0;
   }}
 }}
 "#,
@@ -1142,7 +1570,9 @@ function adminer_object() {{
             $olsCss = __DIR__ . '/ols-glassy.css';
             if (is_file($olsCss)) {{
                 $hash = crc32((string) file_get_contents($olsCss));
-                $res['ols-glassy.css?v=' . $hash] = '';
+                // Returning 'light' prevents Adminer from loading its built-in blue dark.css;
+                // ols-glassy.css sets color-scheme explicitly from the active OLS theme.
+                $res['ols-glassy.css?v=' . $hash] = 'light';
             }}
             return $res;
         }}
@@ -2026,7 +2456,9 @@ impl Inner {
     }
 
     fn sync_adminer_theme_css(&self, serve_dir: &Path) {
+        const OLS_LOGO_PNG: &[u8] = include_bytes!("../../../src-tauri/icons/32x32.png");
         let css_path = serve_dir.join("ols-glassy.css");
+        let logo_path = serve_dir.join("ols-logo.png");
         let theme_choice = self
             .settings
             .lock()
@@ -2037,6 +2469,7 @@ impl Inner {
             .to_string();
         if theme_choice.eq_ignore_ascii_case("classic") {
             let _ = std::fs::remove_file(&css_path);
+            let _ = std::fs::remove_file(&logo_path);
             return;
         }
         let tokens = self
@@ -2046,6 +2479,7 @@ impl Inner {
             .get("adminer.theme_tokens")
             .map(AdminerThemeTokens::from_json)
             .unwrap_or_default();
+        let _ = std::fs::write(&logo_path, OLS_LOGO_PNG);
         let _ = std::fs::write(&css_path, render_glassy_css(&tokens));
     }
 
@@ -2278,6 +2712,9 @@ mod tests {
         assert!(css.contains("/* Adminer design ols-glassy */"));
         assert!(css.contains("--bg: #0A1020;"));
         assert!(css.contains("backdrop-filter: blur("));
+        assert!(css.contains("content: \"OLS theme\";"));
+        assert!(css.contains("ols-logo.png"));
+        assert!(css.contains("Adminer · styled by OpenLocalServer"));
         assert!(!css.contains("display: none"));
         assert!(!css.contains("evil.test"));
     }
