@@ -38,6 +38,30 @@ pub struct DevDriveInfo {
     pub is_dev_drive: bool,
 }
 
+#[cfg(windows)]
+fn has_reparse_point_in_chain(path: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+    let mut cur = path;
+    loop {
+        if let Ok(meta) = std::fs::symlink_metadata(cur) {
+            if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                return true;
+            }
+        }
+        match cur.parent() {
+            Some(parent) if parent != cur => cur = parent,
+            _ => break,
+        }
+    }
+    false
+}
+
+#[cfg(not(windows))]
+fn has_reparse_point_in_chain(_path: &Path) -> bool {
+    false
+}
+
 /// Same rules as the helper's check (the helper keeps its own copy because it must not trust
 /// the caller). A local drive path to an existing folder, no characters that could break out
 /// of a PowerShell string, no `.`/`..` parts, not a drive root, not inside a system folder,
@@ -95,7 +119,8 @@ pub fn valid_exclusion_path(p: &str) -> bool {
             return false;
         }
     }
-    Path::new(p).is_dir()
+    let raw = Path::new(p);
+    raw.is_dir() && !has_reparse_point_in_chain(raw)
 }
 
 /// The only paths OLS will ever add, from folder lists (pure, for testing): valid ones,

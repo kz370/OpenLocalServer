@@ -2267,9 +2267,9 @@ impl ServiceManager {
     pub fn run_sql(&self, engine: &str, sql: &str) -> Result<String, String> {
         let (client, port) = self.sql_client(engine)?;
         let port_s = port.to_string();
-        let args: Vec<String> = if engine == "postgres" {
+        let (args, env): (Vec<String>, Vec<(String, String)>) = if engine == "postgres" {
             // Unaligned, tuples-only, tab-separated: the same shape the MySQL client gives.
-            [
+            let a = [
                 "-U",
                 "postgres",
                 "-h",
@@ -2286,21 +2286,24 @@ impl ServiceManager {
             ]
             .iter()
             .map(|a| a.to_string())
-            .collect()
+            .collect();
+            (a, vec![("PGCLIENTENCODING".into(), "UTF8".into())])
         } else {
-            [
+            let a = [
                 "-u",
                 "root",
                 "-h",
                 "127.0.0.1",
                 "-P",
                 port_s.as_str(),
+                "--default-character-set=utf8mb4",
                 "--batch",
                 "--skip-column-names",
             ]
             .iter()
             .map(|a| a.to_string())
-            .collect()
+            .collect();
+            (a, Vec::new())
         };
         let mut stdin_sql = sql.to_string();
         if !stdin_sql.ends_with('\n') {
@@ -2310,7 +2313,7 @@ impl ServiceManager {
             &client,
             &args,
             None,
-            &[],
+            &env,
             stdin_sql.as_bytes(),
             Duration::from_secs(20),
         );

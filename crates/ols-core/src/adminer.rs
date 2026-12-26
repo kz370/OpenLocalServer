@@ -7015,7 +7015,7 @@ impl Inner {
         });
 
         let started = Instant::now();
-        while started.elapsed() < Duration::from_secs(5) {
+        while started.elapsed() < Duration::from_secs(15) {
             if !self.supervisor.is_alive(pid) {
                 return Err(CoreError::failed_fix(
                     "Adminer failed to start",
@@ -7033,7 +7033,7 @@ impl Inner {
         self.supervisor.stop(pid);
         Err(CoreError::failed_fix(
             "Adminer timed out while starting",
-            format!("The local PHP server did not start listening on 127.0.0.1:{port} within 5 seconds."),
+            format!("The local PHP server did not start listening on 127.0.0.1:{port} within 15 seconds."),
             "Check Logs for PHP errors or try restarting Adminer on a different port.",
         ))
     }

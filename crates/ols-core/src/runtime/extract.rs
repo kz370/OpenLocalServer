@@ -312,47 +312,28 @@ restarts the download from the beginning.",
                 ));
             }
         }
-        // Some official vendors (PostgreSQL, Nginx, MySQL) do not publish a SHA-256 sidecar for
-        // every release. Allow those only over HTTPS from an official vendor host and log a
-        // warning with the computed digest; all other downloads require a matching SHA-256.
+        // Only PostgreSQL, Nginx, and MySQL lack a published SHA-256 sidecar for every release.
+        // Allow those three only over HTTPS from their own official vendor hosts and log a
+        // warning with the computed digest; fail closed for every other runtime without a hash.
         if manifest.sha256.is_empty() {
             let url_lower = manifest.url.to_ascii_lowercase();
             let host = url_lower
                 .strip_prefix("https://")
                 .and_then(|rest| rest.split(['/', '?', '#', ':']).next())
                 .unwrap_or("");
-            let is_official_host = matches!(
-                host,
-                "nginx.org"
-                    | "www.nginx.org"
-                    | "get.enterprisedb.com"
-                    | "www.enterprisedb.com"
-                    | "dev.mysql.com"
-                    | "cdn.mysql.com"
-                    | "downloads.mysql.com"
-                    | "archive.mysql.com"
-                    | "www.apachelounge.com"
-                    | "downloads.mariadb.org"
-                    | "archive.mariadb.org"
-                    | "dlm.mariadb.com"
-                    | "github.com"
-                    | "objects.githubusercontent.com"
-                    | "release-assets.githubusercontent.com"
-                    | "raw.githubusercontent.com"
-                    | "windows.php.net"
-                    | "downloads.php.net"
-                    | "www.php.net"
-                    | "nodejs.org"
-                    | "www.python.org"
-                    | "getcomposer.org"
-                    | "fastdl.mongodb.org"
-                    | "www.sqlite.org"
-                    | "caddyserver.com"
-            );
-            if !is_official_host {
+            let allowed_without_hash = match manifest.id.as_str() {
+                "postgres" => matches!(host, "get.enterprisedb.com" | "www.enterprisedb.com"),
+                "nginx" => matches!(host, "nginx.org" | "www.nginx.org"),
+                "mysql" => matches!(
+                    host,
+                    "dev.mysql.com" | "cdn.mysql.com" | "downloads.mysql.com" | "archive.mysql.com"
+                ),
+                _ => false,
+            };
+            if !allowed_without_hash {
                 let _ = tokio::fs::remove_file(&archive_path).await;
                 return InstallOutcome::Failed(format!(
-                    "Refusing to install {} {} without a published SHA-256 from unverified URL {}",
+                    "Refusing to install {} {} without a published SHA-256 from {}",
                     manifest.name, manifest.version, manifest.url
                 ));
             }

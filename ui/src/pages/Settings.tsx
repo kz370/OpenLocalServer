@@ -518,6 +518,14 @@ export function SettingsPage() {
   }
 
   async function saveMcp() {
+    let parsedExpiresMs: number | null = null
+    if (mcpToken && mcpExpiryMode === 'at' && mcpExpiresAt) {
+      const expiresMs = new Date(mcpExpiresAt).getTime()
+      if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
+        throw new Error('Choose a valid future date and time for MCP token expiry.')
+      }
+      parsedExpiresMs = expiresMs
+    }
     await runCommand({ type: 'set_setting', key: 'mcp.auth.enabled', value: mcpEnabled })
     mcpEnabledCache.set(mcpEnabled)
     if (mcpToken) {
@@ -532,13 +540,9 @@ export function SettingsPage() {
         await runCommand({ type: 'set_secret', key: 'mcp.auth.token.expires_at', value: '' })
         mcpExpiryModeCache.set('hours')
         mcpTtlHoursCache.set(mcpTtlHours)
-      } else if (mcpExpiryMode === 'at' && mcpExpiresAt) {
-        const expiresMs = new Date(mcpExpiresAt).getTime()
-        if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
-          throw new Error('Choose a valid future date and time for MCP token expiry.')
-        }
+      } else if (mcpExpiryMode === 'at' && parsedExpiresMs !== null) {
         await runCommand({ type: 'set_secret', key: 'mcp.auth.token.ttl_ms', value: '' })
-        await runCommand({ type: 'set_secret', key: 'mcp.auth.token.expires_at', value: String(expiresMs) })
+        await runCommand({ type: 'set_secret', key: 'mcp.auth.token.expires_at', value: String(parsedExpiresMs) })
         mcpExpiryModeCache.set('at')
         mcpExpiresAtCache.set(mcpExpiresAt)
       } else {
