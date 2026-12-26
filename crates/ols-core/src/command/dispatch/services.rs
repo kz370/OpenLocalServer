@@ -296,10 +296,18 @@ impl Core {
                 }
                 C::SetServicePort { id, port } => {
                     tracing::info!(command = "set_service_port", id = %id, port = ?port);
-                    i.services
+                    let default_port = i
+                        .services
                         .validate_custom_port(&id, port)
                         .map_err(CoreError::ServiceError)?;
+                    let target_port = port.unwrap_or(default_port);
                     let was_running = i.services.is_running(&id);
+                    let held_by_self =
+                        was_running && i.services.effective_port(&id) == Some(target_port);
+                    if !held_by_self && !crate::port::port_is_free(target_port) {
+                        let info = crate::port::inspect_port_conflict(target_port, &i.paths);
+                        return Err(CoreError::ServiceError(info.message));
+                    }
                     if was_running {
                         i.services.stop(&id).map_err(CoreError::ServiceError)?;
                     }

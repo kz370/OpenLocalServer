@@ -1,6 +1,8 @@
+import { AlertCircle, CheckCircle2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { ErrorCard } from '@/components/ErrorCard'
+import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
@@ -9,6 +11,13 @@ import { type Diagnostic, type ServiceStatus, runCommand } from '@/core'
 import { asDiagnostic } from '@/lib/diagnostic'
 import { notify } from '@/lib/notify'
 import { DEFAULT_SERVICE_PORTS } from '@/lib/serviceStatus'
+
+type PortCheckState =
+  | { kind: 'idle' }
+  | { kind: 'current'; message: string }
+  | { kind: 'checking'; port: number }
+  | { kind: 'available'; port: number; message: string }
+  | { kind: 'conflict'; port: number; message: string; nextPort?: number | null }
 
 export function ServicePortDialog({
   service,
@@ -20,15 +29,84 @@ export function ServicePortDialog({
   onSaved: () => Promise<void> | void
 }) {
   const defaultPort = service ? (DEFAULT_SERVICE_PORTS[service.id] ?? null) : null
+  const currentPort = service ? (service.original_port ?? service.port ?? defaultPort) : null
   const [port, setPort] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<Diagnostic | null>(null)
+  const [otherServices, setOtherServices] = useState<ServiceStatus[]>([])
+  const [portCheck, setPortCheck] = useState<PortCheckState>({ kind: 'idle' })
 
   useEffect(() => {
     setError(null)
+    setPortCheck({ kind: 'idle' })
     if (!service) return
     setPort(service.original_port ?? service.port ?? defaultPort)
+    let alive = true
+    void runCommand({ type: 'list_services' })
+      .then((res) => {
+        if (alive && res.type === 'services') {
+          setOtherServices(res.services.filter((s) => s.id !== service.id))
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
   }, [service, defaultPort])
+
+  useEffect(() => {
+    if (!service || port === null || port < 1 || port > 65535) {
+      setPortCheck({ kind: 'idle' })
+      return
+    }
+    const activePort = service.port
+    if (service.running && activePort === port) {
+      setPortCheck({ kind: 'current', message: `Currently used by ${service.name}.` })
+      return
+    }
+    const assigned = otherServices.find(
+      (s) => (s.original_port ?? s.port ?? DEFAULT_SERVICE_PORTS[s.id] ?? null) === port,
+    )
+    if (assigned) {
+      setPortCheck({
+        kind: 'conflict',
+        port,
+        message: `Port ${port} is already assigned to ${assigned.name}.`,
+      })
+      return
+    }
+
+    let alive = true
+    setPortCheck({ kind: 'checking', port })
+    const timer = window.setTimeout(() => {
+      void runCommand({ type: 'inspect_port_conflict', port })
+        .then((res) => {
+          if (!alive || res.type !== 'port_conflict') return
+          if (res.info.status.status === 'in_use') {
+            setPortCheck({
+              kind: 'conflict',
+              port,
+              message: res.info.message,
+              nextPort: res.info.next_available_port,
+            })
+          } else {
+            setPortCheck({
+              kind: 'available',
+              port,
+              message: `Port ${port} is available.`,
+            })
+          }
+        })
+        .catch(() => {
+          if (alive) setPortCheck({ kind: 'idle' })
+        })
+    }, 220)
+
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [service, port, otherServices, currentPort])
 
   async function submit(nextPort: number | null) {
     if (!service) return
@@ -57,6 +135,14 @@ export function ServicePortDialog({
     }
   }
 
+  const blockedByConflict = portCheck.kind === 'conflict' || portCheck.kind === 'checking'
+  const suggestedFreePort =
+    portCheck.kind === 'conflict' &&
+    portCheck.nextPort &&
+    !otherServices.some((s) => (s.original_port ?? s.port ?? DEFAULT_SERVICE_PORTS[s.id] ?? null) === portCheck.nextPort)
+      ? portCheck.nextPort
+      : null
+
   return (
     <Dialog
       open={service !== null}
@@ -82,7 +168,7 @@ export function ServicePortDialog({
           <Button variant="ghost" disabled={saving} onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={saving || port === null} onClick={() => void submit(port)}>
+          <Button disabled={saving || port === null || blockedByConflict} onClick={() => void submit(port)}>
             {saving ? 'Saving…' : 'Save'}
           </Button>
         </>
@@ -104,6 +190,43 @@ export function ServicePortDialog({
             className="h-9 w-full font-mono"
           />
         </Field>
+        {portCheck.kind === 'checking' && (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Spinner className="size-3.5 shrink-0" />
+            <span>Checking port {portCheck.port}…</span>
+          </div>
+        )}
+        {portCheck.kind === 'available' && (
+          <div className="flex items-center gap-2 text-xs text-success">
+            <CheckCircle2 className="size-3.5 shrink-0" />
+            <span>{portCheck.message}</span>
+          </div>
+        )}
+        {portCheck.kind === 'current' && (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <CheckCircle2 className="size-3.5 shrink-0" />
+            <span>{portCheck.message}</span>
+          </div>
+        )}
+        {portCheck.kind === 'conflict' && (
+          <div className="flex items-start justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
+            <div className="flex items-start gap-2 min-w-0">
+              <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+              <span className="break-words">{portCheck.message}</span>
+            </div>
+            {suggestedFreePort && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-6 shrink-0 px-2 text-[11px] text-foreground"
+                onClick={() => setPort(suggestedFreePort)}
+              >
+                Use {suggestedFreePort}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
     </Dialog>
   )

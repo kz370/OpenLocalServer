@@ -1135,16 +1135,15 @@ impl ServiceManager {
     pub fn validate_custom_port(&self, id: &str, port: Option<u16>) -> Result<u16, String> {
         let default = primary_port(id)
             .ok_or_else(|| format!("Custom ports are not supported for service '{id}'."))?;
-        if let Some(p) = port {
-            if p == 0 {
-                return Err("Port must be between 1 and 65535.".into());
-            }
-            for &other in KNOWN_SERVICES {
-                if other != id && self.configured_port(other) == Some(p) {
-                    return Err(format!(
-                        "Port {p} is already assigned to {other}. Choose another port."
-                    ));
-                }
+        if let Some(0) = port {
+            return Err("Port must be between 1 and 65535.".into());
+        }
+        let effective = port.unwrap_or(default);
+        for &other in KNOWN_SERVICES {
+            if other != id && self.configured_port(other) == Some(effective) {
+                return Err(format!(
+                    "Port {effective} is already assigned to {other}. Choose another port."
+                ));
             }
         }
         Ok(default)

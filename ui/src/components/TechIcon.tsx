@@ -1,5 +1,5 @@
 import { ArrowLeftRight, Blocks, FileCode2, FolderCode, Layers, Package, Wrench } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { BRANDS } from '@/components/techBrands'
 
 import { cn } from '@/lib/utils'
@@ -150,11 +150,32 @@ const GENERIC: Record<string, ReactNode> = {
   compass: COMPASS,
 }
 
-/** Near-black brand colours vanish on a dark background; those follow the text colour. */
+/** Near-black or low-chroma dark brand colours vanish on a dark background. */
 function isDark(hex: string): boolean {
   const n = parseInt(hex, 16)
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
   return 0.299 * r + 0.587 * g + 0.114 * b < 60
+}
+
+/**
+ * Returns a dark-mode-readable fill for low-contrast dark brand marks (e.g. Adminer `#34567c`,
+ * DBeaver `#382923`, pure blacks) while preserving hue; returns null when the brand hex
+ * already has enough brightness/chroma for dark surfaces.
+ */
+function darkModeFill(hex: string): string | null {
+  const n = parseInt(hex, 16)
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  if (lum >= 90 || max >= 135) return null
+  if (max - min < 20) return 'currentColor'
+  const scale = 220 / max
+  const floor = 56
+  const lr = Math.min(255, Math.max(floor, Math.round(r * scale)))
+  const lg = Math.min(255, Math.max(floor, Math.round(g * scale)))
+  const lb = Math.min(255, Math.max(floor, Math.round(b * scale)))
+  return `rgb(${lr}, ${lg}, ${lb})`
 }
 
 /** A bare brand mark (for tabs and chips), sized like a lucide icon. */
@@ -164,13 +185,23 @@ export function TechIcon({ id, className }: { id: string; className?: string }) 
     const generic = GENERIC[id] ?? <FileCode2 />
     return <span className={cn('inline-flex size-4 shrink-0 [&>svg]:size-full', className)}>{generic}</span>
   }
+  const darkFill = darkModeFill(brand.hex)
   return (
     <svg
       viewBox="0 0 24 24"
       role="img"
       aria-label={brand.title}
-      className={cn('size-4 shrink-0', className)}
-      fill={`#${brand.hex}`}
+      style={
+        darkFill
+          ? ({ '--brand': `#${brand.hex}`, '--brand-dark': darkFill } as CSSProperties)
+          : undefined
+      }
+      className={cn(
+        'size-4 shrink-0',
+        darkFill && 'fill-[var(--brand)] dark:fill-[var(--brand-dark)]',
+        className,
+      )}
+      fill={darkFill ? undefined : `#${brand.hex}`}
     >
       <path d={brand.path} />
     </svg>

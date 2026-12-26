@@ -3,6 +3,8 @@ import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs'
 import {
   AlertCircle,
   Archive,
+  ArrowDown,
+  ArrowUp,
   Check,
   ChevronDown,
   Copy,
@@ -13,6 +15,7 @@ import {
   FileUp,
   FolderOpen,
   FolderSearch,
+  GripVertical,
   Import,
   Info,
   Pencil,
@@ -84,6 +87,8 @@ type Tab = 'mariadb' | 'mysql' | 'postgres' | 'mongodb' | 'redis' | 'memcached' 
 type HideableTab = Exclude<Tab, 'tools'>
 
 const HIDDEN_TABS_KEY = 'ui.databases.hidden_tabs'
+const TAB_ORDER_KEY = 'ui.databases.tab_order'
+const DEFAULT_TAB_ORDER: HideableTab[] = ['mariadb', 'mysql', 'postgres', 'mongodb', 'redis', 'memcached', 'sqlite']
 const ALL_DATABASE_TABS: { id: Tab; label: string }[] = [
   { id: 'mariadb', label: 'MariaDB' },
   { id: 'mysql', label: 'MySQL' },
@@ -94,11 +99,28 @@ const ALL_DATABASE_TABS: { id: Tab; label: string }[] = [
   { id: 'sqlite', label: 'SQLite' },
   { id: 'tools', label: 'External tools' },
 ]
-const HIDEABLE_TAB_IDS = new Set<HideableTab>(['mariadb', 'mysql', 'postgres', 'mongodb', 'redis', 'memcached', 'sqlite'])
+const HIDEABLE_TAB_IDS = new Set<HideableTab>(DEFAULT_TAB_ORDER)
 
 function sanitizeHiddenTabs(raw: unknown): HideableTab[] {
   if (!Array.isArray(raw)) return []
   return raw.filter((v): v is HideableTab => typeof v === 'string' && HIDEABLE_TAB_IDS.has(v as HideableTab))
+}
+
+function sanitizeTabOrder(raw: unknown): HideableTab[] {
+  const seen = new Set<HideableTab>()
+  const out: HideableTab[] = []
+  if (Array.isArray(raw)) {
+    for (const v of raw) {
+      if (typeof v === 'string' && HIDEABLE_TAB_IDS.has(v as HideableTab) && !seen.has(v as HideableTab)) {
+        seen.add(v as HideableTab)
+        out.push(v as HideableTab)
+      }
+    }
+  }
+  for (const id of DEFAULT_TAB_ORDER) {
+    if (!seen.has(id)) out.push(id)
+  }
+  return out
 }
 
 type DatabaseToolProps = {
@@ -121,12 +143,16 @@ const sqlDbsCache = createPersistentCache<Record<string, string[]>>('databases_s
 const sqlUsersCache = createPersistentCache<Record<string, DbUser[]>>('databases_sql_users', {})
 const sqlBackupsCache = createPersistentCache<Record<string, DbBackup[]>>('databases_sql_backups', {})
 const hiddenTabsCache = createPersistentCache<HideableTab[]>('databases_hidden_tabs', [])
+const tabOrderCache = createPersistentCache<HideableTab[]>('databases_tab_order', DEFAULT_TAB_ORDER)
 const confirmOpenDbCache = createPersistentCache<boolean>('settings_confirm_open_db', true)
 const OPEN_WITH_CONFIRM_KEY = 'database.open_with.confirmation.enabled'
 
 export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | null) => void } = {}) {
   const [tab, setTab] = useState<Tab>('mariadb')
   const [hiddenTabs, setHiddenTabs] = useState<HideableTab[]>(hiddenTabsCache.get)
+  const [tabOrder, setTabOrder] = useState<HideableTab[]>(() => sanitizeTabOrder(tabOrderCache.get()))
+  const [dragTabId, setDragTabId] = useState<HideableTab | null>(null)
+  const [dragOverTabId, setDragOverTabId] = useState<HideableTab | null>(null)
   const [tabMenuOpen, setTabMenuOpen] = useState(false)
   const [migrating, setMigrating] = useState(false)
   const [services, setServices] = useState<ServiceStatus[]>(dbServicesCache.get)
@@ -160,13 +186,19 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
       runCommand({ type: 'list_db_tools' }),
       runCommand({ type: 'list_external_tools' }),
       runCommand({ type: 'get_setting', key: HIDDEN_TABS_KEY }),
+      runCommand({ type: 'get_setting', key: TAB_ORDER_KEY }),
       runCommand({ type: 'get_setting', key: OPEN_WITH_CONFIRM_KEY }),
       ...['mariadb', 'mysql', 'postgres', 'mongodb', 'redis', 'sqlite'].map((engine) => runCommand({ type: 'get_setting', key: `database.default_tool.${engine}` })),
-    ]).then(([detected, external, hiddenSetting, confirmOpenSetting, ...settings]) => {
+    ]).then(([detected, external, hiddenSetting, orderSetting, confirmOpenSetting, ...settings]) => {
       if (hiddenSetting.type === 'setting') {
         const parsedHidden = sanitizeHiddenTabs(hiddenSetting.value)
         setHiddenTabs(parsedHidden)
         hiddenTabsCache.set(parsedHidden)
+      }
+      if (orderSetting.type === 'setting') {
+        const parsedOrder = sanitizeTabOrder(orderSetting.value)
+        setTabOrder(parsedOrder)
+        tabOrderCache.set(parsedOrder)
       }
       if (confirmOpenSetting.type === 'setting') {
         const nextConfirm = confirmOpenSetting.value !== false
@@ -231,9 +263,15 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
   usePoll(refreshServices, 4000)
 
   const hiddenTabSet = new Set<Tab>(hiddenTabs)
-  const visibleTabs = ALL_DATABASE_TABS
-    .filter((t) => !hiddenTabSet.has(t.id))
-    .map((t) => ({ ...t, icon: <TechIcon id={t.id} /> }))
+  const orderedHideableTabs = tabOrder
+    .map((id) => ALL_DATABASE_TABS.find((t) => t.id === id))
+    .filter((t): t is { id: HideableTab; label: string } => Boolean(t))
+  const toolsTab = ALL_DATABASE_TABS.find((t) => t.id === 'tools')!
+  const visibleTabs = [...orderedHideableTabs.filter((t) => !hiddenTabSet.has(t.id)), toolsTab].map((t) => ({
+    ...t,
+    icon: <TechIcon id={t.id} />,
+  }))
+  const isDefaultOrder = tabOrder.every((id, idx) => DEFAULT_TAB_ORDER[idx] === id)
 
   useEffect(() => {
     if (hiddenTabSet.has(tab) && visibleTabs.length > 0) {
@@ -253,6 +291,40 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
       hiddenTabsCache.set(previous)
       setError(e as Diagnostic)
     }
+  }
+
+  async function updateTabOrder(next: HideableTab[]) {
+    const previous = tabOrder
+    const clean = sanitizeTabOrder(next)
+    setTabOrder(clean)
+    tabOrderCache.set(clean)
+    try {
+      await runCommand({ type: 'set_setting', key: TAB_ORDER_KEY, value: clean })
+    } catch (e) {
+      setTabOrder(previous)
+      tabOrderCache.set(previous)
+      setError(e as Diagnostic)
+    }
+  }
+
+  function moveTab(id: HideableTab, delta: -1 | 1) {
+    const idx = tabOrder.indexOf(id)
+    const target = idx + delta
+    if (idx < 0 || target < 0 || target >= tabOrder.length) return
+    const next = [...tabOrder]
+    ;[next[idx], next[target]] = [next[target], next[idx]]
+    void updateTabOrder(next)
+  }
+
+  function reorderTab(sourceId: HideableTab, targetId: HideableTab) {
+    if (sourceId === targetId) return
+    const from = tabOrder.indexOf(sourceId)
+    const to = tabOrder.indexOf(targetId)
+    if (from < 0 || to < 0) return
+    const next = [...tabOrder]
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
+    void updateTabOrder(next)
   }
 
   function toggleTabVisibility(id: HideableTab, visible: boolean) {
@@ -309,7 +381,7 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
             size="sm"
             variant="ghost"
             className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
-            title="Show or hide database tabs"
+            title="Show, hide, or arrange database tabs"
             onClick={() => setTabMenuOpen(true)}
           >
             <SlidersHorizontal className="size-3.5" />
@@ -326,11 +398,20 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
     >
       <Dialog
         open={tabMenuOpen}
-        onClose={() => setTabMenuOpen(false)}
-        title="Visible database tabs"
-        description="Hide databases you do not use. External tools always stays visible."
+        onClose={() => {
+          setDragTabId(null)
+          setDragOverTabId(null)
+          setTabMenuOpen(false)
+        }}
+        title="Manage database tabs"
+        description="Drag or use arrows to arrange tabs, or hide databases you do not use. External tools always stays last."
         footer={
           <>
+            {!isDefaultOrder && (
+              <Button variant="ghost" onClick={() => void updateTabOrder(DEFAULT_TAB_ORDER)}>
+                Reset order
+              </Button>
+            )}
             {hiddenTabs.length > 0 && (
               <Button variant="ghost" onClick={() => void updateHiddenTabs([])}>
                 Show all
@@ -341,32 +422,98 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
         }
       >
         <div className="flex flex-col gap-1.5">
-          {ALL_DATABASE_TABS.filter((t): t is { id: HideableTab; label: string } => HIDEABLE_TAB_IDS.has(t.id as HideableTab)).map((t) => {
+          {orderedHideableTabs.map((t, index) => {
             const visible = !hiddenTabSet.has(t.id)
+            const isDragging = dragTabId === t.id
+            const isDragTarget = dragOverTabId === t.id && dragTabId !== null && dragTabId !== t.id
             return (
-              <button
+              <div
                 key={t.id}
-                type="button"
-                aria-pressed={visible}
-                title={visible ? `Hide ${t.label} tab` : `Show ${t.label} tab`}
-                onClick={() => toggleTabVisibility(t.id, !visible)}
-                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-border/70 bg-card/60 px-3 py-2 text-left text-sm transition-colors hover:bg-accent/60"
+                draggable
+                onDragStart={(e) => {
+                  setDragTabId(t.id)
+                  e.dataTransfer.effectAllowed = 'move'
+                  e.dataTransfer.setData('text/plain', t.id)
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  e.dataTransfer.dropEffect = 'move'
+                  if (dragOverTabId !== t.id) setDragOverTabId(t.id)
+                }}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  const src = dragTabId ?? (e.dataTransfer.getData('text/plain') as HideableTab)
+                  if (src && HIDEABLE_TAB_IDS.has(src)) {
+                    reorderTab(src, t.id)
+                  }
+                  setDragTabId(null)
+                  setDragOverTabId(null)
+                }}
+                onDragEnd={() => {
+                  setDragTabId(null)
+                  setDragOverTabId(null)
+                }}
+                className={cn(
+                  'flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-sm transition-colors',
+                  isDragTarget ? 'border-primary bg-primary/10' : 'border-border/70 bg-card/60',
+                  isDragging && 'opacity-50',
+                )}
               >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <TechIcon id={t.id} className="size-4 shrink-0" />
-                  <span className={visible ? 'font-medium text-foreground' : 'text-muted-foreground line-through'}>
-                    {t.label}
+                <span
+                  className="flex shrink-0 cursor-grab items-center text-muted-foreground/70 active:cursor-grabbing"
+                  title="Drag to reorder"
+                >
+                  <GripVertical className="size-4" />
+                </span>
+                <button
+                  type="button"
+                  aria-pressed={visible}
+                  title={visible ? `Hide ${t.label} tab` : `Show ${t.label} tab`}
+                  onClick={() => toggleTabVisibility(t.id, !visible)}
+                  className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-accent/50"
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <TechIcon id={t.id} className="size-4 shrink-0" />
+                    <span className={visible ? 'font-medium text-foreground' : 'text-muted-foreground line-through'}>
+                      {t.label}
+                    </span>
                   </span>
-                </span>
-                <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                  <span>{visible ? 'Shown' : 'Hidden'}</span>
-                  {visible ? (
-                    <Eye className="size-4 text-primary" />
-                  ) : (
-                    <EyeOff className="size-4 text-muted-foreground" />
-                  )}
-                </span>
-              </button>
+                  <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <span>{visible ? 'Shown' : 'Hidden'}</span>
+                    {visible ? (
+                      <Eye className="size-4 text-primary" />
+                    ) : (
+                      <EyeOff className="size-4 text-muted-foreground" />
+                    )}
+                  </span>
+                </button>
+                <div className="flex shrink-0 items-center gap-0.5 border-l border-border/60 pl-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="size-7 p-0 text-muted-foreground hover:text-foreground"
+                    disabled={index === 0}
+                    aria-label={`Move ${t.label} up`}
+                    title="Move up"
+                    onClick={() => moveTab(t.id, -1)}
+                  >
+                    <ArrowUp className="size-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="size-7 p-0 text-muted-foreground hover:text-foreground"
+                    disabled={index === orderedHideableTabs.length - 1}
+                    aria-label={`Move ${t.label} down`}
+                    title="Move down"
+                    onClick={() => moveTab(t.id, 1)}
+                  >
+                    <ArrowDown className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
             )
           })}
         </div>
@@ -564,7 +711,7 @@ function ServiceBanner({
             {onOpenLogs && (
               <button
                 type="button"
-                onClick={() => onOpenLogs(service.id)}
+                onClick={() => onOpenLogs(service.log_source || `service:${service.id}`)}
                 className="cursor-pointer font-medium text-sky-500 hover:text-sky-400 hover:underline"
               >
                 View logs
@@ -724,6 +871,7 @@ function OpenDatabaseButton({
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null)
   const splitRef = useRef<HTMLDivElement>(null)
   const choices = toolChoices(engine, dbTools, externalTools)
+  const visibleChoices = choices.filter((tool) => tool.available)
   const selectedTool = defaultTools[engine] ?? ''
   const selectedChoice = choices.find((tool) => tool.id === selectedTool)
   const toolName = selectedChoice?.name ?? 'tool'
@@ -788,16 +936,16 @@ function OpenDatabaseButton({
   const menuItems: MenuItem[] = [
     {
       label: 'Automatic tool',
-      icon: selectedTool === '' ? <Check className="size-3.5 text-primary" /> : <span className="size-3.5" />,
+      icon: <Sparkles className="size-3.5 text-muted-foreground" />,
+      checked: selectedTool === '',
       onSelect: () => {
         void setDefaultTool(engine, '').catch((e) => setError(e as Diagnostic))
       },
     },
-    ...choices.map((tool): MenuItem => ({
+    ...visibleChoices.map((tool): MenuItem => ({
       label: tool.name,
-      hint: !tool.available ? 'Not found' : undefined,
-      disabled: !tool.available,
-      icon: selectedTool === tool.id ? <Check className="size-3.5 text-primary" /> : <span className="size-3.5" />,
+      icon: <TechIcon id={tool.id} className="size-3.5 shrink-0" />,
+      checked: selectedTool === tool.id,
       onSelect: () => {
         void setDefaultTool(engine, tool.id).catch((e) => setError(e as Diagnostic))
       },
@@ -811,16 +959,22 @@ function OpenDatabaseButton({
         <>
           <div
             ref={splitRef}
-            className="inline-flex h-8 shrink-0 items-stretch overflow-hidden rounded-md border border-border bg-secondary text-secondary-foreground shadow-xs"
+            className="inline-flex h-8 min-w-48 shrink-0 items-stretch overflow-hidden rounded-md border border-border bg-secondary text-secondary-foreground shadow-xs"
           >
             <button
               type="button"
               disabled={busy !== null || !isAvailable || !serviceRunning}
               title={launchTitle}
               onClick={requestOpen}
-              className="inline-flex cursor-pointer items-center gap-1.5 px-3 text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 px-3 text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {busy === 'open' ? <Spinner className="size-3.5" /> : <ExternalLink className="size-3.5" />}
+              {busy === 'open' ? (
+                <Spinner className="size-3.5" />
+              ) : selectedChoice ? (
+                <TechIcon id={selectedChoice.id} className="size-3.5 shrink-0" />
+              ) : (
+                <Sparkles className="size-3.5 shrink-0 text-muted-foreground" />
+              )}
               <span>{busy === 'open' ? 'Opening…' : splitButtonLabel}</span>
             </button>
             <span aria-hidden className="w-px bg-border" />
@@ -846,6 +1000,7 @@ function OpenDatabaseButton({
               items={menuItems}
               anchor={menuAnchor}
               placement="bottom-end"
+              matchAnchorWidth
               onClose={() => setMenuAnchor(null)}
             />
           )}
@@ -864,14 +1019,12 @@ function OpenDatabaseButton({
                 onChange={(event) => { void setDefaultTool(engine, event.target.value).catch((e) => setError(e as Diagnostic)) }}
               >
                 <option value="">Automatic tool</option>
-                {choices.map((tool) => (
+                {visibleChoices.map((tool) => (
                   <option
                     key={tool.id}
                     value={tool.id}
-                    disabled={!tool.available}
-                    title={!tool.available ? `${tool.name} (Executable not found)` : undefined}
                   >
-                    {tool.name} {!tool.available ? '(Executable not found)' : ''}
+                    {tool.name}
                   </option>
                 ))}
               </Select>
@@ -1015,7 +1168,7 @@ function SqlEngine({ engine, service, onRefreshServices, onOpenLogs, ...toolProp
   const [busyBackup, setBusyBackup] = useState<string | null>(null)
   const { busy, error, setError, run } = useAction()
   const running = !!service?.running
-  const dbChoices = toolChoices(engine, toolProps.dbTools, toolProps.externalTools)
+  const dbChoices = toolChoices(engine, toolProps.dbTools, toolProps.externalTools).filter((tool) => tool.available)
 
   async function refresh() {
     if (!running) return
