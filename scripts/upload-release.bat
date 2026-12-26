@@ -109,13 +109,21 @@ rem refusing to release a build that is otherwise complete helps nobody.
 set "MAIN_EXE=OLS.exe"
 set "LEGACY_EXE=Open Local Server.exe"
 set "HELPER_EXE=ols-helper.exe"
+set "MCP_EXE=ols-mcp.exe"
+set "CLI_EXE=olsc.exe"
+set "VM_EXE=ols-vm.exe"
+set "LIMITER_EXE=cpulimit.exe"
+set "ADMINER_PHP=adminer.php"
+set "ADMINER_VER=adminer-version.txt"
 
 where gh >nul 2>&1 || (echo GitHub CLI "gh" not found. & exit /b 1)
 where git >nul 2>&1 || (echo git not found. & exit /b 1)
 if /i "%MODE%"=="notes-only" goto :commit_step
 if not exist "%SETUPPATH%" (echo Missing %SETUPPATH% - run scripts\build-installer.bat first. & exit /b 1)
 if not exist "%DIST%\%MAIN_EXE%" if not exist "%DIST%\%LEGACY_EXE%" (echo Missing %DIST%\%MAIN_EXE% - run scripts\build-installer.bat first. & exit /b 1)
-if not exist "%DIST%\%HELPER_EXE%" (echo Missing %DIST%\%HELPER_EXE% - run scripts\build-installer.bat first. & exit /b 1)
+for %%r in ("%HELPER_EXE%" "%MCP_EXE%" "%CLI_EXE%" "%VM_EXE%" "%LIMITER_EXE%" "%ADMINER_PHP%" "%ADMINER_VER%") do (
+  if not exist "%DIST%\%%~r" (echo Missing %DIST%\%%~r - run scripts\build-installer.bat first. & exit /b 1)
+)
 
 :commit_step
 rem Commit and push first, so a new release tag points at the commit these
@@ -130,10 +138,9 @@ echo Uncommitted changes left as-is - no %MSGFILE%, skipping commit.
 goto :push_it
 
 :do_commit
-echo Committing with message from %MSGFILE%...
-git add -A || (echo git add failed. & exit /b 1)
-git commit -F "%MSGFILE%" || (echo Commit failed. & exit /b 1)
-goto :push_it
+echo [x] Refusing to auto-stage all dirty files with "git add -A".
+echo     Commit your intended release changes manually, then re-run this script.
+exit /b 1
 
 :nothing_to_commit
 echo Nothing new to commit.
@@ -146,10 +153,8 @@ rem Mode 3: the release must point at the newest source, so re-point the tag
 rem at local main and force-push it. --force only moves the tag, never
 rem rewrites history on the branch.
 rem
-rem The tag here stays plain v<version>: this script publishes the release
-rem itself with gh, and .github\workflows\ci.yml only auto-publishes on a
-rem release-v* tag. A v* push is therefore a version bump that costs no CI.
-rem Use release-v<version> when you want CI to build and publish for you.
+rem Note: .github\workflows\build.yml builds and auto-publishes on BOTH v* and release-v* tags.
+rem Push a tag only when you intend to trigger a full CI build and release publish.
 if /i not "%MODE%"=="full-force-tag" goto :no_force_tag
 echo Re-pointing %TAG% at main and force-pushing the tag...
 git tag -f "%TAG%" main || (echo git tag -f failed. & exit /b 1)
@@ -170,6 +175,13 @@ if exist "%DIST%\%MAIN_EXE%" (
   copy /y "%DIST%\%LEGACY_EXE%" "%STAGE%\" >nul || (echo Could not copy %LEGACY_EXE%. & exit /b 1)
 )
 copy /y "%DIST%\%HELPER_EXE%" "%STAGE%\" >nul || (echo Could not copy %HELPER_EXE%. & exit /b 1)
+copy /y "%DIST%\%MCP_EXE%" "%STAGE%\" >nul || (echo Could not copy %MCP_EXE%. & exit /b 1)
+copy /y "%DIST%\%CLI_EXE%" "%STAGE%\" >nul || (echo Could not copy %CLI_EXE%. & exit /b 1)
+copy /y "%DIST%\%VM_EXE%" "%STAGE%\" >nul || (echo Could not copy %VM_EXE%. & exit /b 1)
+copy /y "%DIST%\%LIMITER_EXE%" "%STAGE%\" >nul || (echo Could not copy %LIMITER_EXE%. & exit /b 1)
+mkdir "%STAGE%\adminer" || (echo Could not create %STAGE%\adminer. & exit /b 1)
+copy /y "%DIST%\%ADMINER_PHP%" "%STAGE%\adminer\adminer.php" >nul || (echo Could not copy %ADMINER_PHP%. & exit /b 1)
+copy /y "%DIST%\%ADMINER_VER%" "%STAGE%\adminer\version.txt" >nul || (echo Could not copy %ADMINER_VER%. & exit /b 1)
 for %%d in ("%DIST%\*.dll") do copy /y "%%~d" "%STAGE%\" >nul || (echo Could not copy %%~nxd. & exit /b 1)
 if exist "%ZIPPATH%" del /f /q "%ZIPPATH%"
 powershell -NoProfile -Command "Compress-Archive -Path (Join-Path $env:STAGE '*') -DestinationPath $env:ZIPPATH -Force" || (echo Zip failed. & exit /b 1)

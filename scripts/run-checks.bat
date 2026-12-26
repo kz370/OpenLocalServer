@@ -85,6 +85,8 @@ if errorlevel 1 goto :nonpm
 :uichecked
 
 if "%FORCE%"=="1" goto :runcheck
+tasklist /FI "IMAGENAME eq OLS.exe" 2>nul | find /I "OLS.exe" >nul
+if not errorlevel 1 goto :appruns
 tasklist /FI "IMAGENAME eq openlocalserver.exe" 2>nul | find /I "openlocalserver.exe" >nul
 if not errorlevel 1 goto :appruns
 tasklist /FI "IMAGENAME eq cargo-tauri.exe" 2>nul | find /I "cargo-tauri.exe" >nul
@@ -107,7 +109,7 @@ if /I "%MODE%"=="quick"  goto :m_quick
 
 :m_all
 call :fmt
-call :step "Clippy" "cargo clippy -p ols-core -p ols-helper --all-targets" ""
+call :step "Clippy" "cargo clippy -p ols-core -p ols-helper -p ols-mcp --all-targets" ""
 call :step "Tests: ols-core and ols-helper" "cargo test -p ols-core -p ols-helper -- %NOCERT%" ""
 call :step "Tests: ols-mcp" "cargo test -p ols-mcp" ""
 if "%NOUI%"=="1" goto :summary

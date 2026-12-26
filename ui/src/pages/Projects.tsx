@@ -267,6 +267,7 @@ export function ProjectsPage({ onNavigate }: { onNavigate: (page: Page) => void 
 
   // Listen for Tauri drag & drop events
   useEffect(() => {
+    let alive = true
     let unlisten: (() => void) | undefined
     try {
       getCurrentWebview()
@@ -286,13 +287,17 @@ export function ProjectsPage({ onNavigate }: { onNavigate: (page: Page) => void 
           }
         })
         .then((cleanup) => {
-          unlisten = cleanup
+          if (!alive) cleanup()
+          else unlisten = cleanup
         })
         .catch(() => undefined)
     } catch {
       // not in Tauri environment
     }
-    return () => unlisten?.()
+    return () => {
+      alive = false
+      unlisten?.()
+    }
   }, [])
 
   // Listen for context menu triggers and cold start pending project

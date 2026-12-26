@@ -40,6 +40,11 @@ rem vendor\cpulimit\README.md for provenance. It is hash-checked on every build
 rem and installed next to the app, so a default install needs no configuration.
 set "CPULIMIT_SRC=%ROOT%vendor\cpulimit\cpulimit.exe"
 set "CPULIMIT_SHA=A54EACA4BD1BCCDCBAA69E31BFFE0EEDC2019E9EFCDE7BDE06F31542B7746DA3"
+rem Adminer is vendored so fresh installs (including offline) ship ready to use.
+rem Users can still update to newer Adminer releases on demand from Runtimes.
+set "ADMINER_SRC=%ROOT%vendor\adminer\adminer.php"
+set "ADMINER_VER_SRC=%ROOT%vendor\adminer\version.txt"
+set "ADMINER_SHA=97C850D110C9B3207CCDEA5F83C6314F2E4FAACFF2607E9D9D143AC89A826B70"
 
 rem The whole build runs under that same cpulimit, capped by OLS_CPU_LIMIT (percent, 1-100,
 rem default 60). Set OLS_CPU_LIMIT=off (or 0) to build without a cap. The script starts itself
@@ -74,6 +79,8 @@ set "STAGED_CLI=%DIST%\%CLI_BIN%.exe"
 set "STAGED_MCP=%DIST%\%MCP_BIN%.exe"
 set "STAGED_VM=%DIST%\%VM_BIN%.exe"
 set "STAGED_CPULIMIT=%DIST%\cpulimit.exe"
+set "STAGED_ADMINER=%DIST%\adminer.php"
+set "STAGED_ADMINER_VER=%DIST%\adminer-version.txt"
 
 
 echo.
@@ -220,7 +227,14 @@ if not exist "%VM_EXE%" (
 
 echo       Embedding icons into executables...
 pushd "%ROOT%"
-if not exist "node_modules\rcedit" call npm.cmd install
+if not exist "node_modules\rcedit" (
+  call npm.cmd install
+  if errorlevel 1 (
+    popd
+    echo [x] Problem: npm install failed while preparing rcedit for icon embedding.
+    goto :fail
+  )
+)
 node "scripts\build-installer\embed-icons-release.js"
 set "EMBED_ERR=%ERRORLEVEL%"
 popd
@@ -236,6 +250,7 @@ call :copy_retry "%CLI_EXE%" "%STAGED_CLI%" || goto :fail
 call :copy_retry "%MCP_EXE%" "%STAGED_MCP%" || goto :fail
 call :copy_retry "%VM_EXE%" "%STAGED_VM%" || goto :fail
 call :stage_cpulimit || goto :fail
+call :stage_adminer || goto :fail
 for %%d in ("%TARGET%\*.dll") do if exist "%%~d" (
   call :copy_retry "%%~d" "%DIST%\%%~nxd" || goto :fail
 )
@@ -290,6 +305,11 @@ rem Flat lines, not a block: %VAR% inside a parenthesised block is expanded when
 rem block is parsed, so a value set by a for/f in the same block reads back empty. The
 rem staged copy is re-hashed, not just the source, because this is the file that ships.
 if not defined VERIFY_FAIL call :hash_matches "%STAGED_CPULIMIT%" || goto :fail
+if not defined VERIFY_FAIL call :hash_matches "%STAGED_ADMINER%" "%ADMINER_SHA%" || goto :fail
+if not exist "%STAGED_ADMINER_VER%" (
+  echo [x] Missing "%STAGED_ADMINER_VER%" - bundled Adminer version marker missing.
+  set "VERIFY_FAIL=1"
+)
 set "SETUP=%DIST%\OLS-%VERSION%-setup.exe"
 if defined ISCC (
   if not exist "%SETUP%" (
@@ -336,7 +356,14 @@ if not errorlevel 1 (
 rem In inno_only mode ensure icons are embedded in target\release exes before packaging
 echo       Embedding icons into executables...
 pushd "%ROOT%"
-if not exist "node_modules\rcedit" call npm.cmd install
+if not exist "node_modules\rcedit" (
+  call npm.cmd install
+  if errorlevel 1 (
+    popd
+    echo [x] Problem: npm install failed while preparing rcedit for icon embedding.
+    goto :fail
+  )
+)
 node "scripts\build-installer\embed-icons-release.js"
 set "EMBED_ERR=%ERRORLEVEL%"
 popd
@@ -350,6 +377,7 @@ call :copy_retry "%CLI_EXE%" "%STAGED_CLI%" || goto :fail
 call :copy_retry "%MCP_EXE%" "%STAGED_MCP%" || goto :fail
 call :copy_retry "%VM_EXE%" "%STAGED_VM%" || goto :fail
 call :stage_cpulimit || goto :fail
+call :stage_adminer || goto :fail
 for %%d in ("%TARGET%\*.dll") do if exist "%%~d" (
   call :copy_retry "%%~d" "%DIST%\%%~nxd" || goto :fail
 )
@@ -409,31 +437,41 @@ if not exist "%CPULIMIT_SRC%" (
   echo     Fix: restore it per vendor\cpulimit\README.md, which records the source URL and SHA-256.
   exit /b 1
 )
-set "CPULIMIT_SHA_ACTUAL="
-for /f "skip=1 delims=" %%h in ('certutil -hashfile "%CPULIMIT_SRC%" SHA256 2^>nul') do if not defined CPULIMIT_SHA_ACTUAL set "CPULIMIT_SHA_ACTUAL=%%h"
-if not defined CPULIMIT_SHA_ACTUAL (
-  echo [x] Problem: could not hash "%CPULIMIT_SRC%".
-  echo     Cause: the file is unreadable.
-  echo     Fix: check the file is not locked, then run this again.
-  exit /b 1
-)
-call :hash_matches "%CPULIMIT_SRC%" || exit /b 1
+call :hash_matches "%CPULIMIT_SRC%" "%CPULIMIT_SHA%" || exit /b 1
 call :copy_retry "%CPULIMIT_SRC%" "%STAGED_CPULIMIT%" || exit /b 1
 exit /b 0
 
 
-rem Fails unless %1's SHA-256 is the pinned one. Used on the source at stage time and on
-rem the staged copy at verify time, so neither a tampered vendor copy nor a corrupted
-rem copy can reach an artifact.
+:stage_adminer
+if not exist "%ADMINER_SRC%" (
+  echo [x] Problem: %ADMINER_SRC% is missing.
+  echo     Cause: the vendored Adminer file was deleted or never checked out.
+  echo     Fix: restore it per vendor\adminer\README.md, which records the source URL and SHA-256.
+  exit /b 1
+)
+if not exist "%ADMINER_VER_SRC%" (
+  echo [x] Problem: %ADMINER_VER_SRC% is missing.
+  echo     Fix: restore vendor\adminer\version.txt per vendor\adminer\README.md.
+  exit /b 1
+)
+call :hash_matches "%ADMINER_SRC%" "%ADMINER_SHA%" || exit /b 1
+call :copy_retry "%ADMINER_SRC%" "%STAGED_ADMINER%" || exit /b 1
+call :copy_retry "%ADMINER_VER_SRC%" "%STAGED_ADMINER_VER%" || exit /b 1
+exit /b 0
+
+
+rem Fails unless %1's SHA-256 matches %2 (defaults to CPULIMIT_SHA).
 :hash_matches
 set "HM_PATH=%~1"
+set "HM_EXPECT=%~2"
+if not defined HM_EXPECT set "HM_EXPECT=%CPULIMIT_SHA%"
 set "HM_SHA="
 for /f "skip=1 delims=" %%h in ('certutil -hashfile "%HM_PATH%" SHA256 2^>nul') do if not defined HM_SHA set "HM_SHA=%%h"
-if /i "%HM_SHA%"=="%CPULIMIT_SHA%" exit /b 0
+if /i "%HM_SHA%"=="%HM_EXPECT%" exit /b 0
 echo [x] Problem: "%HM_PATH%" does not match the pinned hash.
-echo     Expected: %CPULIMIT_SHA%
+echo     Expected: %HM_EXPECT%
 echo     Got:      %HM_SHA%
-echo     Fix: reinstall the binary per vendor\cpulimit\README.md and update CPULIMIT_SHA in this script in the same commit.
+echo     Fix: verify the vendored file and update its pinned SHA-256 in this script in the same commit.
 exit /b 1
 
 

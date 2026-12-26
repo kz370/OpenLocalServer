@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 
 import { runCommand } from '@/core'
@@ -122,22 +122,6 @@ export default function App() {
     initializeServiceStatusTracking()
   }, [])
 
-  useEffect(() => {
-    const reconcileSites = () => {
-      if (document.visibilityState !== 'visible') return
-      void Promise.all([
-        runCommand({ type: 'list_domains' }),
-        runCommand({ type: 'list_projects' }),
-      ]).catch(() => undefined)
-    }
-    window.addEventListener('focus', reconcileSites)
-    document.addEventListener('visibilitychange', reconcileSites)
-    return () => {
-      window.removeEventListener('focus', reconcileSites)
-      document.removeEventListener('visibilitychange', reconcileSites)
-    }
-  }, [])
-
   const changePage = useCallback((target: Page) => {
     setPage(target)
     try {
@@ -257,7 +241,13 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [page, webServerTab, logSource])
 
+  const navigateRef = useRef(navigate)
   useEffect(() => {
+    navigateRef.current = navigate
+  }, [navigate])
+
+  useEffect(() => {
+    let alive = true
     let unlisten: (() => void) | undefined
     void listen<string>('ols:navigate', (event) => {
       const quickApp = event.payload.startsWith('quick-app:') ? event.payload.slice('quick-app:'.length) : ''
@@ -266,7 +256,7 @@ export default function App() {
       const quickAppName = separator < 0 ? '' : quickApp.slice(separator + 1)
       if (quickAppId) {
         setTrayQuickApp({ id: quickAppId, name: quickAppName })
-        navigate('quickapps')
+        void navigateRef.current('quickapps')
         return
       }
       if (event.payload === 'diagnostics') {
@@ -274,69 +264,69 @@ export default function App() {
         return
       }
       if (event.payload === 'dashboard:start-all-info') {
-        navigate('dashboard')
+        void navigateRef.current('dashboard')
         openStartAllInfo()
         return
       }
       if (event.payload === 'settings:editors') {
         const section = 'editors'
         try { sessionStorage.setItem('ols:settings-section', section) } catch {}
-        navigate('settings')
+        void navigateRef.current('settings')
         window.dispatchEvent(new CustomEvent<string>('ols:open-settings-section', { detail: section }))
         return
       }
       const route = event.payload === 'quick-apps' ? 'quickapps' : event.payload === 'terminal' ? 'processes' : event.payload
       if (VALID_PAGES.includes(route as Page)) {
-        navigate(route as Page)
+        void navigateRef.current(route as Page)
       }
     }).then((cleanup) => {
-      unlisten = cleanup
+      if (!alive) cleanup()
+      else unlisten = cleanup
     })
-    return () => unlisten?.()
-  }, [navigate])
+    return () => {
+      alive = false
+      unlisten?.()
+    }
+  }, [])
 
   useEffect(() => {
     return onUiNavigate((target) => {
       const route = target === 'quick-apps' ? 'quickapps' : target === 'terminal' ? 'processes' : target
       if (VALID_PAGES.includes(route as Page)) {
-        void navigate(route as Page)
+        void navigateRef.current(route as Page)
       }
     })
-  }, [navigate])
+  }, [])
 
   useEffect(() => {
+    let alive = true
     let unlisten: (() => void) | undefined
     void listen<string>('ols:add-project', (event) => {
       const path = event.payload
       if (path) {
-        navigate('projects')
+        void navigateRef.current('projects')
         window.dispatchEvent(new CustomEvent('ols:trigger-add-project', { detail: path }))
       }
     }).then((cleanup) => {
-      unlisten = cleanup
+      if (!alive) cleanup()
+      else unlisten = cleanup
     })
-    return () => unlisten?.()
-  }, [navigate])
-
-  useEffect(() => {
-    return onUiNavigate((target) => {
-      const route = target === 'quick-apps' ? 'quickapps' : target === 'terminal' ? 'processes' : target
-      if (VALID_PAGES.includes(route as Page)) {
-        void navigate(route as Page)
-      }
-    })
-  }, [navigate])
+    return () => {
+      alive = false
+      unlisten?.()
+    }
+  }, [])
 
   useEffect(() => {
     runCommand({ type: 'take_pending_add_project' })
       .then((res) => {
         if (res.type === 'pending_add_project' && res.path) {
-          navigate('projects')
+          void navigateRef.current('projects')
           window.dispatchEvent(new CustomEvent('ols:trigger-add-project', { detail: res.path }))
         }
       })
       .catch(() => undefined)
-  }, [navigate])
+  }, [])
 
   return (
     <div

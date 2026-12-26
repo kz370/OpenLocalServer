@@ -113,8 +113,8 @@ export function TunnelsPage() {
     await refresh()
   }, [refresh])
 
-  usePoll(refresh, 2000)
-  usePoll(loadAll, 30000)
+  usePoll(() => refresh().catch(() => undefined), 2000)
+  usePoll(() => loadAll().catch(() => undefined), 30000)
 
   async function start(t: TunnelStatus, confirm: boolean) {
     await run(`start:${t.config.id}`, async () => {

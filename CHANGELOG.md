@@ -13,7 +13,7 @@ Feature release. Full notes: [`release-notes/v2.17.0.md`](./release-notes/v2.17.
 - One-click MCP setup in **Settings → MCP** to preview and configure Claude Desktop, Cursor, VS Code, Windsurf, and Claude Code automatically.
 - On-demand `cloudflared` downloading in **Tunnels → Providers** so public sharing works without installing tunnel tools separately.
 - **Bedrock (WordPress)** and **CodeIgniter 4** starter recipes in **Quick Apps**.
-- On-demand **Adminer** web database UI in **Databases** for MariaDB, MySQL, PostgreSQL, SQLite, Redis, and MongoDB, with built-in plugin and driver management preserved across updates.
+- Built-in **Adminer** (`6.3.4`) web database UI in the installer and portable build (ready offline on first launch and updatable anytime from **Runtimes**) for MariaDB, MySQL, PostgreSQL, SQLite, Redis, and MongoDB, with built-in plugin and driver management preserved across updates.
 - **MySQL 8.4 LTS** runtime, supervised service (default port `3307`), and database management tab alongside MariaDB.
 - One-click **Laravel Reverb** setup in a project's **Workers** tab to wire `.env`, proxy WebSockets, and start the Reverb server.
 - Opt-in **Live reload** toggle in **Site Settings** to watch project files and refresh browser tabs or hot-swap CSS automatically.
@@ -48,6 +48,7 @@ Feature release. Full notes: [`release-notes/v2.17.0.md`](./release-notes/v2.17.
 ### Fixed
 - Fixed **Free port** leaving web servers running by closing parent processes together with their workers.
 - Fixed resolved port-conflict, service, and auto-fix notifications staying visible after the issue is fixed.
+- Added security hardening across MCP commands, the elevated helper path validator, database client calls, Adminer auto-login, installer upgrades, and UI secret storage.
 - Fixed **View logs** links on database cards and stopped the **Manage database tabs** dialog from flickering when switching layouts.
 - Fixed the port-change dialog re-checking on background refreshes and kept **Reset to default** inside the dialog until you click **Save**.
 
@@ -94,17 +95,6 @@ Minor release. Full notes: [`release-notes/v2.15.0.md`](./release-notes/v2.15.0.
 
 ## [2.14.0] — 2026-12-14
 
-Patch release. Full notes: [`release-notes/v2.14.0.md`](./release-notes/v2.14.0.md).
-
-### Fixed
-- Kept `ols-vm.exe` in the installer's post-install allow-list and closed `ols-mcp.exe`/`ols-vm.exe` before upgrades.
-- Fixed a production bundle chunk cycle (`Cannot access 'F' before initialization`) in `ui/vite.config.ts`.
-- Cleared `PHPRC` in PHP alias shims and `olsc <tool>@<version>` so side-by-side PHP versions never load mismatched extensions, and prevented concurrent alias shim write races.
-- Added the main app's Aurora/gradient background, matching sidebar active highlight, transparent headers, sidebar app icon, and animated solid confirmation dialogs to Version Manager.
-- Added `olsc version clear|remove|migrate|cache` and `runtime_patch_migrate` / `app_cache_scan` / `app_cache_clean` MCP tools.
-
-## [2.14.0] — 2026-12-14
-
 Feature release. Full notes: [`release-notes/v2.14.0.md`](./release-notes/v2.14.0.md).
 
 ### Added
@@ -119,6 +109,11 @@ Feature release. Full notes: [`release-notes/v2.14.0.md`](./release-notes/v2.14.
 - **Version Manager** **Close to tray** setting, button placement option, clear-default confirmation dialog, smooth plugin reorder and modal/window animations, inner-scrollable version lists, and instant snapshot caching with async commands.
 
 ### Fixed
+- Kept `ols-vm.exe` in the installer's post-install allow-list and closed `ols-mcp.exe`/`ols-vm.exe` before upgrades.
+- Fixed a production bundle chunk cycle (`Cannot access 'F' before initialization`) in `ui/vite.config.ts`.
+- Cleared `PHPRC` in PHP alias shims and `olsc <tool>@<version>` so side-by-side PHP versions never load mismatched extensions, and prevented concurrent alias shim write races.
+- Added the main app's Aurora/gradient background, matching sidebar active highlight, transparent headers, sidebar app icon, and animated solid confirmation dialogs to Version Manager.
+- Added `olsc version clear|remove|migrate|cache` and `runtime_patch_migrate` / `app_cache_scan` / `app_cache_clean` MCP tools.
 - Fixed runtime download progress notifications staying stuck at `0%`.
 - Handled OLS tools without online release feeds (`git`, `sqlite`, `k6`, `caddy`) gracefully and showed the exact error when an old patch folder cannot be removed.
 

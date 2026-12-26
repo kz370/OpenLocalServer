@@ -529,9 +529,9 @@ if (Test-RepoFile "ui/package-lock.json") {
         -Replacement ('${1}"' + $Version + '"')
 }
 
-# 7. Cargo.lock: the four packages on the workspace version (the helper is step 14)
-$null = Edit-Text -Path "Cargo.lock" -What "the ols-cli, ols-core, ols-mcp and openlocalserver package entries" -Expect 4 `
-    -Pattern '(?ms)(^\[\[package\]\]\r?\nname\s*=\s*"(?:ols-cli|ols-core|ols-mcp|openlocalserver)"\r?\nversion\s*=\s*)"[^"]+"' `
+# 7. Cargo.lock: the five packages on the workspace version (the helper is step 14)
+$null = Edit-Text -Path "Cargo.lock" -What "the ols-cli, ols-core, ols-mcp, ols-version-manager and openlocalserver package entries" -Expect 5 `
+    -Pattern '(?ms)(^\[\[package\]\]\r?\nname\s*=\s*"(?:ols-cli|ols-core|ols-mcp|ols-version-manager|openlocalserver)"\r?\nversion\s*=\s*)"[^"]+"' `
     -Replacement ('${1}"' + $Version + '"')
 
 # 8. README.md: version badge and the installer name in the Download section

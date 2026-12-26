@@ -66,13 +66,13 @@ pub fn plugin(ctx: &Ctx, cmd: PluginCmd) -> R<()> {
         }
         PluginCmd::Install { source } => {
             let abs = std::fs::canonicalize(&source).unwrap_or(source);
-            let r = ctx.call(CoreCommand::InstallPlugin {
-                source: abs
-                    .display()
-                    .to_string()
-                    .trim_start_matches(r"\\?\")
-                    .to_string(),
-            })?;
+            let raw = abs.display().to_string();
+            let clean = if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+                format!(r"\\{rest}")
+            } else {
+                raw.strip_prefix(r"\\?\").unwrap_or(&raw).to_string()
+            };
+            let r = ctx.call(CoreCommand::InstallPlugin { source: clean })?;
             if !ctx.print_json(&r) {
                 if let CoreResponse::Plugin { plugin } = r {
                     println!(

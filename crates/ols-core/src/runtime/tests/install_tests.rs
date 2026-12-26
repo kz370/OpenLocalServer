@@ -249,7 +249,9 @@ fn pausing_holds_the_download_and_resuming_finishes_it() {
     let state = Arc::new(Mutex::new(HashMap::new()));
     let control = Arc::new(InstallControl::default());
     let url = slow_file_server(200 * 1024, 4 * 1024, 25);
-    let manifest = test_manifest(url);
+    let mut manifest = test_manifest(url);
+    use sha2::Digest;
+    manifest.sha256 = format!("{:x}", sha2::Sha256::digest(vec![b'x'; 200 * 1024]));
 
     let task = spawn_install(
         manifest,

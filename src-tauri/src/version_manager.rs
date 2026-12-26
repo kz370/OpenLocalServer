@@ -248,10 +248,16 @@ pub(crate) fn run_elevated_system_action(action: &str) -> Result<(), Diagnostic>
     if !sei.hProcess.is_invalid() {
         unsafe {
             let wait = WaitForSingleObject(sei.hProcess, 30_000);
-            let mut code = 1u32;
-            if wait == WAIT_OBJECT_0 {
-                let _ = GetExitCodeProcess(sei.hProcess, &mut code);
+            if wait != WAIT_OBJECT_0 {
+                let _ = CloseHandle(sei.hProcess);
+                return Err(Diagnostic {
+                    problem: "Timed out waiting for elevated helper.".into(),
+                    cause: "The elevated PATH helper did not finish within 30 seconds.".into(),
+                    fix: Some("Wait a moment and refresh Version Manager to check whether the change completed.".into()),
+                });
             }
+            let mut code = 1u32;
+            let _ = GetExitCodeProcess(sei.hProcess, &mut code);
             let _ = CloseHandle(sei.hProcess);
             if code != 0 {
                 return Err(Diagnostic {

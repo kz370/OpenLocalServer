@@ -110,6 +110,9 @@ fn daemon(paths: &AppPaths, stop: bool) -> ExitCode {
     server.wait_for_shutdown();
     tracing::info!("olsc daemon handing over / stopping");
     let i = core.inner();
+    i.services
+        .set_all_desired_states(ols_core::service::DesiredState::Stopped);
+    i.idle.release_all();
     i.stop_all_tunnels();
     i.stop_all_workers();
     i.terminals.close_all();
@@ -122,6 +125,8 @@ fn daemon(paths: &AppPaths, stop: bool) -> ExitCode {
             }
         }
     }
+    i.supervisor
+        .stop_all_and_wait(std::time::Duration::from_secs(5));
     control::close(paths);
     ExitCode::SUCCESS
 }

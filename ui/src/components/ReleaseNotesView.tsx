@@ -40,7 +40,7 @@ export function ReleaseNotesView({
   markdown,
   searchQuery = '',
   onClearSearch,
-  currentVersion = '2.5.0',
+  currentVersion = '',
   className = '',
 }: ReleaseNotesViewProps) {
   const [expandedFeatures, setExpandedFeatures] = useState<Set<string>>(new Set())

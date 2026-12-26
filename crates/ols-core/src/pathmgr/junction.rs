@@ -123,10 +123,39 @@ pub fn create_junction(link: &Path, target: &Path) -> Result<(), Diagnostic> {
     let sub_w: Vec<u16> = OsStr::new(&sub_str).encode_wide().collect();
     let print_w: Vec<u16> = OsStr::new(&print_str).encode_wide().collect();
 
-    let sub_bytes = (sub_w.len() * 2) as u16;
-    let print_bytes = (print_w.len() * 2) as u16;
-    let path_buf_bytes = sub_bytes + 2 + print_bytes + 2;
-    let reparse_data_len = 8u16 + path_buf_bytes;
+    const MAX_REPARSE_DATA: usize = 16 * 1024;
+    let sub_bytes_usize = sub_w.len().checked_mul(2).ok_or_else(|| Diagnostic {
+        problem: "Junction target path is too long.".into(),
+        cause: format!(
+            "Target '{}' exceeds Windows reparse limits.",
+            target.display()
+        ),
+        fix: Some("Use a shorter installation folder path.".into()),
+    })?;
+    let print_bytes_usize = print_w.len().checked_mul(2).ok_or_else(|| Diagnostic {
+        problem: "Junction target path is too long.".into(),
+        cause: format!(
+            "Target '{}' exceeds Windows reparse limits.",
+            target.display()
+        ),
+        fix: Some("Use a shorter installation folder path.".into()),
+    })?;
+    let path_buf_usize = sub_bytes_usize + 2 + print_bytes_usize + 2;
+    let reparse_data_usize = 8 + path_buf_usize;
+    if reparse_data_usize > MAX_REPARSE_DATA {
+        let _ = std::fs::remove_dir(link);
+        return Err(Diagnostic {
+            problem: "Junction target path is too long.".into(),
+            cause: format!(
+                "Target '{}' requires {reparse_data_usize} bytes (max {MAX_REPARSE_DATA}).",
+                target.display()
+            ),
+            fix: Some("Use a shorter installation folder path.".into()),
+        });
+    }
+    let sub_bytes = sub_bytes_usize as u16;
+    let print_bytes = print_bytes_usize as u16;
+    let reparse_data_len = reparse_data_usize as u16;
 
     let mut buf = Vec::with_capacity(8 + reparse_data_len as usize);
     buf.extend_from_slice(&IO_REPARSE_TAG_MOUNT_POINT.to_le_bytes());

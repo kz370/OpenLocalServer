@@ -43,16 +43,16 @@ export function WorkersPanel({ projectId }: { projectId: string }) {
   const { busy, error, setError, run } = useAction()
 
   const load = useCallback(async () => {
-    const [w, t, rv] = await Promise.all([
+    const [w, t, rv] = await Promise.allSettled([
       runCommand({ type: 'list_workers', project_id: projectId }),
       runCommand({ type: 'list_schedules', project_id: projectId }),
-      runCommand({ type: 'get_reverb_status', project_id: projectId }).catch(() => null),
+      runCommand({ type: 'get_reverb_status', project_id: projectId }),
     ])
-    if (w.type === 'workers') setWorkers(w.workers)
-    if (t.type === 'schedules') setTasks(t.tasks)
-    if (rv?.type === 'reverb_status') setReverb(rv.status)
+    if (w.status === 'fulfilled' && w.value.type === 'workers') setWorkers(w.value.workers)
+    if (t.status === 'fulfilled' && t.value.type === 'schedules') setTasks(t.value.tasks)
+    if (rv.status === 'fulfilled' && rv.value.type === 'reverb_status') setReverb(rv.value.status)
   }, [projectId])
-  usePoll(load, 3000)
+  usePoll(() => load().catch(() => undefined), 3000)
   useEffect(() => {
     runCommand({ type: 'list_worker_presets' }).then((r) => r.type === 'worker_presets' && setPresets(r.presets))
   }, [])

@@ -3569,7 +3569,7 @@ dependencies = [
 
 [[package]]
 name = "ols-helper"
-version = "2.12.0"
+version = "2.12.1"
 dependencies = [
  "ols-core",
  "serde_json",

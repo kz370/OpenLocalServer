@@ -4,9 +4,18 @@ import { QrCode as QrIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { runCommand } from '@/core'
 
+function utf8ToBase64(input: string): string {
+  const bytes = new TextEncoder().encode(input)
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i])
+  }
+  return btoa(binary)
+}
+
 /** An SVG string from the core as an image. Never injected as HTML. */
 export function Qr({ svg, label, className = 'size-52' }: { svg: string; label: string; className?: string }) {
-  return <img alt={label} className={`${className} shrink-0 rounded-md bg-white p-1.5`} src={`data:image/svg+xml;base64,${btoa(svg)}`} />
+  return <img alt={label} className={`${className} shrink-0 rounded-md bg-white p-1.5`} src={`data:image/svg+xml;base64,${utf8ToBase64(svg)}`} />
 }
 
 /** A QR code for any text (asked from the core), centered. Shows nothing while it loads or if it fails. */

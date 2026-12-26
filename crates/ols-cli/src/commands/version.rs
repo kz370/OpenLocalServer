@@ -280,9 +280,10 @@ pub fn run_with_version(ctx: &Ctx, spec: String, command: Vec<String>) -> R<()> 
     };
     let rt = Arc::new(RuntimeManager::new(ctx.paths.clone()));
     let mgr = PathMgr::system(ctx.paths.clone(), rt);
-    let (tool, _version, bin_dir) = mgr
-        .resolve_run_target(&spec)
-        .map_err(|d| format!("{}: {}", d.problem, d.cause))?;
+    let (tool, _version, bin_dir) = mgr.resolve_run_target(&spec).map_err(|d| match d.fix {
+        Some(fix) if !fix.trim().is_empty() => format!("{}: {} (Fix: {fix})", d.problem, d.cause),
+        _ => format!("{}: {}", d.problem, d.cause),
+    })?;
 
     let existing_path = std::env::var_os("PATH").unwrap_or_default();
     let mut parts = vec![bin_dir.clone(), bin_dir.join("Scripts")];

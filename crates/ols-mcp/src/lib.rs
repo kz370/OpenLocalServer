@@ -963,21 +963,44 @@ pub fn resolve_domain_root(root_opt: Option<&str>, hostname: &str) -> std::path:
             if p.is_absolute() {
                 p.to_path_buf()
             } else {
-                sites_dir.join(p)
+                // Prevent relative traversal (`..`) from escaping `sites_dir`.
+                let mut clean = std::path::PathBuf::new();
+                for c in p.components() {
+                    if matches!(c, std::path::Component::Normal(_)) {
+                        clean.push(c);
+                    }
+                }
+                sites_dir.join(clean)
             }
         }
     }
 }
 
 pub fn split_command_line(cmd: &str) -> (String, Vec<String>) {
-    let parts: Vec<&str> = cmd.split_whitespace().collect();
+    let mut parts = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    for ch in cmd.chars() {
+        match (quote, ch) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), c) => cur.push(c),
+            (None, '"' | '\'') => quote = Some(ch),
+            (None, c) if c.is_whitespace() => {
+                if !cur.is_empty() {
+                    parts.push(std::mem::take(&mut cur));
+                }
+            }
+            (None, c) => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        parts.push(cur);
+    }
     if parts.is_empty() {
         (String::new(), Vec::new())
     } else {
-        (
-            parts[0].to_string(),
-            parts[1..].iter().map(|s| s.to_string()).collect(),
-        )
+        let exe = parts.remove(0);
+        (exe, parts)
     }
 }
 
@@ -1650,10 +1673,18 @@ fn build_command(name: &str, args: &Value) -> Result<CoreCommand, String> {
 fn guard_raw_command(cmd: CoreCommand) -> Result<CoreCommand, String> {
     use CoreCommand as C;
     match cmd {
-        C::GetSecret { .. } | C::RevealDockerComposeSecrets { .. } => Err(
-            "ols_run_command cannot read stored secrets: passwords and tokens stay in the OS \
-             credential store. OLS passes them to the services that need them itself; to see \
+        C::GetSecret { .. } | C::SetSecret { .. } | C::RevealDockerComposeSecrets { .. } => Err(
+            "ols_run_command cannot read or write stored secrets: passwords and tokens stay in the OS \
+             credential store. OLS passes them to the services that need them itself; to manage \
              one, open it in the OLS app."
+                .to_string(),
+        ),
+        C::SetSetting { .. } => Err(
+            "ols_run_command cannot change arbitrary app settings: update settings in the OLS app."
+                .to_string(),
+        ),
+        C::RunCommand { .. } => Err(
+            "ols_run_command cannot execute arbitrary shell commands directly."
                 .to_string(),
         ),
         C::AddDefenderExclusion { .. } | C::RemoveDefenderExclusion { .. } => Err(
@@ -1702,6 +1733,24 @@ fn guard_raw_command(cmd: CoreCommand) -> Result<CoreCommand, String> {
             overwrite_compose: false,
             options,
         }),
+        C::RuntimeVersionInstall { .. }
+        | C::RuntimeDefaultSet { .. }
+        | C::RuntimeDefaultClear { .. }
+        | C::RuntimeVersionRemove { .. }
+        | C::RuntimeAliasSet { .. }
+        | C::RuntimeAliasRemove { .. }
+        | C::MigrateRuntimePatch { .. }
+        | C::CleanAppCache { .. } => {
+            let paths = ols_core::paths::AppPaths::resolve();
+            if !ols_core::pathmgr::is_mcp_write_enabled(&paths) {
+                Err(
+                    "PATH / runtime write commands are disabled in OLS (enable MCP writes in Version Manager settings)."
+                        .to_string(),
+                )
+            } else {
+                Ok(cmd)
+            }
+        }
         other => Ok(other),
     }
 }
@@ -1713,7 +1762,14 @@ async fn send_command(cmd: CoreCommand) -> Result<CoreResponse, String> {
         let paths = ols_core::paths::AppPaths::resolve();
         control::send(&paths, cmd_clone)
             .map_err(|e| format!("{e}"))
-            .and_then(|r| r.map_err(|d| format!("{}: {}", d.problem, d.cause)))
+            .and_then(|r| {
+                r.map_err(|d| match d.fix {
+                    Some(fix) if !fix.trim().is_empty() => {
+                        format!("{}: {} (Fix: {fix})", d.problem, d.cause)
+                    }
+                    _ => format!("{}: {}", d.problem, d.cause),
+                })
+            })
     })
     .await
     .map_err(|e| format!("command task failed: {e}"))?
@@ -2185,13 +2241,9 @@ async fn handle_request(req: JsonRpcRequest, override_token: Option<&str>) -> Js
 
                         // If the site has an app (Node.js/Python), restart the supervised site app process
                         let has_app = args.get("command").is_some()
-                            || args
-                                .get("kind")
-                                .and_then(|v| v.as_str())
-                                .map_or(false, |k| {
-                                    k.eq_ignore_ascii_case("node")
-                                        || k.eq_ignore_ascii_case("python")
-                                });
+                            || args.get("kind").and_then(|v| v.as_str()).is_some_and(|k| {
+                                k.eq_ignore_ascii_case("node") || k.eq_ignore_ascii_case("python")
+                            });
                         if has_app && !hostname.is_empty() {
                             let _ = send_command(CoreCommand::RestartSiteApp {
                                 hostname: hostname.clone(),
@@ -2697,19 +2749,37 @@ fn is_notification(line: &str) -> bool {
     })
 }
 
-/// Read a line from stdin.
+/// Read a bounded line from stdin without blocking indefinitely on unbounded input.
 async fn read_line(stdin: &mut impl BufRead) -> io::Result<Option<String>> {
-    let mut line = String::new();
-    match stdin.read_line(&mut line)? {
-        0 => Ok(None),
-        _ => {
-            line.pop();
-            if line.ends_with('\r') {
-                line.pop();
-            }
-            Ok(Some(line))
-        }
+    const MAX_LINE_BYTES: usize = 10 * 1024 * 1024;
+    let mut raw = Vec::new();
+    let n = std::io::Read::take(&mut *stdin, (MAX_LINE_BYTES + 1) as u64)
+        .read_until(b'\n', &mut raw)?;
+    if n == 0 {
+        return Ok(None);
     }
+    if raw.len() > MAX_LINE_BYTES && !raw.ends_with(b"\n") {
+        // Discard remainder until newline so the next message stays framed.
+        let mut sink = Vec::new();
+        while !sink.ends_with(b"\n") {
+            sink.clear();
+            if std::io::Read::take(&mut *stdin, 65536).read_until(b'\n', &mut sink)? == 0 {
+                break;
+            }
+        }
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "MCP JSON-RPC line exceeded 10 MiB limit",
+        ));
+    }
+    let mut line = String::from_utf8_lossy(&raw).into_owned();
+    if line.ends_with('\n') {
+        line.pop();
+    }
+    if line.ends_with('\r') {
+        line.pop();
+    }
+    Ok(Some(line))
 }
 
 /// Run the MCP server over stdio. Connects to the running OLS app via its local
@@ -2740,15 +2810,12 @@ pub async fn run_stdio(override_token: Option<String>) -> io::Result<()> {
             Ok(r) => r,
             Err(e) => {
                 warn!("failed to parse request: {e}");
-                let _ = writeln!(
-                    stdout,
-                    "{}",
-                    serde_json::to_string(&JsonRpcResponse::err(
-                        json!(null),
-                        json!({ "code": -32700, "message": format!("parse error: {e}") }),
-                    ))
-                    .unwrap()
-                );
+                if let Ok(encoded) = serde_json::to_string(&JsonRpcResponse::err(
+                    json!(null),
+                    json!({ "code": -32700, "message": format!("parse error: {e}") }),
+                )) {
+                    let _ = writeln!(stdout, "{encoded}");
+                }
                 stdout.flush().ok();
                 continue;
             }
@@ -2775,10 +2842,10 @@ mod tests {
             build_command("ols_run_command", &json!({ "command": "x", "args": args }))
         };
         let e = raw(json!({"type": "get_secret", "key": "tunnel.ngrok.token"})).unwrap_err();
-        assert!(e.contains("cannot read stored secrets"), "{e}");
+        assert!(e.contains("cannot read or write stored secrets"), "{e}");
         let e = raw(json!({"type": "reveal_docker_compose_secrets", "path": "C:/s/compose.yaml"}))
             .unwrap_err();
-        assert!(e.contains("cannot read stored secrets"), "{e}");
+        assert!(e.contains("cannot read or write stored secrets"), "{e}");
         assert!(matches!(
             raw(json!({"type": "start_tunnel", "id": "t1", "confirm_exposure": true})).unwrap(),
             CoreCommand::StartTunnel { ref id, confirm_exposure: false } if id == "t1"
@@ -2796,15 +2863,14 @@ mod tests {
             }
             other => panic!("unexpected {other:?}"),
         }
-        // Everything else is unchanged.
+        // Safe read commands stay allowed; arbitrary secret writes are blocked.
         assert!(matches!(
             raw(json!({"type": "list_domains"})).unwrap(),
             CoreCommand::ListDomains
         ));
-        assert!(matches!(
-            raw(json!({"type": "set_secret", "key": "k", "value": "v"})).unwrap(),
-            CoreCommand::SetSecret { .. }
-        ));
+        assert!(raw(json!({"type": "set_secret", "key": "k", "value": "v"}))
+            .unwrap_err()
+            .contains("cannot read or write stored secrets"));
     }
 
     #[test]

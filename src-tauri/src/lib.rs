@@ -1606,7 +1606,8 @@ fn build_tray(app: &AppHandle, core: Core) -> tauri::Result<()> {
                     });
                 }
                 "mailpit" => {
-                    let _ = core.inner().open_url("http://127.0.0.1:8025");
+                    let port = core.services().effective_port("mailpit").unwrap_or(8025);
+                    let _ = core.inner().open_url(&format!("http://127.0.0.1:{port}"));
                 }
                 "sites_folder" => {
                     let _ = core.inner().open_path(
@@ -2372,11 +2373,8 @@ pub fn run() {
                 api.prevent_close();
                 let _ = window.hide();
                 } else {
-                api.prevent_close();
-                if let Err(error) = window.hide() {
-                    tracing::warn!(error = %error, "the main window could not be hidden before exit confirmation");
-                }
-                request_exit_or_confirm(&window.app_handle(), window_core.clone());
+                    api.prevent_close();
+                    request_exit_or_confirm(&window.app_handle(), window_core.clone());
                 }
             }
         })

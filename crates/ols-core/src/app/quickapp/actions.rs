@@ -230,6 +230,11 @@ impl Inner {
         if !url.starts_with("https://") {
             return Err("downloads must use HTTPS".into());
         }
+        if let Some(u) = sha1_url {
+            if !u.starts_with("https://") {
+                return Err("checksum URL must use HTTPS".into());
+            }
+        }
         if sha1_url.is_none() && sha256.is_none() {
             return Err("a download needs a checksum (sha1_url or sha256)".into());
         }
@@ -238,17 +243,36 @@ impl Inner {
             .enable_all()
             .build()
             .map_err(|e| e.to_string())?;
-        let client = reqwest::Client::new();
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(180))
+            .connect_timeout(std::time::Duration::from_secs(20))
+            .build()
+            .map_err(|e| e.to_string())?;
+        const MAX_DOWNLOAD_BYTES: usize = 512 * 1024 * 1024;
         let (bytes, expected) = rt.block_on(async {
-            let bytes = client
+            let resp = client
                 .get(url)
                 .send()
                 .await
                 .and_then(|r| r.error_for_status())
-                .map_err(|e| e.to_string())?
-                .bytes()
-                .await
                 .map_err(|e| e.to_string())?;
+            if resp
+                .content_length()
+                .is_some_and(|len| len > MAX_DOWNLOAD_BYTES as u64)
+            {
+                return Err("download exceeds the 512 MB safety limit".into());
+            }
+            use futures_util::StreamExt;
+            let mut stream = resp.bytes_stream();
+            let mut buf = Vec::new();
+            while let Some(chunk) = stream.next().await {
+                let chunk = chunk.map_err(|e| e.to_string())?;
+                if buf.len().saturating_add(chunk.len()) > MAX_DOWNLOAD_BYTES {
+                    return Err("download exceeds the 512 MB safety limit".into());
+                }
+                buf.extend_from_slice(&chunk);
+            }
+            let bytes = buf;
             let expected = match (sha1_url, sha256) {
                 (Some(u), _) => {
                     let text = client
@@ -282,10 +306,12 @@ impl Inner {
             ));
         }
         log("Checksum verified");
-        let cache = self
-            .paths
-            .cache_dir()
-            .join(format!("download-{}.zip", &actual[..16]));
+        let cache = self.paths.cache_dir().join(format!(
+            "download-{}-{}-{}.zip",
+            &actual[..16],
+            std::process::id(),
+            crate::ca::unix_now()
+        ));
         std::fs::create_dir_all(self.paths.cache_dir()).map_err(|e| e.to_string())?;
         std::fs::write(&cache, &bytes).map_err(|e| e.to_string())?;
         let result = crate::runtime::extract_zip(&cache, Path::new(dest), strip.unwrap_or(""))

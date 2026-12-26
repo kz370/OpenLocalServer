@@ -141,6 +141,9 @@ jobs:
             $version = $Matches[1]
             $tag = $refName
           } elseif ('${{ github.event_name }}' -eq 'workflow_dispatch' -and ('${{ inputs.publish }}' -eq 'true' -or '${{ github.event.inputs.publish }}' -eq 'true')) {
+            if ($refName -ne 'main' -and $refName -notlike 'release/*') {
+              throw "Refusing to publish from '$refName'. Dispatch with publish=true only from 'main' or 'release/*'."
+            }
             $version = $declared
             $tag = "v$version"
           } else {
@@ -173,7 +176,7 @@ jobs:
           }
           $dist = "release\$version"
           Remove-Item $dist -Recurse -Force -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory release | Out-Null
+          New-Item -ItemType Directory -Force release | Out-Null
           Move-Item $staged.FullName $dist
           Get-ChildItem $dist | Select-Object Name, Length
 
@@ -186,7 +189,7 @@ jobs:
           # Same check build-installer.bat's own :verify makes, re-made here because the
           # artifact crossed a process boundary: the staging it verified is not the staging
           # this job got. An artifact that lost its setup file is a red build, not a release.
-          foreach ($required in @("OLS.exe", "ols-helper.exe", "ols-mcp.exe", "olsc.exe", "ols-vm.exe", "cpulimit.exe")) {
+          foreach ($required in @("OLS.exe", "ols-helper.exe", "ols-mcp.exe", "olsc.exe", "ols-vm.exe", "cpulimit.exe", "adminer.php", "adminer-version.txt")) {
             if (-not (Test-Path (Join-Path $dist $required))) { throw "Missing $required in $dist" }
           }
           if (-not (Test-Path $setup)) { throw "Missing $setup" }
@@ -208,6 +211,10 @@ jobs:
           Copy-Item (Join-Path $dist 'ols-mcp.exe') $stage
           Copy-Item (Join-Path $dist 'olsc.exe') $stage
           Copy-Item (Join-Path $dist 'ols-vm.exe') $stage
+          Copy-Item (Join-Path $dist 'cpulimit.exe') $stage
+          New-Item -ItemType Directory -Force (Join-Path $stage 'adminer') | Out-Null
+          Copy-Item (Join-Path $dist 'adminer.php') (Join-Path $stage 'adminer\adminer.php')
+          Copy-Item (Join-Path $dist 'adminer-version.txt') (Join-Path $stage 'adminer\version.txt')
           Copy-Item (Join-Path $dist '*.dll') $stage -ErrorAction SilentlyContinue
           Remove-Item $zip -Force -ErrorAction SilentlyContinue
           Compress-Archive -Path "$stage\*" -DestinationPath $zip
@@ -335,15 +342,20 @@ jobs:
             # GitHub's generated notes otherwise -- the same rule upload-release.bat uses.
             if (Test-Path $notes) {
               gh release create $tag --title $tag --notes-file $notes @assets
+              if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
             } else {
               Write-Output "::warning title=No release notes::No $notes, using GitHub generated notes."
               gh release create $tag --title $tag --generate-notes @assets
+              if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
             }
           } else {
             gh release upload --clobber $tag @assets
-            if (Test-Path $notes) { gh release edit $tag --notes-file $notes }
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with exit code $LASTEXITCODE" }
+            if (Test-Path $notes) {
+              gh release edit $tag --notes-file $notes
+              if ($LASTEXITCODE -ne 0) { throw "gh release edit failed with exit code $LASTEXITCODE" }
+            }
           }
-          if ($LASTEXITCODE -ne 0) { throw "gh release failed with exit code $LASTEXITCODE" }
 
       - name: Summary
         run: |
@@ -364,11 +376,6 @@ jobs:
             "| --- | --- |"
             "| OLS-$version-setup.exe | ``$sha`` |"
           )
-          if ($manifest -eq 'true') {
-            $lines += ""
-            $lines += "Updater manifest: latest.json signed and attached."
-          } else {
-            $lines += ""
-            $lines += "Updater manifest: **not written** (no OLS_MINISIGN_KEY secret) -- the in-app updater will not see this version."
-          }
+          $lines += ""
+          $lines += "Updater manifest: latest.json signed and attached."
           $lines -join [Environment]::NewLine | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8

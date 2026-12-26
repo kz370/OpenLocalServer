@@ -284,6 +284,7 @@ pub struct WebServers {
 pub fn is_safe_identifier(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 64
+        && !name.starts_with('-')
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
@@ -1589,7 +1590,9 @@ impl ServiceManager {
             "GRANT ALL PRIVILEGES ON *.* TO 'root'@'127.0.0.1' WITH GRANT OPTION;",
             "FLUSH PRIVILEGES;",
         ] {
-            let _ = self.run_sql("mariadb", sql);
+            if let Err(err) = self.run_sql("mariadb", sql) {
+                tracing::warn!(error = %err, sql = %sql, "mariadb bootstrap auth statement failed");
+            }
         }
 
         self.supervisor.stop(bootstrap_id);
@@ -1601,6 +1604,10 @@ impl ServiceManager {
         if wait_for_ready(fixed_id) {
             Ok(fixed_id)
         } else {
+            self.supervisor.stop(fixed_id);
+            let _ = self
+                .supervisor
+                .wait_for_exit(fixed_id, Duration::from_secs(10));
             Err("mariadb did not become ready after root auth fix".into())
         }
     }
@@ -2255,6 +2262,8 @@ impl ServiceManager {
     }
 
     /// Runs SQL as root against the local engine and returns its tab-separated output.
+    /// SQL is piped via stdin so sensitive values (such as passwords in `create_user`) never
+    /// appear in process command lines.
     pub fn run_sql(&self, engine: &str, sql: &str) -> Result<String, String> {
         let (client, port) = self.sql_client(engine)?;
         let port_s = port.to_string();
@@ -2274,8 +2283,6 @@ impl ServiceManager {
                 "\t",
                 "-v",
                 "ON_ERROR_STOP=1",
-                "-c",
-                sql,
             ]
             .iter()
             .map(|a| a.to_string())
@@ -2290,20 +2297,29 @@ impl ServiceManager {
                 port_s.as_str(),
                 "--batch",
                 "--skip-column-names",
-                "-e",
-                sql,
             ]
             .iter()
             .map(|a| a.to_string())
             .collect()
         };
-        let out: Captured = run_capture(&client, &args, None, &[], Duration::from_secs(20));
+        let mut stdin_sql = sql.to_string();
+        if !stdin_sql.ends_with('\n') {
+            stdin_sql.push('\n');
+        }
+        let out: Captured = crate::exec::run_capture_stdin(
+            &client,
+            &args,
+            None,
+            &[],
+            stdin_sql.as_bytes(),
+            Duration::from_secs(20),
+        );
         if out.success() {
             Ok(out.stdout)
         } else if out.exit_code.is_none() && !out.timed_out {
-            Err(out.stderr)
+            Err(crate::redact::redact_text(&out.stderr))
         } else {
-            let combined = out.combined();
+            let combined = crate::redact::redact_text(&out.combined());
             let lower = combined.to_ascii_lowercase();
             if lower.contains("(10061)")
                 || lower.contains("can't connect to server")
@@ -2357,10 +2373,11 @@ impl ServiceManager {
                 .map(|_| ());
         }
 
-        let tmp = self
-            .paths
-            .cache_dir()
-            .join(format!("move-{engine}-{from}.sql"));
+        let tmp = self.paths.cache_dir().join(format!(
+            "move-{engine}-{from}-{}-{}.sql",
+            std::process::id(),
+            crate::ca::unix_now()
+        ));
         std::fs::create_dir_all(self.paths.cache_dir()).map_err(|e| e.to_string())?;
         crate::dbbackup::dump_to(self, engine, from, &tmp)
             .map_err(|e| format!("could not read {from} to move it: {e}"))?;
@@ -2399,10 +2416,11 @@ impl ServiceManager {
         {
             return Ok(());
         }
-        let tmp = self
-            .paths
-            .cache_dir()
-            .join(format!("clone-{engine}-{from}.sql"));
+        let tmp = self.paths.cache_dir().join(format!(
+            "clone-{engine}-{from}-{}-{}.sql",
+            std::process::id(),
+            crate::ca::unix_now()
+        ));
         std::fs::create_dir_all(self.paths.cache_dir()).map_err(|e| e.to_string())?;
         crate::dbbackup::dump_to(self, engine, from, &tmp)
             .map_err(|e| format!("could not read {from} to copy it: {e}"))?;

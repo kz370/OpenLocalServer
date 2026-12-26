@@ -85,7 +85,13 @@ pub fn valid_exclusion_path(p: &str) -> bool {
     }
     if let Some(rest) = lower.strip_prefix(&format!("{users}\\")) {
         let parts: Vec<&str> = rest.split('\\').collect();
-        if parts.len() == 1 || (parts.len() == 2 && parts[1] == "appdata") {
+        let is_ols_appdata = parts.len() >= 4
+            && parts[1] == "appdata"
+            && (parts[2] == "roaming" || parts[2] == "local")
+            && (parts[3] == "openlocalserver"
+                || parts[3] == "ols"
+                || parts[3].starts_with("com.openlocalserver."));
+        if parts.len() == 1 || (parts.len() >= 2 && parts[1] == "appdata" && !is_ols_appdata) {
             return false;
         }
     }
@@ -405,13 +411,30 @@ mod tests {
             "C:\\Users",
             "C:\\Users\\bob",
             "C:\\Users\\bob\\AppData",
+            "C:\\Users\\bob\\AppData\\Roaming",
+            "C:\\Users\\bob\\AppData\\Roaming\\OtherApp",
             "",
             "relative",
         ] {
             assert!(!valid_exclusion_path(bad), "{bad:?}");
         }
+        // On Windows, temp_dir() lives under AppData\Local\Temp which is blocked for safety;
+        // verify OLS's own data folder under AppData\Roaming\OpenLocalServer is permitted.
         let t = tempfile::tempdir().unwrap();
-        assert!(valid_exclusion_path(&t.path().display().to_string()));
+        let tp = t.path().display().to_string();
+        if tp.to_lowercase().contains("\\appdata\\") {
+            assert!(!valid_exclusion_path(&tp), "{tp:?}");
+        } else {
+            assert!(valid_exclusion_path(&tp), "{tp:?}");
+        }
+        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        let user = std::env::var("USERNAME").unwrap_or_else(|_| "alice".into());
+        let ols_appdata = std::path::PathBuf::from(format!(
+            r"{drive}\Users\{user}\AppData\Roaming\OpenLocalServer"
+        ));
+        if ols_appdata.is_dir() {
+            assert!(valid_exclusion_path(&ols_appdata.display().to_string()));
+        }
     }
 
     #[test]

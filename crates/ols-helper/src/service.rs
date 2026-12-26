@@ -214,7 +214,7 @@ mod pipe {
     };
     use windows_sys::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
     use windows_sys::Win32::Storage::FileSystem::{
-        FlushFileBuffers, ReadFile, WriteFile, PIPE_ACCESS_DUPLEX,
+        FlushFileBuffers, ReadFile, WriteFile, FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX,
     };
     use windows_sys::Win32::System::Pipes::{
         ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
@@ -255,7 +255,7 @@ mod pipe {
             let h = unsafe {
                 CreateNamedPipeW(
                     name.as_ptr(),
-                    PIPE_ACCESS_DUPLEX,
+                    PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
                     PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                     1,
                     MAX_REQUEST as u32,
@@ -281,8 +281,17 @@ mod pipe {
                         Ok(n) => request.extend_from_slice(&buf[..n]),
                     }
                 }
-                let line = request.split(|b| *b == b'\n').next().unwrap_or_default();
-                let _ = conn.write_all(&handle(line));
+                if request.contains(&b'\n') {
+                    let line = request.split(|b| *b == b'\n').next().unwrap_or_default();
+                    let _ = conn.write_all(&handle(line));
+                } else if request.len() >= MAX_REQUEST {
+                    let _ = conn.write_all(
+                        b"{\"ok\":false,\"error\":\"rejected: request exceeds 64 KiB limit\"}\n",
+                    );
+                } else {
+                    let line = request.split(|b| *b == b'\n').next().unwrap_or_default();
+                    let _ = conn.write_all(&handle(line));
+                }
                 // SAFETY: valid handle.
                 unsafe { FlushFileBuffers(h) };
             }

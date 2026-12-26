@@ -47,9 +47,37 @@ pub fn run_capture(
     env: &[(String, String)],
     timeout: Duration,
 ) -> Captured {
+    run_capture_with_stdin(executable, args, cwd, env, None, timeout)
+}
+
+/// Same as `run_capture`, piping `stdin_bytes` into the child's stdin on a dedicated thread
+/// so sensitive inputs (such as SQL containing passwords) never appear in process command lines.
+pub fn run_capture_stdin(
+    executable: &Path,
+    args: &[String],
+    cwd: Option<&Path>,
+    env: &[(String, String)],
+    stdin_bytes: &[u8],
+    timeout: Duration,
+) -> Captured {
+    run_capture_with_stdin(executable, args, cwd, env, Some(stdin_bytes), timeout)
+}
+
+fn run_capture_with_stdin(
+    executable: &Path,
+    args: &[String],
+    cwd: Option<&Path>,
+    env: &[(String, String)],
+    stdin_bytes: Option<&[u8]>,
+    timeout: Duration,
+) -> Captured {
     let mut cmd = Command::new(executable);
     cmd.args(args)
-        .stdin(Stdio::null())
+        .stdin(if stdin_bytes.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if let Some(cwd) = cwd {
@@ -71,6 +99,16 @@ pub fn run_capture(
             };
         }
     };
+
+    if let Some(bytes) = stdin_bytes {
+        if let Some(mut in_pipe) = child.stdin.take() {
+            let owned = bytes.to_vec();
+            std::thread::spawn(move || {
+                use std::io::Write;
+                let _ = in_pipe.write_all(&owned);
+            });
+        }
+    }
 
     // Drain both pipes on their own threads so a chatty child can't fill a pipe buffer
     // and deadlock against our wait.

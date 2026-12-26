@@ -28,7 +28,7 @@ import releaseNotes from '../../../release-notes/v2.17.0.md?raw'
 import { Select, SettingRow, SwitchRow, Toggle } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { type EditorInfo, type HelperService, type ServiceStatus, type StartupSettings, runCommand } from '@/core'
-import { createPersistentCache } from '@/lib/cache'
+import { createPersistentCache, removeCached } from '@/lib/cache'
 import { confirmThen } from '@/lib/confirm'
 import { getDirtyForms, useDirtyForm, useDirtyFormCount, warnBeforeLeavingUnsavedChanges } from '@/lib/dirtyForms'
 import { useAction } from '@/lib/hooks'
@@ -78,7 +78,6 @@ const confirmExitCache = createPersistentCache<boolean>('settings_confirm_exit',
 const confirmStopAllCache = createPersistentCache<boolean>('settings_confirm_stop_all', true)
 const confirmOpenDbCache = createPersistentCache<boolean>('settings_confirm_open_db', true)
 const mcpEnabledCache = createPersistentCache<boolean>('settings_mcp_enabled', false)
-const mcpTokenCache = createPersistentCache<string>('settings_mcp_token', '')
 const mcpConfiguredCache = createPersistentCache<boolean>('settings_mcp_configured', false)
 const mcpExpiryModeCache = createPersistentCache<'none' | 'hours' | 'at'>('settings_mcp_expiry_mode', 'none')
 const mcpTtlHoursCache = createPersistentCache<number>('settings_mcp_ttl_hours', 0)
@@ -169,10 +168,11 @@ export function SettingsPage() {
     })
   }, [changeSection])
   const [manual, setManual] = useState<string | null>(manualCache.get)
+  const [manualError, setManualError] = useState<string | null>(null)
   const [manualTab, setManualTab] = useState<'manual' | 'notes'>('manual')
   const [manualCopied, setManualCopied] = useState(false)
   const [mcpEnabled, setMcpEnabled] = useState(mcpEnabledCache.get)
-  const [mcpToken, setMcpToken] = useState(mcpTokenCache.get)
+  const [mcpToken, setMcpToken] = useState('')
   const [mcpTokenVisible, setMcpTokenVisible] = useState(false)
   const [mcpExpiryMode, setMcpExpiryMode] = useState<'none' | 'hours' | 'at'>(mcpExpiryModeCache.get)
   const [mcpTtlHours, setMcpTtlHours] = useState(mcpTtlHoursCache.get)
@@ -394,6 +394,8 @@ export function SettingsPage() {
 
   useEffect(() => {
     if (section !== 'mcp') return
+    // Purge any legacy plaintext token stored by older builds.
+    removeCached('settings_mcp_token')
     void runCommand({ type: 'get_setting', key: 'mcp.auth.enabled' }).then((r) => {
       if (r.type === 'setting' && typeof r.value === 'boolean') {
         setMcpEnabled(r.value)
@@ -406,7 +408,6 @@ export function SettingsPage() {
         setMcpConfigured(!!r.value)
         setMcpToken(r.value ?? '')
         mcpConfiguredCache.set(!!r.value)
-        mcpTokenCache.set(r.value ?? '')
         settingsForm.syncSaved((savedDraft) => savedDraft.section === 'mcp' ? { ...savedDraft, token: r.value ?? '' } : savedDraft, 'mcp')
       }
     })
@@ -440,12 +441,17 @@ export function SettingsPage() {
 
   useEffect(() => {
     if (section !== 'manual') return
-    void runCommand({ type: 'get_app_guide', version: version || '2.17.0' }).then((r) => {
-      if (r.type === 'app_guide') {
-        setManual(r.markdown)
-        manualCache.set(r.markdown)
-      }
-    })
+    setManualError(null)
+    void runCommand({ type: 'get_app_guide', version: version || '2.17.0' })
+      .then((r) => {
+        if (r.type === 'app_guide') {
+          setManual(r.markdown)
+          manualCache.set(r.markdown)
+        }
+      })
+      .catch((e) => {
+        setManualError(e instanceof Error ? e.message : String(e))
+      })
   }, [section, version])
 
   // Saves only the section being edited. Saving every section on each click also rewrote the
@@ -516,7 +522,7 @@ export function SettingsPage() {
     mcpEnabledCache.set(mcpEnabled)
     if (mcpToken) {
       await runCommand({ type: 'set_secret', key: 'mcp.auth.token', value: mcpToken })
-      mcpTokenCache.set(mcpToken)
+      removeCached('settings_mcp_token')
       mcpConfiguredCache.set(true)
       setMcpConfigured(true)
       const now = Date.now()
@@ -528,6 +534,9 @@ export function SettingsPage() {
         mcpTtlHoursCache.set(mcpTtlHours)
       } else if (mcpExpiryMode === 'at' && mcpExpiresAt) {
         const expiresMs = new Date(mcpExpiresAt).getTime()
+        if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
+          throw new Error('Choose a valid future date and time for MCP token expiry.')
+        }
         await runCommand({ type: 'set_secret', key: 'mcp.auth.token.ttl_ms', value: '' })
         await runCommand({ type: 'set_secret', key: 'mcp.auth.token.expires_at', value: String(expiresMs) })
         mcpExpiryModeCache.set('at')
@@ -1223,6 +1232,8 @@ export function SettingsPage() {
                   <div className="flex-1 rounded-xl border border-border/70 bg-card/40 p-5 text-sm leading-relaxed overflow-y-auto min-h-[350px] max-h-[calc(100vh-280px)]">
                     {manual ? (
                       <Markdown content={manual} className="prose prose-sm max-w-none release-notes-prose" />
+                    ) : manualError ? (
+                      <p className="text-destructive">Could not load user manual: {manualError}</p>
                     ) : (
                       <p className="text-muted-foreground">Loading manual…</p>
                     )}
