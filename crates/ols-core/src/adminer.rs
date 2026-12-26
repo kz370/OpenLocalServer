@@ -2218,9 +2218,10 @@ mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 12px 16px;
+  gap: 10px 12px;
+  width: 100%;
   margin: 0 0 10px;
-  padding: 12px 16px;
+  padding: 10px 14px;
   background: var(--ols-card);
   border: 1px solid var(--ols-border);
   border-radius: var(--ols-radius);
@@ -2232,9 +2233,11 @@ mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 
 .ols-select-bar > fieldset {{
   display: flex;
   flex-direction: column;
+  flex: 0 1 auto;
+  min-width: 0;
   gap: 0;
   margin: 0 !important;
-  padding: 0 16px 0 0 !important;
+  padding: 0 12px 0 0 !important;
   border: none !important;
   border-right: 1px solid color-mix(in srgb, var(--ols-border) 70%, transparent) !important;
   border-radius: 0 !important;
@@ -2244,6 +2247,16 @@ mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 
   -webkit-backdrop-filter: none !important;
   vertical-align: bottom;
 }}
+.ols-select-bar > fieldset:has(input[name="limit"]),
+.ols-select-bar > fieldset:has(input[name="text_length"]),
+.ols-select-bar > fieldset:has(input[type="submit"]) {{
+  flex: 0 0 auto;
+}}
+.ols-select-bar > fieldset:has(input[name^="where["]),
+.ols-select-bar > fieldset:has(input[type="search"]) {{
+  flex: 1 1 240px;
+  min-width: 0;
+}}
 .ols-select-bar > fieldset:last-of-type {{
   border-right: none !important;
   padding-right: 0 !important;
@@ -2252,7 +2265,7 @@ mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 
   float: none !important;
   display: block;
   padding: 0 !important;
-  margin: 0 0 7px 0 !important;
+  margin: 0 0 6px 0 !important;
   background: transparent !important;
   font-size: 10px !important;
   font-weight: 600 !important;
@@ -2260,6 +2273,7 @@ mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 
   letter-spacing: 0.05em;
   color: var(--ols-muted-fg) !important;
   line-height: 1.25;
+  white-space: nowrap;
 }}
 .ols-select-bar > fieldset > div,
 .ols-select-bar > fieldset > div > div,
@@ -2267,10 +2281,25 @@ mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
   margin: 0 !important;
   padding: 0 !important;
   min-height: 30px;
+}}
+.ols-select-bar select {{
+  min-width: 0;
+  max-width: 148px;
+  text-overflow: ellipsis;
+}}
+.ols-select-bar select[name*="[op]"] {{
+  max-width: 96px;
+  flex-shrink: 0;
+}}
+.ols-select-bar input[name*="[val]"] {{
+  flex: 1 1 90px;
+  min-width: 68px;
+  width: 100%;
 }}
 .ols-select-bar select,
 .ols-select-bar input[type="text"],
@@ -2282,6 +2311,17 @@ mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 
   font-size: 12px;
   margin: 0 !important;
   box-sizing: border-box;
+}}
+@media (min-width: 1080px) {{
+  .ols-select-bar {{
+    flex-wrap: nowrap;
+  }}
+}}
+@media (max-width: 1079px) {{
+  .ols-select-bar > fieldset {{
+    border-right: none !important;
+    padding-right: 0 !important;
+  }}
 }}
 .ols-select-bar label {{
   display: inline-flex;
