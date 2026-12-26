@@ -2410,10 +2410,14 @@ tr.checked td.hover.check.sticky {{
   transform: translateY(-50%);
   width: 13px;
   height: 13px;
+  z-index: 2;
   pointer-events: none;
   color: var(--ols-secondary-fg);
   opacity: 0.88;
   transition: color 120ms ease, opacity 120ms ease;
+}}
+.footer .ols-btn-wrap:active > svg {{
+  transform: translateY(calc(-50% + 1px));
 }}
 .footer .ols-btn-wrap > input[type="submit"] {{
   padding-left: 26px !important;
