@@ -1478,22 +1478,41 @@ th.ols-cell-editing {{
   align-items: center;
   gap: 8px;
   margin: 0;
+  line-height: 1;
 }}
 #content p:has(> code.sql) > code.sql {{
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 9px;
+  line-height: 1;
   cursor: text;
+}}
+#content p:has(> code.sql) > span.time {{
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  line-height: 1;
 }}
 #content p:has(> code.sql) > a.hover {{
   display: inline-flex;
   align-items: center;
-  height: 24px;
-  padding: 0 9px;
-  font-size: 11.5px;
-  font-weight: 600;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  line-height: 1;
   border-radius: calc(var(--ols-radius) - 2px);
   background: var(--ols-secondary);
   border: 1px solid var(--ols-border);
   color: var(--ols-primary);
   text-decoration: none !important;
+  flex-shrink: 0;
+}}
+#content p:has(> code.sql) > a.hover svg {{
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
 }}
 #content p:has(> code.sql) > a.hover:hover {{
   background: var(--ols-accent);
@@ -3550,6 +3569,15 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       var editLink = p.querySelector('a[href*="sql="]');
       if (!editLink) continue;
       p.dataset.olsInlineSql = '1';
+      if (!editLink.querySelector('svg')) {
+        var editIcon = makeIcon('edit');
+        if (editIcon) {
+          editLink.setAttribute('title', 'Edit SQL query');
+          editLink.setAttribute('aria-label', 'Edit SQL query');
+          editLink.textContent = '';
+          editLink.appendChild(editIcon);
+        }
+      }
 
       (function (bar, sqlCode, link) {
         var openEditor = function (e) {
