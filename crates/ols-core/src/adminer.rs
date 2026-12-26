@@ -1688,8 +1688,8 @@ tbody tr:hover td.hover,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 18px;
-  padding: 7px 12px;
+  gap: 8px 14px;
+  padding: 8px 14px;
   background: {dock_bg};
   backdrop-filter: blur(22px) saturate(145%);
   -webkit-backdrop-filter: blur(22px) saturate(145%);
@@ -1698,7 +1698,7 @@ tbody tr:hover td.hover,
   box-shadow: {shadow_panel};
 }}
 .footer fieldset {{
-  display: flex;
+  display: inline-flex;
   flex-direction: row;
   align-items: center;
   gap: 8px;
@@ -1709,22 +1709,67 @@ tbody tr:hover td.hover,
   background: transparent;
   box-shadow: none;
   backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  vertical-align: middle;
 }}
+.footer fieldset + fieldset {{
+  padding-left: 14px;
+  border-left: 1px solid color-mix(in srgb, var(--ols-border) 70%, transparent);
+}}
+#content .footer legend,
 .footer legend {{
-  float: left;
+  float: none !important;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  line-height: 1;
   padding: 0;
-  margin: 0;
+  margin: 0 !important;
   background: transparent;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--ols-muted-fg);
   white-space: nowrap;
 }}
+#content .footer legend a,
+.footer legend a {{
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  line-height: 1;
+}}
+#content .footer fieldset > div,
 .footer fieldset > div {{
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  min-height: 28px;
+  margin: 0;
+}}
+.footer label {{
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  line-height: 1;
+  margin: 0;
+  font-size: 12px;
+  color: var(--fg);
+  white-space: nowrap;
+  cursor: pointer;
+}}
+.footer input[type="checkbox"] {{
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}}
+.footer a {{
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  line-height: 1;
 }}
 .footer input[type="submit"],
 .footer button,
@@ -1732,6 +1777,52 @@ tbody tr:hover td.hover,
   height: 28px;
   padding: 0 10px;
   font-size: 12px;
+  line-height: 1;
+  margin: 0;
+  box-sizing: border-box;
+  vertical-align: middle;
+}}
+.footer .ols-btn-wrap {{
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  margin: 0;
+  flex-shrink: 0;
+}}
+.footer .ols-btn-wrap > svg {{
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 13px;
+  height: 13px;
+  pointer-events: none;
+  color: var(--ols-secondary-fg);
+  opacity: 0.88;
+  transition: color 120ms ease, opacity 120ms ease;
+}}
+.footer .ols-btn-wrap > input[type="submit"] {{
+  padding-left: 26px !important;
+  padding-right: 10px !important;
+}}
+.footer .ols-btn-wrap:has(input:disabled) > svg {{
+  opacity: 0.4;
+}}
+.footer .ols-btn-wrap.ols-btn-primary > svg {{
+  color: var(--ols-primary);
+}}
+.footer .ols-btn-wrap.ols-btn-primary:hover:not(:has(input:disabled)) > svg {{
+  color: var(--ols-primary);
+  opacity: 1;
+}}
+.footer .ols-btn-wrap.ols-btn-danger:hover:not(:has(input:disabled)) > svg {{
+  color: var(--ols-destructive);
+  opacity: 1;
+}}
+.footer .ols-btn-wrap.ols-btn-danger > input[type="submit"]:hover:not(:disabled) {{
+  border-color: color-mix(in srgb, var(--ols-destructive) 65%, transparent);
+  color: var(--ols-destructive);
 }}
 
 /* Consistent inline spacing when Adminer renders adjacent buttons/inputs outside flex rows */
@@ -2164,7 +2255,17 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     clock: [['circle', { cx: 12, cy: 12, r: 9 }], ['path', { d: 'M12 7v5l3 2' }]],
     activity: [['path', { d: 'M22 12h-4l-3 9L9 3l-3 9H2' }]],
     sliders: [['path', { d: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6' }]],
-    db: [['ellipse', { cx: 12, cy: 5, rx: 8, ry: 3 }], ['path', { d: 'M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3' }]]
+    db: [['ellipse', { cx: 12, cy: 5, rx: 8, ry: 3 }], ['path', { d: 'M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3' }]],
+    terminal: [['polyline', { points: '4 17 10 11 4 5' }], ['line', { x1: 12, y1: 19, x2: 20, y2: 19 }]],
+    upload: [['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }], ['polyline', { points: '17 8 12 3 7 8' }], ['line', { x1: 12, y1: 3, x2: 12, y2: 15 }]],
+    download: [['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }], ['polyline', { points: '7 10 12 15 17 10' }], ['line', { x1: 12, y1: 15, x2: 12, y2: 3 }]],
+    save: [['path', { d: 'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z' }], ['polyline', { points: '17 21 17 13 7 13 7 21' }], ['polyline', { points: '7 3 7 8 15 8' }]],
+    copy: [['rect', { x: 9, y: 9, width: 13, height: 13, rx: 2 }], ['path', { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' }]],
+    trash: [['path', { d: 'M3 6h18' }], ['path', { d: 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6' }], ['path', { d: 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' }]],
+    arrowRight: [['line', { x1: 5, y1: 12, x2: 19, y2: 12 }], ['polyline', { points: '12 5 19 12 12 19' }]],
+    check: [['polyline', { points: '20 6 9 17 4 12' }]],
+    wrench: [['path', { d: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z' }]],
+    zap: [['polygon', { points: '13 2 3 14 12 14 11 22 21 10 12 10 13 2' }]]
   };
 
   function makeIcon(key) {
@@ -2189,19 +2290,35 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     return svg;
   }
 
+  function hasParam(href, key) {
+    return new RegExp('[?&]' + key + '=').test(href || '');
+  }
+
+  function buildBaseParams(params) {
+    var base = new URLSearchParams();
+    var keep = ['server', 'pgsql', 'mongo', 'redis', 'sqlite', 'elastic', 'clickhouse', 'username', 'db', 'ns'];
+    for (var i = 0; i < keep.length; i++) {
+      var k = keep[i];
+      if (params.has(k)) base.set(k, params.get(k) || '');
+    }
+    return base;
+  }
+
   function iconKeyForTab(a) {
     var href = a.getAttribute('href') || '';
-    var txt = (a.textContent || '').toLowerCase();
-    if (href.indexOf('select=') !== -1 || txt.indexOf('view data') !== -1) return 'data';
-    if (href.indexOf('table=') !== -1 || txt.indexOf('structure') !== -1) return 'structure';
-    if (href.indexOf('create=') !== -1 || href.indexOf('database=') !== -1 || txt.indexOf('alter') !== -1) return 'edit';
-    if (href.indexOf('edit=') !== -1 || txt.indexOf('new ') !== -1 || txt.indexOf('create') !== -1) return 'plus';
-    if (href.indexOf('schema=') !== -1 || txt.indexOf('schema') !== -1) return 'schema';
-    if (href.indexOf('privileges=') !== -1 || txt.indexOf('privilege') !== -1) return 'shield';
+    var txt = (a.textContent || '').toLowerCase().trim();
+    if (hasParam(href, 'sql') || txt === 'query' || txt.indexOf('sql command') !== -1) return 'terminal';
+    if (hasParam(href, 'import') || txt === 'import') return 'upload';
+    if (hasParam(href, 'select') || txt.indexOf('view data') !== -1) return 'data';
+    if (hasParam(href, 'table') || txt.indexOf('structure') !== -1) return 'structure';
+    if (hasParam(href, 'create') || hasParam(href, 'database') || txt.indexOf('alter') !== -1) return 'edit';
+    if (hasParam(href, 'edit') || txt.indexOf('new ') !== -1 || txt.indexOf('create') !== -1) return 'plus';
+    if (hasParam(href, 'schema') || txt.indexOf('schema') !== -1) return 'schema';
+    if (hasParam(href, 'privileges') || txt.indexOf('privilege') !== -1) return 'shield';
     if (href.indexOf('#routines') !== -1 || txt.indexOf('routine') !== -1) return 'code';
     if (href.indexOf('#events') !== -1 || txt.indexOf('event') !== -1) return 'clock';
-    if (href.indexOf('processlist=') !== -1 || href.indexOf('status=') !== -1) return 'activity';
-    if (href.indexOf('variables=') !== -1) return 'sliders';
+    if (hasParam(href, 'processlist') || hasParam(href, 'status')) return 'activity';
+    if (hasParam(href, 'variables')) return 'sliders';
     return 'db';
   }
 
@@ -2219,17 +2336,20 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       a.classList.remove('active', 'ols-tab-active', 'ols-tab-data');
       var href = a.getAttribute('href') || '';
       if (!activeAnchor) {
-        if (params.has('select') && href.indexOf('select=') !== -1) activeAnchor = a;
-        else if (params.has('table') && !params.has('select') && href.indexOf('table=') !== -1) activeAnchor = a;
-        else if (params.has('create') && href.indexOf('create=') !== -1) activeAnchor = a;
-        else if (params.has('edit') && href.indexOf('edit=') !== -1) activeAnchor = a;
-        else if (params.has('schema') && href.indexOf('schema=') !== -1) activeAnchor = a;
-        else if (params.has('database') && href.indexOf('database=') !== -1) activeAnchor = a;
-        else if (params.has('privileges') && href.indexOf('privileges=') !== -1) activeAnchor = a;
-        else if (params.has('processlist') && href.indexOf('processlist=') !== -1) activeAnchor = a;
-        else if (params.has('variables') && href.indexOf('variables=') !== -1) activeAnchor = a;
-        else if (params.has('status') && href.indexOf('status=') !== -1) activeAnchor = a;
+        if (params.has('sql') && !params.has('import') && hasParam(href, 'sql')) activeAnchor = a;
+        else if (params.has('import') && hasParam(href, 'import')) activeAnchor = a;
+        else if (params.has('select') && hasParam(href, 'select')) activeAnchor = a;
+        else if (params.has('table') && !params.has('select') && hasParam(href, 'table')) activeAnchor = a;
+        else if (params.has('create') && hasParam(href, 'create')) activeAnchor = a;
+        else if (params.has('edit') && hasParam(href, 'edit')) activeAnchor = a;
+        else if (params.has('schema') && hasParam(href, 'schema')) activeAnchor = a;
+        else if (params.has('database') && hasParam(href, 'database')) activeAnchor = a;
+        else if (params.has('privileges') && hasParam(href, 'privileges')) activeAnchor = a;
+        else if (params.has('processlist') && hasParam(href, 'processlist')) activeAnchor = a;
+        else if (params.has('variables') && hasParam(href, 'variables')) activeAnchor = a;
+        else if (params.has('status') && hasParam(href, 'status')) activeAnchor = a;
         else if (hash && href.indexOf(hash) !== -1) activeAnchor = a;
+        else if (a.dataset.olsTab === 'tables' && params.has('db') && !params.has('sql') && !params.has('import')) activeAnchor = a;
       }
       if (!a.querySelector('svg')) {
         var icon = makeIcon(iconKeyForTab(a));
@@ -2251,12 +2371,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
       || params.get('trigger')
       || '';
     if (!table) return;
-    var baseParams = new URLSearchParams();
-    var keep = ['server', 'pgsql', 'mongo', 'redis', 'sqlite', 'elastic', 'clickhouse', 'username', 'db', 'ns'];
-    for (var i = 0; i < keep.length; i++) {
-      var k = keep[i];
-      if (params.has(k)) baseParams.set(k, params.get(k) || '');
-    }
+    var baseParams = buildBaseParams(params);
     var makeUrl = function (action) {
       var p = new URLSearchParams(baseParams.toString());
       p.set(action, table);
@@ -2264,7 +2379,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     };
     var links = document.querySelector('#content .ols-page-header p.links, #content > p.links');
     if (!links) {
-      var title = document.getElementById('title');
+      var title = document.getElementById('title') || document.querySelector('#content > h2');
       var content = document.getElementById('content');
       if (!title || !content) return;
       links = document.createElement('p');
@@ -2303,6 +2418,119 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     a.textContent = 'View data';
     a.title = 'Browse rows in ' + table;
     links.insertBefore(a, links.firstElementChild);
+  }
+
+  function ensureQueryTab() {
+    var params = new URLSearchParams(window.location.search || '');
+    if (!params.has('db') && !params.has('ns') && !params.has('sql') && !params.has('import')) return;
+    var baseParams = buildBaseParams(params);
+    var sqlUrl = '?' + baseParams.toString() + (baseParams.toString() ? '&' : '') + 'sql=';
+    var importUrl = '?' + baseParams.toString() + (baseParams.toString() ? '&' : '') + 'import=';
+    var tablesUrl = '?' + baseParams.toString();
+
+    var links = document.querySelector('#content .ols-page-header p.links, #content > p.links');
+    if (!links) {
+      if (!params.has('sql') && !params.has('import')) return;
+      var title = document.getElementById('title') || document.querySelector('#content > h2');
+      var content = document.getElementById('content');
+      if (!title || !content) return;
+      links = document.createElement('p');
+      links.className = 'links';
+      if (params.has('db')) {
+        var tablesA = document.createElement('a');
+        tablesA.href = tablesUrl;
+        tablesA.textContent = 'Tables';
+        tablesA.dataset.olsTab = 'tables';
+        links.appendChild(tablesA);
+      }
+      var queryA = document.createElement('a');
+      queryA.href = sqlUrl;
+      queryA.textContent = 'Query';
+      queryA.title = 'Open SQL query editor';
+      links.appendChild(queryA);
+      var importA = document.createElement('a');
+      importA.href = importUrl;
+      importA.textContent = 'Import';
+      links.appendChild(importA);
+      var header = title.parentElement;
+      if (!header || !header.classList.contains('ols-page-header')) {
+        header = document.createElement('div');
+        header.className = 'ols-page-header';
+        content.insertBefore(header, title);
+        header.appendChild(title);
+      }
+      header.appendChild(links);
+      return;
+    }
+
+    var anchors = links.querySelectorAll('a');
+    for (var i = 0; i < anchors.length; i++) {
+      if (hasParam(anchors[i].getAttribute('href') || '', 'sql')) return;
+    }
+    var qLink = document.createElement('a');
+    qLink.href = sqlUrl;
+    qLink.textContent = 'Query';
+    qLink.title = 'Open SQL query editor';
+    var viewData = null;
+    for (var j = 0; j < anchors.length; j++) {
+      if (hasParam(anchors[j].getAttribute('href') || '', 'select')) {
+        viewData = anchors[j];
+        break;
+      }
+    }
+    if (viewData) {
+      links.insertBefore(qLink, viewData.nextSibling);
+    } else {
+      links.insertBefore(qLink, links.firstElementChild);
+    }
+  }
+
+  function enhanceFooterButtons() {
+    var btns = document.querySelectorAll('.footer input[type="submit"]');
+    for (var i = 0; i < btns.length; i++) {
+      var btn = btns[i];
+      if (btn.parentElement && btn.parentElement.classList.contains('ols-btn-wrap')) continue;
+      var name = (btn.getAttribute('name') || '').toLowerCase();
+      var val = (btn.getAttribute('value') || '').toLowerCase();
+      var id = (btn.getAttribute('id') || '').toLowerCase();
+      var iconKey = '';
+      var extraCls = '';
+
+      if (id === 'save' || name === 'save' || val === 'save') {
+        iconKey = 'save';
+        extraCls = 'ols-btn-primary';
+      } else if (name === 'edit' || val === 'edit') {
+        iconKey = 'edit';
+      } else if (name === 'clone' || val === 'clone') {
+        iconKey = 'copy';
+      } else if (name === 'delete' || name === 'drop' || name === 'truncate' || val === 'delete' || val === 'drop' || val === 'truncate') {
+        iconKey = 'trash';
+        extraCls = 'ols-btn-danger';
+      } else if (name === 'export' || val === 'export') {
+        iconKey = 'download';
+      } else if (name === 'move' || val === 'move') {
+        iconKey = 'arrowRight';
+      } else if (name === 'copy' || val === 'copy') {
+        iconKey = 'copy';
+      } else if (name === 'optimize' || val === 'optimize') {
+        iconKey = 'zap';
+      } else if (name === 'check' || val === 'check') {
+        iconKey = 'check';
+      } else if (name === 'repair' || val === 'repair') {
+        iconKey = 'wrench';
+      } else if (val === 'analyze' || val === 'vacuum') {
+        iconKey = 'activity';
+      }
+
+      if (!iconKey) continue;
+      var icon = makeIcon(iconKey);
+      if (!icon) continue;
+      var wrap = document.createElement('span');
+      wrap.className = 'ols-btn-wrap' + (extraCls ? ' ' + extraCls : '');
+      btn.parentNode.insertBefore(wrap, btn);
+      wrap.appendChild(icon);
+      wrap.appendChild(btn);
+    }
   }
 
   function buildColumnIndex(headerRow, tbody, isCheckable) {
@@ -2782,8 +3010,10 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
   function scan() {
     compactDatabaseChrome();
     ensureViewDataTab();
+    ensureQueryTab();
     decorateHeaderTabs();
     compactSelectBar();
+    enhanceFooterButtons();
     enhanceSidebarTablesFilter();
     var tables = document.querySelectorAll('#content table');
     for (var i = 0; i < tables.length; i++) enhanceTable(tables[i]);
