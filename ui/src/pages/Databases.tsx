@@ -44,7 +44,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog } from '@/components/ui/dialog'
-import { Field, Select, Tabs } from '@/components/ui/form'
+import { Field, Select } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { ToolArgsEditor } from '@/components/ToolArgsEditor'
 import { FloatingMenu, type MenuAnchor, type MenuItem } from '@/components/ui/menu'
@@ -399,9 +399,14 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
         : Boolean(services.find((s) => s.id === tab)?.running)
   const adminerHeaderName = ALL_DATABASE_TABS.find((t) => t.id === adminerHeaderEngine)?.label ?? adminerHeaderEngine
 
+  const contentScrollRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    contentScrollRef.current?.scrollTo({ top: 0 })
+  }, [tab])
+
   return (
     <PageLayout
-      mode="scroll"
+      mode="fill"
       resetKey={tab}
       header={
       <div className="flex items-start justify-between gap-4">
@@ -419,32 +424,6 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
           />
           <Button variant="secondary" onClick={() => setMigrating(true)}>
             <Import /> Import databases
-          </Button>
-        </div>
-      </div>
-      }
-      toolbar={
-      <div className="flex items-end justify-between gap-2 shadow-[inset_0_-1px_0_var(--border)]">
-        <Tabs
-          tabs={visibleTabs}
-          value={tab}
-          onChange={setTab}
-        />
-        <div className="shrink-0 pb-1.5">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
-            title="Show, hide, or arrange database tabs"
-            onClick={() => setTabMenuOpen(true)}
-          >
-            <SlidersHorizontal className="size-3.5" />
-            <span>Tabs</span>
-            {hiddenTabs.length > 0 && (
-              <Badge variant="secondary" className="px-1.5 py-0 text-[10px] tabular-nums">
-                {ALL_DATABASE_TABS.length - 1 - hiddenTabs.length}/{ALL_DATABASE_TABS.length - 1}
-              </Badge>
-            )}
           </Button>
         </div>
       </div>
@@ -576,25 +555,97 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
       </Dialog>
       <MigrateDialog open={migrating} onClose={() => setMigrating(false)} />
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
-      <div className="flex flex-col gap-6">
-      {(tab === 'mariadb' || tab === 'mysql' || tab === 'postgres') && <SqlEngine key={tab} engine={tab} service={services.find((s) => s.id === tab)} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
-      {tab === 'mongodb' && <Mongo service={services.find((s) => s.id === 'mongodb')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
-      {tab === 'redis' && <Redis service={services.find((s) => s.id === 'redis')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
-      {tab === 'memcached' && <Memcached service={services.find((s) => s.id === 'memcached')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} />}
-      {tab === 'sqlite' && <Sqlite dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
-      {tab === 'tools' && (
-        <Tools
-          dbTools={dbTools}
-          externalTools={externalTools}
-          adminerStatus={adminerStatus}
-          adminerEngine={adminerHeaderEngine}
-          refreshAdminer={refreshAdminer}
-          onToolsUpdated={(tools) => {
-            setExternalTools(tools)
-            externalToolsCache.set(tools)
-          }}
-        />
-      )}
+      <div className="flex min-h-0 flex-1 flex-row gap-5">
+        <nav
+          className="flex min-h-0 w-48 shrink-0 flex-col justify-between gap-3 border-r border-border/60 pr-3"
+          aria-label="Database engines"
+        >
+          <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain ols-scroll-thin pr-1">
+            {visibleTabs.map((t) => {
+              const isActive = tab === t.id
+              const svc = t.id === 'sqlite' || t.id === 'tools' ? undefined : services.find((s) => s.id === t.id)
+              return (
+                <Fragment key={t.id}>
+                  {t.id === 'tools' && <div className="my-1.5 h-px bg-border/60" />}
+                  <button
+                    type="button"
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => setTab(t.id)}
+                    className={cn(
+                      'group relative flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium transition-all duration-150',
+                      isActive
+                        ? 'border border-primary/70 bg-gradient-to-r from-primary/15 via-primary/5 to-transparent text-foreground font-semibold shadow-xs dark:border-primary/80 dark:from-primary/20 dark:via-primary/5 dark:to-transparent dark:text-white dark:shadow-[0_0_15px_var(--ring)]'
+                        : 'border border-transparent text-muted-foreground hover:bg-accent/40 hover:text-foreground',
+                    )}
+                  >
+                    {isActive && (
+                      <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-primary shadow-[0_0_8px_var(--primary)]" />
+                    )}
+                    <span className="inline-flex size-4.5 shrink-0 items-center justify-center transition-transform duration-150 group-hover:scale-105 [&>svg]:size-4.5">
+                      {t.icon}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{t.label}</span>
+                    {svc && (
+                      <span
+                        className={cn(
+                          'size-2 shrink-0 rounded-full',
+                          svc.running
+                            ? svc.healthy === false
+                              ? 'bg-amber-500'
+                              : 'bg-emerald-500'
+                            : 'bg-muted-foreground/35',
+                        )}
+                        title={svc.running ? (svc.healthy === false ? 'Unhealthy' : 'Running') : 'Stopped'}
+                      />
+                    )}
+                  </button>
+                </Fragment>
+              )
+            })}
+          </div>
+          <div className="shrink-0 border-t border-border/60 pt-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-8 w-full justify-between gap-2 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+              title="Show, hide, or arrange database tabs"
+              onClick={() => setTabMenuOpen(true)}
+            >
+              <span className="inline-flex items-center gap-2">
+                <SlidersHorizontal className="size-3.5" />
+                <span>Manage tabs</span>
+              </span>
+              {hiddenTabs.length > 0 && (
+                <Badge variant="secondary" className="px-1.5 py-0 text-[10px] tabular-nums">
+                  {ALL_DATABASE_TABS.length - 1 - hiddenTabs.length}/{ALL_DATABASE_TABS.length - 1}
+                </Badge>
+              )}
+            </Button>
+          </div>
+        </nav>
+
+        <div ref={contentScrollRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain ols-scroll pr-2.5">
+          <div className="flex flex-col gap-6 pb-2">
+            {(tab === 'mariadb' || tab === 'mysql' || tab === 'postgres') && <SqlEngine key={tab} engine={tab} service={services.find((s) => s.id === tab)} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
+            {tab === 'mongodb' && <Mongo service={services.find((s) => s.id === 'mongodb')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
+            {tab === 'redis' && <Redis service={services.find((s) => s.id === 'redis')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
+            {tab === 'memcached' && <Memcached service={services.find((s) => s.id === 'memcached')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} />}
+            {tab === 'sqlite' && <Sqlite dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
+            {tab === 'tools' && (
+              <Tools
+                dbTools={dbTools}
+                externalTools={externalTools}
+                adminerStatus={adminerStatus}
+                adminerEngine={adminerHeaderEngine}
+                refreshAdminer={refreshAdminer}
+                onToolsUpdated={(tools) => {
+                  setExternalTools(tools)
+                  externalToolsCache.set(tools)
+                }}
+              />
+            )}
+          </div>
+        </div>
       </div>
     </PageLayout>
   )
