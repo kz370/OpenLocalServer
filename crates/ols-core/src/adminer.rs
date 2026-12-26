@@ -1676,20 +1676,24 @@ th.ols-cell-editing {{
   align-items: center;
   gap: 8px;
 }}
-.ols-modal-foot a.ols-modal-link {{
+.ols-modal-foot .ols-modal-link {{
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 30px;
   padding: 0 8px;
   font-size: 12px;
+  font-weight: 500;
   color: var(--ols-muted-fg);
+  background: transparent;
+  border: 1px solid transparent;
   text-decoration: none !important;
   border-radius: calc(var(--ols-radius) - 2px);
 }}
-.ols-modal-foot a.ols-modal-link:hover {{
+.ols-modal-foot .ols-modal-link:hover {{
   color: var(--ols-primary);
   background: var(--ols-accent);
+  border-color: var(--ols-border);
 }}
 .ols-modal-close {{
   margin-inline-start: auto;
@@ -4163,10 +4167,13 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     foot.className = 'ols-modal-foot';
     var footLeft = document.createElement('div');
     footLeft.className = 'ols-modal-foot-left';
-    var fullLink = document.createElement('a');
+    var fullLink = document.createElement('button');
+    fullLink.type = 'button';
     fullLink.className = 'ols-modal-link';
-    fullLink.href = targetUrl.href;
     fullLink.textContent = 'Open full page';
+    fullLink.addEventListener('click', function () {
+      window.location.href = targetUrl.href;
+    });
     var cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     var xIconFoot = makeIcon('x');
@@ -4402,10 +4409,8 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
           var tbl = currentTable(params);
           var qs = base.toString();
           var actionUrl = '?' + qs + (qs ? '&' : '') + 'sql=' + (tbl ? '&ols_table=' + encodeURIComponent(tbl) : '');
-          var fullUrl = link.getAttribute('href') || actionUrl;
-          if (tbl && !/[?&]ols_table=/.test(fullUrl)) {
-            fullUrl += (fullUrl.indexOf('?') === -1 ? '?' : '&') + 'ols_table=' + encodeURIComponent(tbl);
-          }
+          // Never embed raw SQL query text (may contain passwords/secrets) inside href previews or history.
+          var fullUrl = actionUrl;
 
           var form = document.createElement('form');
           form.className = 'ols-inline-sql';
@@ -4905,7 +4910,39 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     }, true);
   }
 
+  function scrubSensitiveUrl() {
+    if (!window.history || !window.history.replaceState) return;
+    var qs = window.location.search;
+    if (!qs || qs.length < 2) return;
+    var params = new URLSearchParams(qs);
+    var changed = false;
+    var dropKeys = [];
+    var sensitiveKey = /(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?token|auth\[password\]|ols_auto|ols_engine)/i;
+    var sensitiveSql = /(password|passwd|pwd|secret|token|identified\s+by|api[_-]?key|bearer)/i;
+    params.forEach(function (val, key) {
+      if (sensitiveKey.test(key)) {
+        dropKeys.push(key);
+      } else if (key === 'sql' && val && sensitiveSql.test(val)) {
+        params.set('sql', '');
+        changed = true;
+      }
+    });
+    for (var i = 0; i < dropKeys.length; i++) {
+      params.delete(dropKeys[i]);
+      changed = true;
+    }
+    if (!changed) return;
+    var nextQs = params.toString();
+    var clean = window.location.pathname + (nextQs ? '?' + nextQs : '') + (window.location.hash || '');
+    try {
+      window.history.replaceState(null, '', clean);
+    } catch (_e) {
+      // ignore
+    }
+  }
+
   function scan() {
+    scrubSensitiveUrl();
     compactDatabaseChrome();
     ensureViewDataTab();
     ensureQueryTab();
@@ -5052,6 +5089,10 @@ function adminer_object() {{
                 echo \Adminer\script_src('ols-table-search.js?v=' . $hash, true);
             }}
             return $res;
+        }}
+        public function sqlUrlLength() {{
+            // Keep executed SQL queries (which may contain passwords/secrets) out of URLs and browser history.
+            return 0;
         }}
         public function selectLimitProcess() {{
             if (isset($_GET['limit'])) {{
