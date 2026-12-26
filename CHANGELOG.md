@@ -22,7 +22,7 @@ Feature release. Full notes: [`release-notes/v2.17.0.md`](./release-notes/v2.17.
 - Drag-and-drop tab ordering, show/hide controls, and a **Sidebar** / **Top tabs** switch inside **Manage database tabs** in **Databases**.
 - In-place **Install plugin** / **Enable plugin** actions when **Adminer** needs the Redis or MongoDB driver plugin.
 - **Add runtime** header button and modal in **Runtimes** with live picker and scanning feedback, plus per-app hidden update notices.
-- Optional glassy **Adminer** theme that matches your active app colors, toggled via **Use OLS theme** in **Adminer Plugins & Drivers** with an **OLS theme** badge and live refresh updates.
+- Optional glassy **Adminer** theme that matches your active app colors, toggled via **Use OLS theme** in **Adminer Plugins & Drivers** with an **OLS theme** badge, viewport-fitted tables, fast per-column search, and live refresh updates.
 
 ### Changed
 - Redesigned **Databases** with a vertical sidebar default, unified engine cards, copyable connection strings, clearer `Port <number>` edit buttons, and a streamlined **External tools** manager.

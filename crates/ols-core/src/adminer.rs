@@ -722,7 +722,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   background-clip: content-box;
 }}
 
-/* Frosted glass sidebar */
+/* Frosted glass sidebar — pin header, DB picker, links, and language footer; scroll only #tables/#logins */
 #menu {{
   position: fixed;
   top: 0;
@@ -730,12 +730,11 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   left: 0;
   width: 248px;
   margin: 0;
-  padding: 14px 12px 14px;
+  padding: 14px 12px 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: hidden;
   color: var(--fg);
   background: var(--ols-sidebar);
   backdrop-filter: blur(22px) saturate(140%);
@@ -821,6 +820,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
 #menu::after {{
   content: "Adminer · styled by OpenLocalServer";
   order: 100;
+  flex-shrink: 0;
   font-size: 10.5px;
   color: var(--ols-muted-fg);
   text-align: center;
@@ -852,6 +852,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
 #menu p, #menu .links, #dbs, #logins, #tables {{
   margin: 0;
   padding: 8px 0;
+  flex-shrink: 0;
   border-bottom: 1px solid var(--ols-sidebar-border);
 }}
 
@@ -898,15 +899,20 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
 
 #tables, #logins {{
   list-style: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   border-bottom: none;
-  padding: 4px 0 8px;
+  padding: 4px 4px 8px 0;
   white-space: normal;
-  overflow: visible;
 }}
 
 #tables li, #logins li {{
   margin: 1px 0;
   padding: 0;
+  flex-shrink: 0;
   border-radius: calc(var(--ols-radius) - 2px);
   display: flex;
   align-items: center;
@@ -1205,7 +1211,99 @@ thead tr:hover td.hover {{
   border-bottom: 1px solid var(--ols-border) !important;
   padding: 9px 12px;
   text-align: left;
+  box-shadow: none;
+}}
+thead tr:last-child > th,
+thead tr:last-child > td,
+thead tr:last-child > td.hover {{
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}}
+
+/* Fast per-column table search (OLS theme only) */
+.ols-table-toolbar {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 6px 10px;
+  border-radius: var(--ols-radius);
+  background: var(--ols-card);
+  border: 1px solid var(--ols-border);
+  flex-shrink: 0;
+}}
+.ols-table-toolbar + .scrollable,
+.ols-table-toolbar + table {{
+  margin-top: 8px;
+}}
+.ols-table-toolbar input[type="search"] {{
+  flex: 1 1 200px;
+  max-width: 300px;
+  height: 28px;
+  padding: 3px 10px;
+  font-size: 12px;
+  border-radius: calc(var(--ols-radius) - 2px);
+}}
+.ols-table-toolbar .ols-search-meta {{
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ols-muted-fg);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}}
+.ols-table-toolbar .ols-search-meta.is-filtered {{
+  color: var(--ols-primary);
+  font-weight: 600;
+}}
+.ols-table-toolbar .ols-search-btn {{
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  font-weight: 550;
+  border-radius: calc(var(--ols-radius) - 2px);
+  background: var(--ols-secondary);
+  color: var(--ols-secondary-fg);
+  border: 1px solid var(--ols-border);
+  cursor: pointer;
+}}
+.ols-table-toolbar .ols-search-btn:hover {{
+  border-color: color-mix(in srgb, var(--ols-primary) 50%, var(--ols-border));
+  background: var(--ols-accent);
+}}
+.ols-table-toolbar .ols-search-btn[aria-pressed="true"] {{
+  border-color: color-mix(in srgb, var(--ols-primary) 45%, var(--ols-border));
+  color: var(--ols-primary);
+}}
+thead tr.ols-col-filter th,
+thead tr.ols-col-filter td {{
+  padding: 5px 8px !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  font-weight: 400 !important;
+  background: {thead_bg} !important;
+}}
+thead tr.ols-col-filter.is-hidden {{
+  display: none;
+}}
+thead tr.ols-col-filter input[type="search"] {{
+  width: 100%;
+  min-width: 68px;
+  height: 24px;
+  padding: 2px 7px;
+  font-size: 11.5px;
+  font-weight: 400;
+  text-transform: none;
+  border-radius: 4px;
+  background: var(--ols-input);
+  color: var(--fg);
+  border: 1px solid var(--ols-border);
+}}
+thead tr.ols-col-filter input[type="search"].is-active {{
+  border-color: var(--ols-primary);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ols-primary) 35%, transparent);
+}}
+tbody tr.ols-row-hidden {{
+  display: none !important;
 }}
 thead tr:first-child > :first-child {{
   border-top-left-radius: calc(var(--ols-radius) - 1px);
@@ -1550,9 +1648,13 @@ input[type="submit"][name="truncate"]:hover {{
   #menu {{
     position: static;
     width: 100%;
+    overflow: visible;
     border-right: none;
     border-bottom: 1px solid var(--ols-sidebar-border);
     box-shadow: 0 4px 20px rgba(0, 0, 0, {glow_b});
+  }}
+  #tables, #logins {{
+    max-height: 45vh;
   }}
   #breadcrumb {{
     position: static;
@@ -1595,6 +1697,289 @@ input[type="submit"][name="truncate"]:hover {{
         radius = t.radius,
     )
 }
+
+/// Fast, zero-dependency, XSS-safe per-column table search script loaded only when the OLS theme
+/// is active. Pre-indexes lowercase row text lazily, only checks active columns, batches visibility
+/// changes inside `requestAnimationFrame` with diff-only DOM writes, and adapts debounce by row count.
+pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
+  'use strict';
+  if (window.__olsTableSearchReady) return;
+  window.__olsTableSearchReady = true;
+
+  var STOP = function (e) { e.stopPropagation(); };
+  var globalInputs = [];
+
+  function isSummaryRow(row, isCheckable) {
+    if (row.querySelector('[id^="sum-"]')) return true;
+    if (isCheckable) {
+      var first = row.cells && row.cells[0];
+      if (first && first.classList.contains('hover') && !first.querySelector('input[type="checkbox"]')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function cleanLabel(cell) {
+    if (!cell) return '';
+    var text = (cell.textContent || '').replace(/\s+/g, ' ').trim();
+    text = text.replace(/\s*[\u{1F4D6}]\s*$/u, '').trim();
+    return text;
+  }
+
+  function buildColumnIndex(headerRow, tbody, isCheckable) {
+    var rows = tbody.rows;
+    var dataRows = [];
+    for (var r = 0; r < rows.length; r++) {
+      var tr = rows[r];
+      if (isSummaryRow(tr, isCheckable)) continue;
+      dataRows.push(tr);
+    }
+    var colCount = 0;
+    for (var h = 0; h < headerRow.cells.length; h++) {
+      colCount += headerRow.cells[h].colSpan || 1;
+    }
+    var count = dataRows.length;
+    var cache = new Array(count);
+    var combined = new Array(count);
+    for (var i = 0; i < count; i++) {
+      var cells = dataRows[i].cells;
+      var vals = new Array(colCount);
+      var pos = 0;
+      var all = '';
+      for (var c = 0; c < cells.length; c++) {
+        var td = cells[c];
+        var span = td.colSpan || 1;
+        var txt = (td.textContent || '').toLowerCase();
+        if (all.length > 0 && txt.length > 0) all += ' ';
+        all += txt;
+        for (var s = 0; s < span && pos < colCount; s++) {
+          vals[pos++] = txt;
+        }
+      }
+      while (pos < colCount) vals[pos++] = '';
+      cache[i] = vals;
+      combined[i] = all;
+    }
+    return { rows: dataRows, cells: cache, all: combined, totalRows: rows.length, vis: new Uint8Array(count).fill(1) };
+  }
+
+  function enhanceTable(table) {
+    if (table.dataset.olsSearch === '1') return;
+    if (table.classList.contains('layout')) return;
+    var thead = table.tHead;
+    var tbody = table.tBodies && table.tBodies[0];
+    if (!thead || !tbody || thead.rows.length === 0) return;
+    if (tbody.rows.length < 2) return;
+    var headerRow = thead.rows[0];
+    if (!headerRow || headerRow.cells.length < 2) return;
+    table.dataset.olsSearch = '1';
+
+    var isCheckable = table.classList.contains('checkable');
+    var anchor = table.parentElement && table.parentElement.classList.contains('scrollable')
+      ? table.parentElement
+      : table;
+
+    var toolbar = document.createElement('div');
+    toolbar.className = 'ols-table-toolbar';
+    toolbar.addEventListener('click', STOP);
+    toolbar.addEventListener('dblclick', STOP);
+
+    var quickInput = document.createElement('input');
+    quickInput.type = 'search';
+    quickInput.placeholder = 'Quick search all columns… (Alt+/)';
+    quickInput.setAttribute('aria-label', 'Quick search all columns');
+    globalInputs.push(quickInput);
+
+    var toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'ols-search-btn';
+    toggleBtn.setAttribute('aria-pressed', 'true');
+    toggleBtn.textContent = 'Hide column filters';
+
+    var clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'ols-search-btn';
+    clearBtn.textContent = 'Clear';
+    clearBtn.hidden = true;
+
+    var meta = document.createElement('span');
+    meta.className = 'ols-search-meta';
+
+    toolbar.appendChild(quickInput);
+    toolbar.appendChild(toggleBtn);
+    toolbar.appendChild(clearBtn);
+    toolbar.appendChild(meta);
+    anchor.parentNode.insertBefore(toolbar, anchor);
+
+    var filterRow = document.createElement('tr');
+    filterRow.className = 'ols-col-filter';
+    filterRow.addEventListener('click', STOP);
+    filterRow.addEventListener('dblclick', STOP);
+
+    var colInputs = [];
+    var colOffset = 0;
+    for (var i = 0; i < headerRow.cells.length; i++) {
+      var hc = headerRow.cells[i];
+      var span = hc.colSpan || 1;
+      var td = document.createElement('th');
+      if (span > 1) td.colSpan = span;
+      var isCheckboxCol = hc.classList.contains('hover') || (hc.querySelector('input[type="checkbox"]') && cleanLabel(hc) === '');
+      if (!isCheckboxCol) {
+        var label = cleanLabel(hc);
+        var inp = document.createElement('input');
+        inp.type = 'search';
+        inp.placeholder = label ? 'Filter ' + label : 'Filter…';
+        inp.setAttribute('aria-label', label ? 'Filter ' + label : 'Filter column');
+        inp.dataset.col = String(colOffset);
+        inp.addEventListener('click', STOP);
+        inp.addEventListener('dblclick', STOP);
+        td.appendChild(inp);
+        colInputs.push({ col: colOffset, input: inp });
+      }
+      filterRow.appendChild(td);
+      colOffset += span;
+    }
+    thead.appendChild(filterRow);
+
+    var idx = null;
+    var raf = 0;
+    var timer = 0;
+
+    function updateMeta(shown, total, active) {
+      if (active) {
+        meta.textContent = shown + ' / ' + total + ' rows';
+        meta.classList.add('is-filtered');
+        clearBtn.hidden = false;
+      } else {
+        meta.textContent = total + ' rows';
+        meta.classList.remove('is-filtered');
+        clearBtn.hidden = true;
+      }
+    }
+
+    function runFilter() {
+      raf = 0;
+      if (!idx || idx.totalRows !== tbody.rows.length) {
+        idx = buildColumnIndex(headerRow, tbody, isCheckable);
+      }
+      var globalQ = quickInput.value.trim().toLowerCase();
+      var activeCols = [];
+      for (var c = 0; c < colInputs.length; c++) {
+        var entry = colInputs[c];
+        var v = entry.input.value.trim().toLowerCase();
+        if (v.length > 0) {
+          activeCols.push({ col: entry.col, q: v });
+          entry.input.classList.add('is-active');
+        } else {
+          entry.input.classList.remove('is-active');
+        }
+      }
+      var hasFilter = globalQ.length > 0 || activeCols.length > 0;
+      var rows = idx.rows;
+      var cells = idx.cells;
+      var all = idx.all;
+      var vis = idx.vis;
+      var shown = 0;
+      var n = rows.length;
+      var acLen = activeCols.length;
+      for (var r = 0; r < n; r++) {
+        var match = true;
+        if (hasFilter) {
+          if (globalQ.length > 0 && all[r].indexOf(globalQ) === -1) {
+            match = false;
+          } else if (acLen > 0) {
+            var rCells = cells[r];
+            for (var k = 0; k < acLen; k++) {
+              var f = activeCols[k];
+              if (rCells[f.col].indexOf(f.q) === -1) {
+                match = false;
+                break;
+              }
+            }
+          }
+        }
+        var nextV = match ? 1 : 0;
+        if (vis[r] !== nextV) {
+          vis[r] = nextV;
+          rows[r].classList.toggle('ols-row-hidden', !match);
+        }
+        if (match) shown++;
+      }
+      updateMeta(shown, n, hasFilter);
+    }
+
+    function schedule() {
+      var count = tbody.rows.length;
+      var wait = count > 1500 ? 120 : count > 300 ? 60 : 0;
+      if (timer) clearTimeout(timer);
+      if (wait === 0) {
+        if (!raf) raf = requestAnimationFrame(runFilter);
+      } else {
+        timer = setTimeout(function () {
+          timer = 0;
+          if (!raf) raf = requestAnimationFrame(runFilter);
+        }, wait);
+      }
+    }
+
+    function clearAll() {
+      quickInput.value = '';
+      for (var c = 0; c < colInputs.length; c++) colInputs[c].input.value = '';
+      schedule();
+    }
+
+    function onKey(e) {
+      if (e.key === 'Escape' && e.target.value) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.target.value = '';
+        schedule();
+      }
+    }
+
+    quickInput.addEventListener('input', schedule);
+    quickInput.addEventListener('keydown', onKey);
+    for (var j = 0; j < colInputs.length; j++) {
+      colInputs[j].input.addEventListener('input', schedule);
+      colInputs[j].input.addEventListener('keydown', onKey);
+    }
+    clearBtn.addEventListener('click', clearAll);
+    toggleBtn.addEventListener('click', function () {
+      var hide = !filterRow.classList.contains('is-hidden');
+      filterRow.classList.toggle('is-hidden', hide);
+      toggleBtn.setAttribute('aria-pressed', hide ? 'false' : 'true');
+      toggleBtn.textContent = hide ? 'Column filters' : 'Hide column filters';
+    });
+
+    // Show initial row count without scanning cell text (lazy index builds on first keystroke).
+    var initial = 0;
+    for (var x = 0; x < tbody.rows.length; x++) {
+      if (!isSummaryRow(tbody.rows[x], isCheckable)) initial++;
+    }
+    updateMeta(initial, initial, false);
+  }
+
+  function scan() {
+    var tables = document.querySelectorAll('#content table');
+    for (var i = 0; i < tables.length; i++) enhanceTable(tables[i]);
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.altKey && (e.key === '/' || e.code === 'Slash') && globalInputs.length > 0) {
+      e.preventDefault();
+      globalInputs[0].focus();
+      globalInputs[0].select();
+    }
+  });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', scan);
+  } else {
+    scan();
+  }
+})();
+"#;
 
 /// Renders the loopback-only PHP wrapper that loads the verified `adminer.php`,
 /// loads persisted `adminer-plugins/` (both plugins and driver plugins), applies the
@@ -1678,6 +2063,15 @@ function adminer_object() {{
                 // Returning 'light' prevents Adminer from loading its built-in blue dark.css;
                 // ols-glassy.css sets color-scheme explicitly from the active OLS theme.
                 $res['ols-glassy.css?v=' . $hash] = 'light';
+            }}
+            return $res;
+        }}
+        public function head($dark = null) {{
+            $res = parent::head($dark);
+            $olsJs = __DIR__ . '/ols-table-search.js';
+            if (is_file($olsJs)) {{
+                $hash = crc32((string) file_get_contents($olsJs));
+                echo \Adminer\script_src('ols-table-search.js?v=' . $hash, true);
             }}
             return $res;
         }}
@@ -2571,6 +2965,7 @@ impl Inner {
         const OLS_LOGO_PNG: &[u8] = include_bytes!("../../../src-tauri/icons/32x32.png");
         let css_path = serve_dir.join("ols-glassy.css");
         let logo_path = serve_dir.join("ols-logo.png");
+        let js_path = serve_dir.join("ols-table-search.js");
         let theme_choice = self
             .settings
             .lock()
@@ -2582,6 +2977,7 @@ impl Inner {
         if theme_choice.eq_ignore_ascii_case("classic") {
             let _ = std::fs::remove_file(&css_path);
             let _ = std::fs::remove_file(&logo_path);
+            let _ = std::fs::remove_file(&js_path);
             return;
         }
         let tokens = self
@@ -2596,6 +2992,9 @@ impl Inner {
         }
         if let Err(err) = std::fs::write(&css_path, render_glassy_css(&tokens)) {
             tracing::warn!(error = %err, path = %css_path.display(), "failed to write Adminer OLS theme CSS");
+        }
+        if let Err(err) = std::fs::write(&js_path, OLS_TABLE_SEARCH_JS) {
+            tracing::warn!(error = %err, path = %js_path.display(), "failed to write Adminer OLS table search JS");
         }
     }
 
@@ -2786,6 +3185,8 @@ mod tests {
         assert!(php.contains("session_write_close();"));
         assert!(php.contains("ols-glassy.css"));
         assert!(php.contains("public function css()"));
+        assert!(php.contains("ols-table-search.js"));
+        assert!(php.contains("public function head($dark = null)"));
         assert!(php.contains("OLS_DB_PW_"));
         assert!(php.contains(r"C:\\OLS\\runtimes\\adminer\\6.3.4\\adminer.php"));
         assert!(php.contains("function adminer_object()"));
@@ -2833,6 +3234,8 @@ mod tests {
         assert!(css.contains("Adminer · styled by OpenLocalServer"));
         assert!(!css.contains("display: none"));
         assert!(!css.contains("evil.test"));
+        assert!(OLS_TABLE_SEARCH_JS.contains("ols-col-filter"));
+        assert!(!OLS_TABLE_SEARCH_JS.contains("innerHTML"));
     }
 
     #[test]
