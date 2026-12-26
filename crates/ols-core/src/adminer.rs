@@ -1367,15 +1367,28 @@ impl Inner {
         let mut env = Vec::new();
         let mut hasher = Sha256::new();
         for engine in ["mariadb", "mysql", "postgres", "mongodb", "redis"] {
-            if let Ok(Some(pw)) = crate::secrets::get_secret(&format!("db.{engine}.password")) {
-                if !pw.is_empty() {
-                    let key = format!("OLS_DB_PW_{}", engine.to_ascii_uppercase());
-                    hasher.update(key.as_bytes());
-                    hasher.update(b"=");
-                    hasher.update(pw.as_bytes());
-                    hasher.update(b"\n");
-                    env.push((key, pw));
-                }
+            let user = self.saved_db_username(engine);
+            let pw = if !user.is_empty() {
+                crate::secrets::get_secret(&format!("db.{engine}.{user}"))
+                    .ok()
+                    .flatten()
+                    .filter(|s| !s.is_empty())
+            } else {
+                None
+            }
+            .or_else(|| {
+                crate::secrets::get_secret(&format!("db.{engine}.password"))
+                    .ok()
+                    .flatten()
+                    .filter(|s| !s.is_empty())
+            });
+            if let Some(pw) = pw {
+                let key = format!("OLS_DB_PW_{}", engine.to_ascii_uppercase());
+                hasher.update(key.as_bytes());
+                hasher.update(b"=");
+                hasher.update(pw.as_bytes());
+                hasher.update(b"\n");
+                env.push((key, pw));
             }
         }
         (env, format!("{:x}", hasher.finalize()))

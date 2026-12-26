@@ -791,18 +791,26 @@ function ServiceCredentialsDialog({
     setErr(null)
     try {
       const nextUser = username.trim()
+      const resolvedUser = nextUser || defaultUser
       const nextPw = clearPassword ? '' : password
       await runCommand({
         type: 'set_setting',
         key: `database.credentials.${engine}.username`,
         value: nextUser,
       })
+      const secretKey = resolvedUser ? `db.${engine}.${resolvedUser}` : `db.${engine}.password`
       if (nextPw) {
-        await runCommand({ type: 'set_secret', key: `db.${engine}.password`, value: nextPw })
+        await runCommand({ type: 'set_secret', key: secretKey, value: nextPw })
+        if (resolvedUser) {
+          await runCommand({ type: 'delete_secret', key: `db.${engine}.password` })
+        }
       } else {
-        await runCommand({ type: 'delete_secret', key: `db.${engine}.password` })
+        await runCommand({ type: 'delete_secret', key: secretKey })
+        if (resolvedUser) {
+          await runCommand({ type: 'delete_secret', key: `db.${engine}.password` })
+        }
       }
-      onSaved(nextUser || defaultUser, nextPw)
+      onSaved(resolvedUser, nextPw)
       notify.success(
         clearPassword
           ? `Cleared saved ${name} password.`
@@ -925,25 +933,32 @@ function ServiceBanner({
       return
     }
     let alive = true
-    void Promise.all([
-      runCommand({ type: 'get_setting', key: `database.credentials.${serviceId}.username` }),
-      runCommand({ type: 'get_secret', key: `db.${serviceId}.password` }),
-    ])
-      .then(([userRes, pwRes]) => {
-        if (!alive) return
+    void (async () => {
+      try {
+        const userRes = await runCommand({ type: 'get_setting', key: `database.credentials.${serviceId}.username` })
         const u =
           userRes.type === 'setting' && typeof userRes.value === 'string' && userRes.value.trim()
             ? userRes.value.trim()
             : defaultUsername
+        let pw = ''
+        if (u) {
+          const userPwRes = await runCommand({ type: 'get_secret', key: `db.${serviceId}.${u}` })
+          if (userPwRes.type === 'secret' && userPwRes.value) pw = userPwRes.value
+        }
+        if (!pw) {
+          const fallbackRes = await runCommand({ type: 'get_secret', key: `db.${serviceId}.password` })
+          if (fallbackRes.type === 'secret' && fallbackRes.value) pw = fallbackRes.value
+        }
+        if (!alive) return
         setSavedUsername(u)
-        setSavedPassword(pwRes.type === 'secret' ? (pwRes.value ?? '') : '')
-      })
-      .catch(() => {
+        setSavedPassword(pw)
+      } catch {
         if (alive) {
           setSavedUsername(defaultUsername)
           setSavedPassword('')
         }
-      })
+      }
+    })()
     return () => {
       alive = false
     }
