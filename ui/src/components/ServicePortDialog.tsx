@@ -168,7 +168,10 @@ export function ServicePortDialog({
             <Button
               variant="ghost"
               disabled={saving}
-              onClick={() => void submit(null)}
+              onClick={() => {
+                setError(null)
+                setPort(defaultPort)
+              }}
             >
               Reset to {defaultPort}
             </Button>

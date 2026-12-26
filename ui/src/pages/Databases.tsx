@@ -830,12 +830,13 @@ function ServiceBanner({
                 <Button
                   size="sm"
                   variant="outline"
-                  className="size-8 shrink-0 p-0 text-muted-foreground hover:text-foreground"
-                  title={`Change ${name} port (current: ${service.original_port ?? service.port})`}
+                  className="h-7 shrink-0 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                  title={`Change ${name} port`}
                   aria-label={`Change ${name} port`}
                   onClick={() => setEditingPort(true)}
                 >
-                  <Pencil className="size-3.5" />
+                  <span className="font-mono">Port {service.original_port ?? service.port}</span>
+                  <Pencil className="size-3" />
                 </Button>
               )}
             </div>
