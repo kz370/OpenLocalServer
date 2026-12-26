@@ -18,6 +18,7 @@ import {
   GripVertical,
   Import,
   Info,
+  KeyRound,
   PanelLeft,
   PanelTop,
   Pencil,
@@ -743,6 +744,148 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
   )
 }
 
+const DEFAULT_DB_USERNAMES: Record<string, string> = {
+  mariadb: 'root',
+  mysql: 'root',
+  postgres: 'postgres',
+  mongodb: '',
+  redis: '',
+  memcached: '',
+}
+const CREDENTIAL_ENGINES = new Set(['mariadb', 'mysql', 'postgres', 'mongodb', 'redis'])
+
+function ServiceCredentialsDialog({
+  open,
+  engine,
+  name,
+  initialUsername,
+  initialPassword,
+  onClose,
+  onSaved,
+}: {
+  open: boolean
+  engine: string
+  name: string
+  initialUsername: string
+  initialPassword: string
+  onClose: () => void
+  onSaved: (username: string, password: string) => void
+}) {
+  const defaultUser = DEFAULT_DB_USERNAMES[engine] ?? ''
+  const [username, setUsername] = useState(initialUsername)
+  const [password, setPassword] = useState(initialPassword)
+  const [showPassword, setShowPassword] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    setUsername(initialUsername)
+    setPassword(initialPassword)
+    setShowPassword(false)
+    setErr(null)
+  }, [open, initialUsername, initialPassword])
+
+  async function save(clearPassword = false) {
+    setSaving(true)
+    setErr(null)
+    try {
+      const nextUser = username.trim()
+      const nextPw = clearPassword ? '' : password
+      await runCommand({
+        type: 'set_setting',
+        key: `database.credentials.${engine}.username`,
+        value: nextUser,
+      })
+      if (nextPw) {
+        await runCommand({ type: 'set_secret', key: `db.${engine}.password`, value: nextPw })
+      } else {
+        await runCommand({ type: 'delete_secret', key: `db.${engine}.password` })
+      }
+      onSaved(nextUser || defaultUser, nextPw)
+      notify.success(
+        clearPassword
+          ? `Cleared saved ${name} password.`
+          : `Saved ${name} credentials in Windows Credential Manager.`,
+      )
+      onClose()
+    } catch (e) {
+      const d = e as Diagnostic
+      setErr([d.problem, d.cause, d.fix].filter(Boolean).join(' '))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      size="compact"
+      onClose={() => {
+        if (!saving) onClose()
+      }}
+      title={`${name} credentials`}
+      description="Stored in Windows Credential Manager and used to sign in to Adminer automatically."
+      footer={
+        <>
+          {initialPassword && (
+            <Button variant="ghost" disabled={saving} onClick={() => void save(true)}>
+              Clear password
+            </Button>
+          )}
+          <Button variant="ghost" disabled={saving} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={saving} onClick={() => void save(false)}>
+            {saving ? 'Saving…' : 'Save'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <Field label="Username" hint={defaultUser ? `Default is ${defaultUser}.` : 'Leave empty if no username is required.'}>
+          <Input
+            value={username}
+            disabled={saving}
+            placeholder={defaultUser || '(optional)'}
+            autoComplete="off"
+            onChange={(e) => setUsername(e.target.value)}
+          />
+        </Field>
+        <Field label="Password" hint="Leave empty for passwordless local auth.">
+          <div className="relative">
+            <Input
+              type={showPassword ? 'text' : 'password'}
+              value={password}
+              disabled={saving}
+              placeholder="(empty)"
+              autoComplete="new-password"
+              className="pr-9"
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
+            >
+              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
+        </Field>
+        <p className="text-[11px] text-muted-foreground">
+          Passwords are kept in the OS keyring — never in plain files, logs, or Adminer URLs.
+        </p>
+        {err && (
+          <p className="rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-2 text-xs text-destructive">
+            {err}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  )
+}
+
 function ServiceBanner({
   service,
   name,
@@ -762,9 +905,50 @@ function ServiceBanner({
 }) {
   const { error, setError, run } = useAction()
   const [editingPort, setEditingPort] = useState(false)
+  const [editingCreds, setEditingCreds] = useState(false)
   const [copiedUri, setCopiedUri] = useState(false)
+  const [copiedField, setCopiedField] = useState<'user' | 'password' | null>(null)
   const [showBuildInfo, setShowBuildInfo] = useState(false)
+  const [showSavedPassword, setShowSavedPassword] = useState(false)
+  const serviceId = service?.id ?? null
+  const supportsCreds = serviceId !== null && CREDENTIAL_ENGINES.has(serviceId)
+  const defaultUsername = serviceId ? (DEFAULT_DB_USERNAMES[serviceId] ?? '') : ''
+  const [savedUsername, setSavedUsername] = useState(defaultUsername)
+  const [savedPassword, setSavedPassword] = useState('')
   const serviceStatuses = useServiceStatuses()
+
+  useEffect(() => {
+    setShowSavedPassword(false)
+    if (!serviceId || !supportsCreds) {
+      setSavedUsername(defaultUsername)
+      setSavedPassword('')
+      return
+    }
+    let alive = true
+    void Promise.all([
+      runCommand({ type: 'get_setting', key: `database.credentials.${serviceId}.username` }),
+      runCommand({ type: 'get_secret', key: `db.${serviceId}.password` }),
+    ])
+      .then(([userRes, pwRes]) => {
+        if (!alive) return
+        const u =
+          userRes.type === 'setting' && typeof userRes.value === 'string' && userRes.value.trim()
+            ? userRes.value.trim()
+            : defaultUsername
+        setSavedUsername(u)
+        setSavedPassword(pwRes.type === 'secret' ? (pwRes.value ?? '') : '')
+      })
+      .catch(() => {
+        if (alive) {
+          setSavedUsername(defaultUsername)
+          setSavedPassword('')
+        }
+      })
+    return () => {
+      alive = false
+    }
+  }, [serviceId, supportsCreds, defaultUsername])
+
   if (!service) return null
   const state = getServiceLifecycleState(service, serviceStatuses)
   const isStarting = state === 'starting' || state === 'restarting'
@@ -786,10 +970,37 @@ function ServiceBanner({
     }
   }
 
+  async function copyCred(field: 'user' | 'password', value: string) {
+    if (!value) return
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopiedField(field)
+      window.setTimeout(() => setCopiedField(null), 1500)
+      notify.success(`Copied ${name} ${field === 'user' ? 'username' : 'password'}.`)
+    } catch {
+      notify.error(`Could not copy ${field}.`)
+    }
+  }
+
   return (
     <>
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
       <ServicePortDialog service={editingPort ? service : null} onClose={() => setEditingPort(false)} onSaved={onRefreshServices} />
+      {supportsCreds && (
+        <ServiceCredentialsDialog
+          open={editingCreds}
+          engine={service.id}
+          name={name}
+          initialUsername={savedUsername}
+          initialPassword={savedPassword}
+          onClose={() => setEditingCreds(false)}
+          onSaved={(u, p) => {
+            setSavedUsername(u)
+            setSavedPassword(p)
+            setShowSavedPassword(false)
+          }}
+        />
+      )}
       <Card>
         <CardContent className="flex flex-col gap-3.5 pt-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -875,20 +1086,91 @@ function ServiceBanner({
           </div>
 
           {shownConnection && (
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/40 px-3.5 py-2">
-              <code className="min-w-0 truncate font-mono text-xs text-foreground/90" title={shownConnection}>
-                {shownConnection}
-              </code>
-              <Button
-                size="sm"
-                variant="outline"
-                className="size-8 shrink-0 p-0 text-muted-foreground hover:text-foreground"
-                title="Copy connection string"
-                aria-label="Copy connection string"
-                onClick={() => void copyConnection()}
-              >
-                {copiedUri ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
-              </Button>
+            <div className="flex flex-col gap-2 rounded-lg border border-border/60 bg-muted/40 px-3.5 py-2">
+              <div className="flex items-center justify-between gap-3">
+                <code className="min-w-0 truncate font-mono text-xs text-foreground/90" title={shownConnection}>
+                  {shownConnection}
+                </code>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="size-8 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+                  title="Copy connection string"
+                  aria-label="Copy connection string"
+                  onClick={() => void copyConnection()}
+                >
+                  {copiedUri ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
+                </Button>
+              </div>
+              {supportsCreds && (
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-border/50 pt-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="text-muted-foreground">Host</span>
+                      <code className="font-mono text-foreground/90">127.0.0.1</code>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="text-muted-foreground">User</span>
+                      <code className={cn('font-mono', savedUsername ? 'text-foreground/90' : 'text-muted-foreground')}>
+                        {savedUsername || '(empty)'}
+                      </code>
+                      {savedUsername && (
+                        <button
+                          type="button"
+                          onClick={() => void copyCred('user', savedUsername)}
+                          aria-label="Copy username"
+                          title="Copy username"
+                          className="cursor-pointer text-muted-foreground hover:text-foreground"
+                        >
+                          {copiedField === 'user' ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
+                        </button>
+                      )}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="text-muted-foreground">Password</span>
+                      <code
+                        className={cn(
+                          'font-mono',
+                          savedPassword ? 'text-foreground/90' : 'text-muted-foreground',
+                        )}
+                      >
+                        {savedPassword ? (showSavedPassword ? savedPassword : '••••••••') : '(empty)'}
+                      </code>
+                      {savedPassword && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setShowSavedPassword((v) => !v)}
+                            aria-label={showSavedPassword ? 'Hide password' : 'Show password'}
+                            title={showSavedPassword ? 'Hide password' : 'Show password'}
+                            className="cursor-pointer text-muted-foreground hover:text-foreground"
+                          >
+                            {showSavedPassword ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void copyCred('password', savedPassword)}
+                            aria-label="Copy password"
+                            title="Copy password"
+                            className="cursor-pointer text-muted-foreground hover:text-foreground"
+                          >
+                            {copiedField === 'password' ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
+                          </button>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() => setEditingCreds(true)}
+                  >
+                    <KeyRound className="size-3" />
+                    <span>Edit credentials</span>
+                  </Button>
+                </div>
+              )}
             </div>
           )}
 

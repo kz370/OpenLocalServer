@@ -17,11 +17,25 @@ Feature release. Full notes: [`release-notes/v2.17.0.md`](./release-notes/v2.17.
 - **MySQL 8.4 LTS** runtime, supervised service (default port `3307`), and database management tab alongside MariaDB.
 - One-click **Laravel Reverb** setup in a project's **Workers** tab to wire `.env`, proxy WebSockets, and start the Reverb server.
 - Opt-in **Live reload** toggle in **Site Settings** to watch project files and refresh browser tabs or hot-swap CSS automatically.
-- Custom database/service port editing, hidden database tabs in **Databases**, and hidden update notices per app in **Runtimes**.
+- Custom database/service port editing with live availability checks and one-click free port suggestions.
+- Saved database credentials in Windows Credential Manager (masked with reveal and copy buttons) and automatic local sign-in for **Adminer**.
+- Drag-and-drop tab ordering, show/hide controls, and a **Sidebar** / **Top tabs** switch inside **Manage database tabs** in **Databases**.
+- In-place **Install plugin** / **Enable plugin** actions when **Adminer** needs the Redis or MongoDB driver plugin.
+- **Add runtime** header button and modal in **Runtimes** with live picker and scanning feedback, plus per-app hidden update notices.
 
 ### Changed
-- Redesigned **Databases** engine cards with one-click copyable connection strings, a split launch menu with optional confirmation, and direct error-card navigation shortcuts.
+- Redesigned **Databases** with a vertical sidebar default, unified engine cards, copyable connection strings, clearer `Port <number>` edit buttons, and a streamlined **External tools** manager.
+- Updated database tool menus to show app icons, hide unavailable tools, match the button width, and improve dark-mode icon contrast.
+- Improved **Adminer Plugins & Drivers** so only the plugin list scrolls while headers, filters, and search stay fixed.
+- Aligned **Runtimes** bell and manage icons across rows, automatically collapsing action buttons to compact icons in narrow windows.
+- Increased minimum window dimensions and enabled mouse-wheel stepping on focused number inputs.
 - Updated the User Manual and welcome page to list on-demand Adminer alongside desktop database tools.
+
+### Fixed
+- Fixed **Free port** leaving web servers running by closing parent processes together with their workers.
+- Fixed resolved port-conflict, service, and auto-fix notifications staying visible after the issue is fixed.
+- Fixed **View logs** links on database cards and stopped the **Manage database tabs** dialog from flickering when switching layouts.
+- Fixed the port-change dialog re-checking on background refreshes and kept **Reset to default** inside the dialog until you click **Save**.
 
 ## [2.16.0] — 2026-12-24
 

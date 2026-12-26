@@ -382,9 +382,83 @@ pub fn adminer_url(
     }
 }
 
+/// Canonical engine slug for keyring/settings database credentials.
+fn db_credential_engine(engine: &str) -> Option<&'static str> {
+    match engine.to_ascii_lowercase().as_str() {
+        "mariadb" => Some("mariadb"),
+        "mysql" => Some("mysql"),
+        "postgres" | "postgresql" | "pgsql" => Some("postgres"),
+        "mongodb" | "mongo" => Some("mongodb"),
+        "redis" => Some("redis"),
+        _ => None,
+    }
+}
+
+/// Default loopback username for each database engine when none is saved.
+fn default_db_username(engine: &str) -> &'static str {
+    match engine.to_ascii_lowercase().as_str() {
+        "mariadb" | "mysql" => "root",
+        "postgres" | "postgresql" | "pgsql" => "postgres",
+        _ => "",
+    }
+}
+
+/// Builds the Adminer launch URL with custom username and one-shot loopback auto-login query flags.
+/// Passwords are never placed in URLs — they are read from process env seeded via the OS keyring.
+fn adminer_url_with_user(
+    port: u16,
+    engine: &str,
+    db_port: Option<u16>,
+    database: Option<&str>,
+    sqlite_path: Option<&str>,
+    username: &str,
+) -> Result<String, CoreError> {
+    let base = format!("http://127.0.0.1:{port}/");
+    let enc_user = url_encode_component(username);
+    match engine.to_ascii_lowercase().as_str() {
+        "mariadb" | "mysql" => {
+            let is_mysql = engine.eq_ignore_ascii_case("mysql");
+            let p = db_port.unwrap_or(if is_mysql { 3307 } else { 3306 });
+            let slug = if is_mysql { "mysql" } else { "mariadb" };
+            let mut url = format!(
+                "{base}?server={}&username={enc_user}&ols_auto=1&ols_engine={slug}",
+                url_encode_component(&format!("127.0.0.1:{p}"))
+            );
+            if let Some(db) = database.filter(|s| !s.is_empty()) {
+                url.push_str("&db=");
+                url.push_str(&url_encode_component(db));
+            }
+            Ok(url)
+        }
+        "postgres" | "postgresql" | "pgsql" => {
+            let p = db_port.unwrap_or(5432);
+            let mut url = format!(
+                "{base}?pgsql={}&username={enc_user}&ols_auto=1&ols_engine=postgres",
+                url_encode_component(&format!("127.0.0.1:{p}"))
+            );
+            if let Some(db) = database.filter(|s| !s.is_empty()) {
+                url.push_str("&db=");
+                url.push_str(&url_encode_component(db));
+            }
+            Ok(url)
+        }
+        "sqlite" | "sqlite3" => {
+            let mut url = format!("{base}?sqlite=&username=&ols_auto=1&ols_engine=sqlite");
+            if let Some(path) = sqlite_path.or(database).filter(|s| !s.is_empty()) {
+                url.push_str("&db=");
+                url.push_str(&url_encode_component(path));
+            }
+            Ok(url)
+        }
+        other => Err(CoreError::ServiceError(format!(
+            "Adminer does not support '{other}'."
+        ))),
+    }
+}
+
 /// Renders the loopback-only PHP wrapper that loads the verified `adminer.php`,
 /// loads persisted `adminer-plugins/` (both plugins and driver plugins), and permits
-/// passwordless login strictly for loopback connections / local SQLite files.
+/// passwordless or keyring-backed loopback auto-login strictly for local databases.
 pub fn render_wrapper_php(adminer_php_path: &Path) -> String {
     let escaped = adminer_php_path
         .display()
@@ -398,6 +472,57 @@ $remote = $_SERVER['REMOTE_ADDR'] ?? '';
 if ($remote !== '127.0.0.1' && $remote !== '::1') {{
     http_response_code(403);
     exit('Loopback access only.');
+}}
+
+// One-shot loopback auto-login seeded via process env from the OS keyring (never in URLs or files).
+$olsHost = (string) ($_SERVER['HTTP_HOST'] ?? '');
+$olsHostOk = $olsHost === '' || preg_match('/^(127\.0\.0\.1|localhost)(:\d+)?$/i', $olsHost) === 1;
+if (
+    $olsHostOk
+    && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
+    && isset($_GET['ols_auto'])
+    && isset($_GET['username'])
+    && !isset($_GET['logout'])
+) {{
+    $olsAllowed = ['mariadb', 'mysql', 'postgres', 'mongodb', 'redis', 'sqlite'];
+    $olsEngine = strtolower((string) ($_GET['ols_engine'] ?? ''));
+    if (in_array($olsEngine, $olsAllowed, true)) {{
+        $olsDriver = null;
+        foreach (['server', 'pgsql', 'mongo', 'redis', 'sqlite'] as $cand) {{
+            if (array_key_exists($cand, $_GET)) {{
+                $olsDriver = $cand;
+                break;
+            }}
+        }}
+        if ($olsDriver !== null) {{
+            $olsServer = (string) $_GET[$olsDriver];
+            $olsUser = (string) $_GET['username'];
+            $olsLocal = $olsDriver === 'sqlite'
+                || $olsServer === ''
+                || preg_match('/^(127\.0\.0\.1|localhost)(:\d+)?$/i', $olsServer) === 1;
+            if ($olsLocal) {{
+                $olsEnvPw = $olsEngine === 'sqlite' ? false : getenv('OLS_DB_PW_' . strtoupper($olsEngine));
+                $olsPw = is_string($olsEnvPw) ? $olsEnvPw : '';
+                if (session_status() === PHP_SESSION_NONE) {{
+                    session_cache_limiter('');
+                    session_name('adminer_sid');
+                    session_set_cookie_params([
+                        'lifetime' => 0,
+                        'path' => '/',
+                        'domain' => '',
+                        'secure' => false,
+                        'httponly' => true,
+                        'samesite' => 'lax',
+                    ]);
+                    session_start();
+                }}
+                $existing = $_SESSION['pwds'][$olsDriver][$olsServer][$olsUser] ?? null;
+                if ($existing !== false) {{
+                    $_SESSION['pwds'][$olsDriver][$olsServer][$olsUser] = $olsPw;
+                }}
+            }}
+        }}
+    }}
 }}
 
 function adminer_object() {{
@@ -1236,6 +1361,38 @@ impl Inner {
         Ok(self.list_adminer_plugins())
     }
 
+    fn build_adminer_credential_env(&self) -> (Vec<(String, String)>, String) {
+        let mut env = Vec::new();
+        let mut hasher = Sha256::new();
+        for engine in ["mariadb", "mysql", "postgres", "mongodb", "redis"] {
+            if let Ok(Some(pw)) = crate::secrets::get_secret(&format!("db.{engine}.password")) {
+                if !pw.is_empty() {
+                    let key = format!("OLS_DB_PW_{}", engine.to_ascii_uppercase());
+                    hasher.update(key.as_bytes());
+                    hasher.update(b"=");
+                    hasher.update(pw.as_bytes());
+                    hasher.update(b"\n");
+                    env.push((key, pw));
+                }
+            }
+        }
+        (env, format!("{:x}", hasher.finalize()))
+    }
+
+    fn saved_db_username(&self, engine: &str) -> String {
+        let canonical = db_credential_engine(engine).unwrap_or(engine);
+        let key = format!("database.credentials.{canonical}.username");
+        self.settings
+            .lock()
+            .unwrap()
+            .get(&key)
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| default_db_username(canonical).to_string())
+    }
+
     fn ensure_adminer_server(&self, adminer_php: &Path) -> Result<u16, CoreError> {
         let serve_dir = self.paths.services_dir().join("adminer");
         std::fs::create_dir_all(&serve_dir).map_err(|e| {
@@ -1257,14 +1414,29 @@ impl Inner {
             )
         })?;
 
-        {
+        let (cred_env, env_hash) = self.build_adminer_credential_env();
+        let old_pid_to_stop = {
             let mut guard = self.adminer_server.lock().unwrap();
+            let mut hash_guard = self.adminer_env_hash.lock().unwrap();
             if let Some((pid, port)) = *guard {
                 if self.supervisor.is_alive(pid) {
-                    return Ok(port);
+                    if hash_guard.as_deref() == Some(env_hash.as_str()) {
+                        return Ok(port);
+                    }
+                    *guard = None;
+                    *hash_guard = None;
+                    Some(pid)
+                } else {
+                    *guard = None;
+                    *hash_guard = None;
+                    None
                 }
-                *guard = None;
+            } else {
+                None
             }
+        };
+        if let Some(pid) = old_pid_to_stop {
+            self.supervisor.stop(pid);
         }
 
         let php_exe = self.resolve_php_for_adminer().ok_or_else(|| {
@@ -1293,7 +1465,7 @@ impl Inner {
                 serve_dir.display().to_string(),
             ],
             cwd: Some(serve_dir.display().to_string()),
-            env: Vec::new(),
+            env: cred_env,
             restart: None,
         });
 
@@ -1308,11 +1480,13 @@ impl Inner {
             }
             if !crate::port::port_is_free(port) {
                 *self.adminer_server.lock().unwrap() = Some((pid, port));
+                *self.adminer_env_hash.lock().unwrap() = Some(env_hash);
                 return Ok(port);
             }
             std::thread::sleep(Duration::from_millis(100));
         }
         *self.adminer_server.lock().unwrap() = Some((pid, port));
+        *self.adminer_env_hash.lock().unwrap() = Some(env_hash);
         Ok(port)
     }
 
@@ -1327,6 +1501,8 @@ impl Inner {
         let (_version, adminer_php) = self.ensure_adminer_installed()?;
         let port = self.ensure_adminer_server(&adminer_php)?;
         let db_port = self.services.effective_port(engine);
+        let username = self.saved_db_username(engine);
+        let enc_user = url_encode_component(&username);
         let url = match engine.to_ascii_lowercase().as_str() {
             "mongodb" | "mongo" => {
                 if !self.adminer_plugins_dir().join("mongo.php").is_file() {
@@ -1338,7 +1514,7 @@ impl Inner {
                 }
                 let p = db_port.unwrap_or(27017);
                 let mut u = format!(
-                    "http://127.0.0.1:{port}/?mongo={}&username=",
+                    "http://127.0.0.1:{port}/?mongo={}&username={enc_user}&ols_auto=1&ols_engine=mongodb",
                     url_encode_component(&format!("127.0.0.1:{p}"))
                 );
                 if let Some(db) = database.filter(|s| !s.is_empty()) {
@@ -1357,11 +1533,11 @@ impl Inner {
                 }
                 let p = db_port.unwrap_or(6379);
                 format!(
-                    "http://127.0.0.1:{port}/?redis={}&username=",
+                    "http://127.0.0.1:{port}/?redis={}&username={enc_user}&ols_auto=1&ols_engine=redis",
                     url_encode_component(&format!("127.0.0.1:{p}"))
                 )
             }
-            _ => adminer_url(port, engine, db_port, database, path)?,
+            _ => adminer_url_with_user(port, engine, db_port, database, path, &username)?,
         };
         self.open_url(&url)?;
         Ok(url)
@@ -1398,11 +1574,35 @@ mod tests {
         let php = render_wrapper_php(Path::new(r"C:\OLS\runtimes\adminer\6.3.4\adminer.php"));
         assert!(php.contains("127.0.0.1"));
         assert!(php.contains("::1"));
+        assert!(php.contains("HTTP_HOST"));
+        assert!(php.contains("ols_auto"));
+        assert!(php.contains("OLS_DB_PW_"));
         assert!(php.contains(r"C:\\OLS\\runtimes\\adminer\\6.3.4\\adminer.php"));
         assert!(php.contains("function adminer_object()"));
         assert!(php.contains("extends \\Adminer\\Plugins"));
         assert!(php.contains("public function login($login, $password)"));
         assert!(!php.contains("function login(string"));
+    }
+
+    #[test]
+    fn adminer_url_with_user_encodes_username_and_adds_auto_login() {
+        assert_eq!(
+            adminer_url_with_user(18080, "mysql", Some(3307), Some("app"), None, "dev user")
+                .unwrap(),
+            "http://127.0.0.1:18080/?server=127.0.0.1%3A3307&username=dev%20user&ols_auto=1&ols_engine=mysql&db=app"
+        );
+        assert_eq!(
+            adminer_url_with_user(
+                18080,
+                "postgres",
+                Some(5432),
+                None,
+                None,
+                "pgadmin_local"
+            )
+            .unwrap(),
+            "http://127.0.0.1:18080/?pgsql=127.0.0.1%3A5432&username=pgadmin_local&ols_auto=1&ols_engine=postgres"
+        );
     }
 
     #[test]

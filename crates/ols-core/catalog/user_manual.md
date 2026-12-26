@@ -462,9 +462,21 @@ icacls "E:\Programs\OpenLocalServer\data\certificates\*" /reset /T
 - **Added:** **MySQL 8.4 LTS** runtime, supervised service (default port `3307`), and database management tab alongside MariaDB.
 - **Added:** One-click **Laravel Reverb** setup in a project's **Workers** tab to wire `.env`, proxy WebSockets, and run the Reverb server.
 - **Added:** Opt-in **Live reload** toggle in **Site Settings** to watch project files and reload browser tabs or hot-swap CSS automatically.
-- **Added:** Custom database/service port editing, hiding unused database tabs in **Databases**, and hiding update notices per app in **Runtimes**.
-- **Changed:** Redesigned **Databases** engine cards with one-click copyable connection strings, a split launch menu with optional confirmation, and direct error-card navigation shortcuts.
+- **Added:** Custom database/service port editing with live availability checks and one-click free port suggestions.
+- **Added:** Saved database credentials in Windows Credential Manager (masked with reveal and copy buttons) and automatic local sign-in for **Adminer**.
+- **Added:** Drag-and-drop tab ordering, show/hide controls, and a **Sidebar** / **Top tabs** switch inside **Manage database tabs** in **Databases**.
+- **Added:** In-place **Install plugin** / **Enable plugin** actions when **Adminer** needs the Redis or MongoDB driver plugin.
+- **Added:** **Add runtime** header button and modal in **Runtimes** with live picker and scanning feedback, plus per-app hidden update notices.
+- **Changed:** Redesigned **Databases** with a vertical sidebar default, unified engine cards, copyable connection strings, clearer `Port <number>` edit buttons, and a streamlined **External tools** manager.
+- **Changed:** Updated database tool menus to show app icons, hide unavailable tools, match the button width, and improve dark-mode icon contrast.
+- **Changed:** Improved **Adminer Plugins & Drivers** so only the plugin list scrolls while headers, filters, and search stay fixed.
+- **Changed:** Aligned **Runtimes** bell and manage icons across rows, automatically collapsing action buttons to compact icons in narrow windows.
+- **Changed:** Increased minimum window dimensions and enabled mouse-wheel stepping on focused number inputs.
 - **Changed:** Updated the User Manual and welcome page to list on-demand Adminer alongside desktop database explorers.
+- **Fixed:** Fixed **Free port** leaving web servers running by closing parent processes together with their workers.
+- **Fixed:** Fixed resolved port-conflict, service, and auto-fix notifications staying visible after the issue is fixed.
+- **Fixed:** Fixed **View logs** links on database cards and stopped the **Manage database tabs** dialog from flickering when switching layouts.
+- **Fixed:** Fixed the port-change dialog re-checking on background refreshes and kept **Reset to default** inside the dialog until you click **Save**.
 
 ### What's New in v2.16.0
 - **Added:** Administrators can now trust or untrust the local CA for **all Windows accounts** on the PC (standard users keep per-account **Trust CA**).
