@@ -1969,7 +1969,6 @@ function SqlEngine({ engine, service, onRefreshServices, onOpenLogs, ...toolProp
   const [busyBackup, setBusyBackup] = useState<string | null>(null)
   const { busy, error, setError, run } = useAction()
   const running = !!service?.running
-  const dbChoices = toolChoices(engine, toolProps.dbTools, toolProps.externalTools).filter((tool) => tool.available)
 
   async function refresh() {
     if (!running) return
@@ -2012,27 +2011,13 @@ function SqlEngine({ engine, service, onRefreshServices, onOpenLogs, ...toolProp
           <Card>
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-5">
               <CardTitle className="text-sm">Databases</CardTitle>
-              <div className="flex flex-wrap items-center gap-2">
-                <AdminerButton engine={engine} adminerStatus={toolProps.adminerStatus} refreshAdminer={toolProps.refreshAdminer} />
-                {dbChoices.length > 0 && (
-                  <span className="inline-flex shrink-0 items-center gap-2">
-                    <span className="text-xs text-muted-foreground whitespace-nowrap">Open with</span>
-                    <Select
-                      aria-label={`Open ${ENGINE_NAMES[engine]} databases with`}
-                      title={`Open ${ENGINE_NAMES[engine]} databases with`}
-                      className="w-44 sm:w-48 shrink-0"
-                      triggerClassName="h-8 rounded-md px-2.5 text-xs"
-                      value={toolProps.defaultTools[engine] ?? ''}
-                      onChange={(event) => void toolProps.setDefaultTool(engine, event.target.value).catch((e) => setError(e as Diagnostic))}
-                    >
-                      <option value="">Automatic tool</option>
-                      {dbChoices.map((tool) => (
-                        <option key={tool.id} value={tool.id}>{tool.name}</option>
-                      ))}
-                    </Select>
-                  </span>
-                )}
-              </div>
+              <OpenDatabaseButton
+                engine={engine}
+                variant="split"
+                serviceRunning={running}
+                serviceName={ENGINE_NAMES[engine]}
+                {...toolProps}
+              />
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               <div className="flex gap-2">
