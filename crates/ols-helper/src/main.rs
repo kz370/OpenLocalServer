@@ -323,9 +323,12 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     #[cfg(windows)]
     {
+        let allow_sid = args
+            .windows(2)
+            .find_map(|w| (w[0] == "--allow-sid").then(|| w[1].as_str()));
         let resident = match args.first().map(String::as_str) {
             Some("service") => Some(service::run()),
-            Some("install-service") => Some(service::install()),
+            Some("install-service") => Some(service::install(allow_sid)),
             Some("uninstall-service") => Some(service::uninstall()),
             Some("version") => {
                 println!("{}", ols_core::elevate::ADMIN_HELPER_VERSION);

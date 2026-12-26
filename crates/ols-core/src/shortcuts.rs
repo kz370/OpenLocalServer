@@ -174,10 +174,49 @@ impl Inner {
                 if p.is_file() && is_runnable(p) {
                     return Err(err("That file is a program or script, so it is not opened with the default app. Open it in your editor instead."));
                 }
-                let mut cmd = std::process::Command::new(crate::exec::cmd_path());
-                cmd.args(["/C", "start", ""]).arg(p);
-                crate::exec::hide_window(&mut cmd);
-                cmd.spawn().map(|_| ()).map_err(|e| err(e.to_string()))
+                #[cfg(windows)]
+                {
+                    use std::os::windows::ffi::OsStrExt;
+                    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+                    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+                    let verb: Vec<u16> = "open\0".encode_utf16().collect();
+                    let target: Vec<u16> = p
+                        .as_os_str()
+                        .encode_wide()
+                        .chain(std::iter::once(0))
+                        .collect();
+                    // SAFETY: valid NUL-terminated UTF-16 verb and target; bypasses cmd.exe entirely.
+                    let rc = unsafe {
+                        ShellExecuteW(
+                            std::ptr::null_mut(),
+                            verb.as_ptr(),
+                            target.as_ptr(),
+                            std::ptr::null(),
+                            std::ptr::null(),
+                            SW_SHOWNORMAL,
+                        )
+                    } as isize;
+                    if rc <= 32 {
+                        return Err(err(format!(
+                            "could not open '{}' with default app (code {rc})",
+                            p.display()
+                        )));
+                    }
+                    Ok(())
+                }
+                #[cfg(not(windows))]
+                {
+                    let opener = if cfg!(target_os = "macos") {
+                        "open"
+                    } else {
+                        "xdg-open"
+                    };
+                    std::process::Command::new(opener)
+                        .arg(p)
+                        .spawn()
+                        .map(|_| ())
+                        .map_err(|e| err(e.to_string()))
+                }
             }
             editor_id => {
                 let settings = self.settings.lock().unwrap();

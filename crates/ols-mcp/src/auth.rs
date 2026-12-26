@@ -55,18 +55,14 @@ impl AuthMiddleware {
         override_token: Option<&str>,
         config: &ols_core::mcp_auth::McpAuthConfig,
     ) -> AuthOutcome {
-        // No token configured anywhere → backward compatible, everything passes.
-        if config.token.is_none() && override_token.is_none() {
-            return AuthOutcome::Ok;
-        }
-
-        // Auth is configured: the launch token must match the stored token.
+        // Require a configured token by default so unauthenticated local clients cannot invoke
+        // MCP tools before authentication is set up.
         let expected = match &config.token {
             Some(t) => t.as_str(),
             None => {
                 return AuthOutcome::Err(auth_error(
-                    "MCP authentication not configured",
-                    "Open OLS Settings → MCP / AI tools, enable authentication and set a token, then pass it as --token or OLS_MCP_TOKEN in your MCP host config.",
+                    "MCP authentication token is required",
+                    "Open OLS Settings → MCP / AI tools, turn on authentication, generate a token, and click Configure clients (or set OLS_MCP_TOKEN / --token in your MCP host config).",
                 ));
             }
         };
@@ -115,17 +111,24 @@ mod tests {
     }
 
     #[test]
-    fn no_token_anywhere_passes() {
+    fn no_token_anywhere_is_rejected_with_setup_message() {
         let empty_config = ols_core::mcp_auth::McpAuthConfig {
             token: None,
             ttl_ms: None,
             expires_at_ms: None,
             created_at_ms: None,
         };
-        assert!(matches!(
-            AuthMiddleware::check_with_config(&req(), None, &empty_config),
-            AuthOutcome::Ok
-        ));
+        match AuthMiddleware::check_with_config(&req(), None, &empty_config) {
+            AuthOutcome::Err(e) => {
+                let msg = e.to_string();
+                assert!(
+                    msg.contains("MCP authentication token is required"),
+                    "{msg}"
+                );
+                assert!(msg.contains("Settings"), "{msg}");
+            }
+            AuthOutcome::Ok => panic!("expected unconfigured MCP auth to be rejected"),
+        }
     }
 
     #[test]
