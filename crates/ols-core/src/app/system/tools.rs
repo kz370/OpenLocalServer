@@ -305,20 +305,46 @@ impl Inner {
     }
 
     fn launch_editor_args(&self, exe: &Path, args: Vec<String>) -> Result<(), CoreError> {
-        let mut cmd = if crate::editors::is_shim(exe) {
-            let mut c = std::process::Command::new(crate::exec::cmd_path());
-            c.arg("/C").arg(exe).args(args);
-            c
+        let resolved = if crate::editors::is_shim(exe) {
+            resolve_shim_to_exe(exe).ok_or_else(|| {
+                CoreError::failed_fix(
+                    "Editor wrapper scripts (.cmd/.bat) are not launched via cmd.exe",
+                    format!("'{}' is a command shim without a known companion executable.", exe.display()),
+                    "Pick the editor's real .exe binary in Settings -> Editors instead of a .cmd or .bat wrapper.",
+                )
+            })?
         } else {
-            let mut c = std::process::Command::new(exe);
-            c.args(args);
-            c
+            exe.to_path_buf()
         };
+        let mut cmd = std::process::Command::new(&resolved);
+        cmd.args(args);
         crate::exec::hide_window(&mut cmd);
         cmd.spawn()
             .map(|_| ())
-            .map_err(|e| svc(format!("could not start {}: {e}", exe.display())))
+            .map_err(|e| svc(format!("could not start {}: {e}", resolved.display())))
     }
 
     // ---------------------------------------------------------- startup (§121)
+}
+
+/// Maps well-known VS Code-family `.cmd` shims (`<dir>\bin\code.cmd`) to their direct GUI `.exe`
+/// (`<dir>\Code.exe`) so editors launch cleanly without invoking `cmd.exe /C`.
+fn resolve_shim_to_exe(shim: &Path) -> Option<PathBuf> {
+    let stem = shim.file_stem()?.to_str()?.to_ascii_lowercase();
+    let candidate_name = match stem.as_str() {
+        "code" => "Code.exe",
+        "code-insiders" => "Code - Insiders.exe",
+        "cursor" => "Cursor.exe",
+        "windsurf" => "Windsurf.exe",
+        "codium" => "VSCodium.exe",
+        "zed" => "Zed.exe",
+        _ => return None,
+    };
+    let bin_dir = shim.parent()?;
+    let direct = bin_dir.join(candidate_name);
+    if direct.is_file() {
+        return Some(direct);
+    }
+    let parent_exe = bin_dir.parent()?.join(candidate_name);
+    parent_exe.is_file().then_some(parent_exe)
 }

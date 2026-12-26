@@ -4,8 +4,8 @@
 //! one install prompt, the app never needs administrator approval again.
 //!
 //! Safety rails:
-//! - The pipe rejects remote clients and only admits SYSTEM, administrators and
-//!   interactively signed-in users.
+//! - The pipe rejects remote clients and only admits SYSTEM, administrators, and the
+//!   installing user's SID (never all interactive users).
 //! - Every request goes through [`crate::execute`], so the only possible effects are
 //!   loopback-only hosts entries in our block and NRPT rules pointing at 127.0.0.1.
 //! - The service runs a copy of this binary under Program Files, which ordinary users
@@ -58,9 +58,14 @@ fn install_dir() -> PathBuf {
 
 // ------------------------------------------------------------------ install / remove
 
-/// `ols-helper install-service` (run elevated): copies this binary to Program Files and
-/// (re)creates the service, set to start automatically.
-pub fn install() -> Result<(), String> {
+/// `ols-helper install-service [--allow-sid <S-1-...>]` (run elevated): copies this binary to
+/// Program Files and (re)creates the service, restricting its pipe to SYSTEM, Administrators,
+/// and the installing user's SID.
+pub fn install(allow_sid: Option<&str>) -> Result<(), String> {
+    let resolved_sid = allow_sid
+        .filter(|s| ols_core::elevate::is_valid_sid(s))
+        .map(str::to_string)
+        .or_else(ols_core::elevate::current_user_sid);
     let dir = install_dir();
     std::fs::create_dir_all(&dir)
         .map_err(|e| format!("could not create {}: {e}", dir.display()))?;
@@ -98,6 +103,11 @@ pub fn install() -> Result<(), String> {
             .map_err(|e| format!("could not copy the helper to {}: {e}", target.display()))?;
     }
 
+    let mut launch_arguments = vec![OsString::from("service")];
+    if let Some(sid) = resolved_sid {
+        launch_arguments.push(OsString::from("--allow-sid"));
+        launch_arguments.push(OsString::from(sid));
+    }
     let info = ServiceInfo {
         name: OsString::from(SERVICE_NAME),
         display_name: OsString::from("OpenLocalServer Helper"),
@@ -105,7 +115,7 @@ pub fn install() -> Result<(), String> {
         start_type: ServiceStartType::AutoStart,
         error_control: ServiceErrorControl::Normal,
         executable_path: target,
-        launch_arguments: vec![OsString::from("service")],
+        launch_arguments,
         dependencies: vec![],
         account_name: None, // LocalSystem
         account_password: None,
@@ -147,7 +157,26 @@ pub fn run() -> Result<(), String> {
     service_dispatcher::start(SERVICE_NAME, ffi_service_main).map_err(|e| e.to_string())
 }
 
+fn parse_allow_sid(args: &[String]) -> Option<String> {
+    args.windows(2).find_map(|w| {
+        if w[0] == "--allow-sid" && ols_core::elevate::is_valid_sid(&w[1]) {
+            Some(w[1].clone())
+        } else {
+            None
+        }
+    })
+}
+
+fn pipe_sddl(allowed_sid: Option<&str>) -> String {
+    match allowed_sid.filter(|s| ols_core::elevate::is_valid_sid(s)) {
+        Some(sid) => format!("D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;{sid})"),
+        None => "D:P(A;;GA;;;SY)(A;;GA;;;BA)".to_string(),
+    }
+}
+
 fn service_main(_args: Vec<OsString>) {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let allowed_sid = parse_allow_sid(&args);
     let stop = Arc::new(AtomicBool::new(false));
     let stop_flag = stop.clone();
     let handler = move |control| match control {
@@ -181,7 +210,7 @@ fn service_main(_args: Vec<OsString>) {
         ServiceState::Running,
         ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN,
     );
-    pipe::serve(PIPE_NAME, &stop, handle_request);
+    pipe::serve(PIPE_NAME, &stop, allowed_sid.as_deref(), handle_request);
     set(ServiceState::Stopped, ServiceControlAccept::empty());
 }
 
@@ -221,17 +250,21 @@ mod pipe {
         PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
     };
 
-    /// SYSTEM and administrators: full; interactive (signed-in) users: read/write.
-    const SDDL: &str = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)";
     const MAX_REQUEST: usize = 64 * 1024;
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
-    pub fn serve(pipe_name: &str, stop: &AtomicBool, handle: fn(&[u8]) -> Vec<u8>) {
+    pub fn serve(
+        pipe_name: &str,
+        stop: &AtomicBool,
+        allowed_sid: Option<&str>,
+        handle: fn(&[u8]) -> Vec<u8>,
+    ) {
         let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
-        let sddl = wide(SDDL);
+        let sddl_str = pipe_sddl(allowed_sid);
+        let sddl = wide(&sddl_str);
         // SAFETY: valid NUL-terminated wide string; `sd` receives a LocalAlloc'd descriptor.
         if unsafe {
             ConvertStringSecurityDescriptorToSecurityDescriptorW(
@@ -398,12 +431,23 @@ mod tests {
     }
 
     #[test]
+    fn pipe_sddl_restricts_to_installing_user_and_never_uses_iu() {
+        let sddl = pipe_sddl(Some("S-1-5-21-1000-2000-3000-1001"));
+        assert!(sddl.contains("(A;;GRGW;;;S-1-5-21-1000-2000-3000-1001)"));
+        assert!(!sddl.contains(";;;IU"));
+        assert!(!pipe_sddl(None).contains(";;;IU"));
+        assert!(!pipe_sddl(Some("S-1-5;evil")).contains("evil"));
+    }
+
+    #[test]
     fn pipe_round_trip_answers_version_and_rejects_bad_commands() {
         let name = format!(r"\\.\pipe\OpenLocalServerHelperTest{}", std::process::id());
         let stop = Arc::new(AtomicBool::new(false));
         let (server_name, server_stop) = (name.clone(), stop.clone());
-        let server =
-            std::thread::spawn(move || pipe::serve(&server_name, &server_stop, handle_request));
+        let sid = ols_core::elevate::current_user_sid();
+        let server = std::thread::spawn(move || {
+            pipe::serve(&server_name, &server_stop, sid.as_deref(), handle_request)
+        });
 
         let ask = |request: &str| -> serde_json::Value {
             for _ in 0..50 {

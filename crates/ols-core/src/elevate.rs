@@ -13,7 +13,91 @@ const ACCESS_DENIED: i32 = 5;
 /// Version of the privileged helper protocol/binary, independent of the OLS app release.
 /// Bump only when `ols-helper` changes in a way that requires replacing the installed
 /// administrator copy. App-only releases must not trigger another UAC update prompt.
-pub const ADMIN_HELPER_VERSION: &str = "2.12.1";
+pub const ADMIN_HELPER_VERSION: &str = "2.12.2";
+
+/// Returns `true` for a canonical Windows SID string (`S-1-<authority>-<subauth>...`).
+pub fn is_valid_sid(s: &str) -> bool {
+    let Some(rest) = s.strip_prefix("S-1-") else {
+        return false;
+    };
+    let parts: Vec<&str> = rest.split('-').collect();
+    parts.len() >= 2
+        && parts.len() <= 16
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.len() <= 12 && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Reads the current process token's user SID as `S-1-...` (used to restrict the helper pipe
+/// strictly to SYSTEM, Administrators, and the installing user).
+#[cfg(windows)]
+pub fn current_user_sid() -> Option<String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Security::{
+        GetSidIdentifierAuthority, GetSidSubAuthority, GetSidSubAuthorityCount,
+        GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    unsafe {
+        let mut token: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return None;
+        }
+        let mut needed: u32 = 0;
+        let _ = GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut needed);
+        if needed == 0 || needed > 4096 {
+            let _ = CloseHandle(token);
+            return None;
+        }
+        let mut buf = vec![0u8; needed as usize];
+        let ok = GetTokenInformation(
+            token,
+            TokenUser,
+            buf.as_mut_ptr() as *mut _,
+            needed,
+            &mut needed,
+        );
+        let _ = CloseHandle(token);
+        if ok == 0 {
+            return None;
+        }
+        let tu = &*(buf.as_ptr() as *const TOKEN_USER);
+        let sid = tu.User.Sid;
+        if sid.is_null() {
+            return None;
+        }
+        let auth = &*GetSidIdentifierAuthority(sid);
+        let auth_val: u64 = ((auth.Value[0] as u64) << 40)
+            | ((auth.Value[1] as u64) << 32)
+            | ((auth.Value[2] as u64) << 24)
+            | ((auth.Value[3] as u64) << 16)
+            | ((auth.Value[4] as u64) << 8)
+            | (auth.Value[5] as u64);
+        let count = *GetSidSubAuthorityCount(sid) as usize;
+        let mut out = format!("S-1-{auth_val}");
+        for i in 0..count {
+            let sub = *GetSidSubAuthority(sid, i as u32);
+            out.push('-');
+            out.push_str(&sub.to_string());
+        }
+        is_valid_sid(&out).then_some(out)
+    }
+}
+
+#[cfg(not(windows))]
+pub fn current_user_sid() -> Option<String> {
+    None
+}
+
+fn install_service_args() -> Vec<String> {
+    let mut args = vec!["install-service".to_string()];
+    if let Some(sid) = current_user_sid() {
+        args.push("--allow-sid".to_string());
+        args.push(sid);
+    }
+    args
+}
 
 /// Where the helper binary lives: `OLS_HELPER_PATH`, then a freshly built copy in the
 /// workspace `target/release` or `target/debug` (so a dev build that rebuilt the helper
@@ -102,7 +186,7 @@ pub fn run_helper(args: &[String]) -> Result<(), String> {
     }
 
     // One prompt to install the service; every later change goes through it silently.
-    match elevated(&helper, &["install-service".to_string()]) {
+    match elevated(&helper, &install_service_args()) {
         Ok(()) => {
             for _ in 0..25 {
                 if let ServiceCall::Done(result) = via_service_call(args) {
@@ -142,7 +226,7 @@ pub fn install_service() -> Result<(), String> {
             ));
         }
     }
-    elevated(&helper, &["install-service".to_string()])
+    elevated(&helper, &install_service_args())
 }
 
 /// Reads an `ols-helper` binary's version by running it with `--version` (un-elevated,

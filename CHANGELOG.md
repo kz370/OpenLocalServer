@@ -49,6 +49,9 @@ Feature release. Full notes: [`release-notes/v2.17.0.md`](./release-notes/v2.17.
 - Fixed **Free port** leaving web servers running by closing parent processes together with their workers.
 - Fixed resolved port-conflict, service, and auto-fix notifications staying visible after the issue is fixed.
 - Added security hardening across MCP commands, the elevated helper path validator, database client calls, Adminer auto-login, installer upgrades, and UI secret storage.
+- Restricted the background helper service to your Windows account and administrators (one-time upgrade prompt on existing installs).
+- MCP now requires an authentication token by default; click **Configure clients** in **Settings → MCP** if an existing AI client prompts for setup.
+- Opening files and code editors now launches apps directly instead of going through Command Prompt.
 - Fixed **View logs** links on database cards and stopped the **Manage database tabs** dialog from flickering when switching layouts.
 - Fixed the port-change dialog re-checking on background refreshes and kept **Reset to default** inside the dialog until you click **Save**.
 
