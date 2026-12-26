@@ -484,18 +484,7 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
               value={tab}
               onChange={setTab}
             />
-            <div className="flex shrink-0 items-center gap-1.5 pb-1.5">
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-7 gap-1.5 px-2.5 text-xs"
-                title="Switch to vertical sidebar"
-                aria-label="Switch to vertical sidebar"
-                onClick={() => void updateTabLayout('sidebar')}
-              >
-                <PanelLeft className="size-3.5" />
-                <span>Sidebar</span>
-              </Button>
+            <div className="flex shrink-0 items-center pb-1.5">
               <Button
                 size="sm"
                 variant="ghost"
@@ -716,7 +705,7 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
                 )
               })}
             </div>
-            <div className="flex shrink-0 items-center gap-1.5 border-t border-border/60 pt-2">
+            <div className="flex shrink-0 items-center border-t border-border/60 pt-2">
               <Button
                 size="sm"
                 variant="ghost"
@@ -733,16 +722,6 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
                     {ALL_DATABASE_TABS.length - 1 - hiddenTabs.length}/{ALL_DATABASE_TABS.length - 1}
                   </Badge>
                 )}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="size-8 shrink-0 p-0"
-                title="Switch to top tabs"
-                aria-label="Switch to top tabs"
-                onClick={() => void updateTabLayout('tabs')}
-              >
-                <PanelTop className="size-3.5" />
               </Button>
             </div>
           </nav>
