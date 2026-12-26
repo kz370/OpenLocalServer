@@ -887,15 +887,16 @@ export function SettingsPage() {
           ))}
         </nav>
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
-        <div className="ols-scroll min-h-0 flex-1">
-        <div className="flex min-w-0 max-w-3xl flex-col gap-4">
-          {pageHeadings.length >= 3 && (
-            <div className="sticky top-0 z-10 shrink-0">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+        {pageHeadings.length >= 3 && (
+          <div className="shrink-0 overflow-y-hidden pe-2 [scrollbar-gutter:stable]">
+            <div className="max-w-3xl">
               <OnThisPage root={contentRef} labels={pageHeadings} />
             </div>
-          )}
-          <div ref={contentRef} className="flex min-w-0 flex-col gap-5">
+          </div>
+        )}
+        <div className="ols-scroll min-h-0 flex-1">
+          <div ref={contentRef} className="flex min-w-0 max-w-3xl flex-col gap-5">
           {activeNavItem && <SectionTabs item={activeNavItem} section={section} onChange={changeSection} />}
           {section === 'appearance' && <AppearanceSettings />}
           {section === 'sidebar' && <SidebarItemsSettings />}
@@ -1361,7 +1362,6 @@ export function SettingsPage() {
             </div>
           )}
 
-        </div>
         </div>
         </div>
         </div>
