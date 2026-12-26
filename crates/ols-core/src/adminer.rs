@@ -1350,7 +1350,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
 }}
 
 /* Glass cards & containers */
-fieldset, #form table.layout, .scrollable, #content > p.links {{
+fieldset, #form table.layout, #content table.layout, .scrollable, #content > p.links {{
   background: var(--ols-card);
   color: var(--ols-card-fg);
   backdrop-filter: blur(16px) saturate(135%);
@@ -1530,6 +1530,84 @@ table.layout th, table.layout td {{
   border: none !important;
   background: transparent !important;
   padding: 6px 10px;
+}}
+#content #form table.layout {{
+  width: 100%;
+  max-width: 960px;
+  margin: 0;
+  padding: 6px 14px;
+}}
+#content #form table.layout tr:not(:last-child) > th,
+#content #form table.layout tr:not(:last-child) > td {{
+  border-bottom: 1px solid color-mix(in srgb, var(--ols-border) 55%, transparent) !important;
+}}
+#content #form table.layout th {{
+  color: var(--ols-muted-fg);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  width: 1%;
+  padding: 10px 16px 10px 4px;
+  vertical-align: middle;
+}}
+#content #form table.layout td {{
+  padding: 9px 10px 9px 0;
+  vertical-align: middle;
+}}
+#content #form table.layout td.function {{
+  width: 1%;
+  white-space: nowrap;
+  padding-right: 10px;
+}}
+#content #form table.layout td.function select {{
+  height: 30px;
+  min-width: 108px;
+  font-size: 12px;
+}}
+#content #form table.layout td > input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]),
+#content #form table.layout td > select {{
+  min-height: 30px;
+  font-size: 12.5px;
+}}
+#content #form table.layout td > textarea {{
+  width: 100%;
+  min-height: 68px;
+  font-size: 12.5px;
+}}
+#content #form > p:has(input[type="submit"]) {{
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  background: var(--ols-card);
+  border: 1px solid var(--ols-border);
+  border-radius: var(--ols-radius);
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  box-shadow: {shadow_panel};
+}}
+#content #form > p:has(input[type="submit"]) > input[type="submit"] {{
+  height: 30px;
+  padding: 0 14px;
+  font-size: 12.5px;
+  margin: 0 !important;
+}}
+#content #form > p:has(input[type="submit"]) > input[type="submit"]:first-of-type {{
+  background: var(--ols-primary);
+  color: var(--ols-primary-fg);
+  border-color: transparent;
+  font-weight: 600;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--ols-primary) 24%, transparent);
+}}
+#content #form > p:has(input[type="submit"]) > input[type="submit"]:first-of-type:hover {{
+  filter: brightness(1.06);
+}}
+#content #form > p:has(input[type="submit"]) > input[type="submit"][name="delete"]:hover {{
+  border-color: color-mix(in srgb, var(--ols-destructive) 65%, transparent);
+  color: var(--ols-destructive);
 }}
 
 thead {{
@@ -2479,17 +2557,21 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     if (activeAnchor) activeAnchor.classList.add('ols-tab-active');
   }
 
-  function ensureViewDataTab() {
-    var params = new URLSearchParams(window.location.search || '');
-    var table =
-      params.get('table')
+  function currentTable(params) {
+    return params.get('table')
       || params.get('create')
       || params.get('select')
       || params.get('edit')
       || params.get('indexes')
       || params.get('foreign')
       || params.get('trigger')
+      || params.get('ols_table')
       || '';
+  }
+
+  function ensureViewDataTab() {
+    var params = new URLSearchParams(window.location.search || '');
+    var table = currentTable(params);
     if (!table) return;
     var baseParams = buildBaseParams(params);
     var makeUrl = function (action) {
@@ -2544,9 +2626,11 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     var params = new URLSearchParams(window.location.search || '');
     if (!params.has('db') && !params.has('ns') && !params.has('sql') && !params.has('import')) return;
     var baseParams = buildBaseParams(params);
-    var sqlUrl = '?' + baseParams.toString() + (baseParams.toString() ? '&' : '') + 'sql=';
-    var importUrl = '?' + baseParams.toString() + (baseParams.toString() ? '&' : '') + 'import=';
-    var tablesUrl = '?' + baseParams.toString();
+    var table = currentTable(params);
+    var sqlQs = baseParams.toString();
+    var sqlUrl = '?' + sqlQs + (sqlQs ? '&' : '') + 'sql=' + (table ? '&ols_table=' + encodeURIComponent(table) : '');
+    var importUrl = '?' + sqlQs + (sqlQs ? '&' : '') + 'import=' + (table ? '&ols_table=' + encodeURIComponent(table) : '');
+    var tablesUrl = '?' + sqlQs;
 
     var links = document.querySelector('#content .ols-page-header p.links, #content > p.links');
     if (!links) {
@@ -2901,7 +2985,7 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
 
     // Clicking a table name opens View data directly; left icon link opens Show structure.
     var params = new URLSearchParams(window.location.search || '');
-    var activeTable = params.get('select') || params.get('table') || params.get('create') || params.get('edit') || '';
+    var activeTable = currentTable(params);
     for (var s = 0; s < items.length; s++) {
       var li = items[s];
       var selLink = li.querySelector('a.select');
