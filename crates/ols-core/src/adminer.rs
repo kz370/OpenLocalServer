@@ -809,14 +809,14 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   align-items: center;
   flex-basis: auto;
   margin-top: 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  line-height: 1.2;
-  padding: 3px 8px 3px 23px;
+  line-height: 1.3;
+  padding: 4px 10px 4px 30px;
   border-radius: 999px;
   color: var(--fg);
-  background: color-mix(in srgb, var(--ols-primary) 16%, transparent) url("ols-logo.png?v={logo_variant}") 6px center / 13px 13px no-repeat;
+  background: color-mix(in srgb, var(--ols-primary) 16%, transparent) url("ols-logo.png?v={logo_variant}") 7px center / 18px 18px no-repeat;
   border: 1px solid color-mix(in srgb, var(--ols-primary) 38%, transparent);
 }}
 
