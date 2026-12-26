@@ -22,12 +22,20 @@ Feature release. Full notes: [`release-notes/v2.17.0.md`](./release-notes/v2.17.
 - Drag-and-drop tab ordering, show/hide controls, and a **Sidebar** / **Top tabs** switch inside **Manage database tabs** in **Databases**.
 - In-place **Install plugin** / **Enable plugin** actions when **Adminer** needs the Redis or MongoDB driver plugin.
 - **Add runtime** header button and modal in **Runtimes** with live picker and scanning feedback, plus per-app hidden update notices.
-- Optional glassy **Adminer** theme that matches your active app colors, toggled via **Use OLS theme** in **Adminer Plugins & Drivers** with an **OLS theme** badge, viewport-fitted tables, fast per-column and sidebar table search, **Start with OLS**, configurable port, and live refresh updates.
+
+### Adminer & OLS Theme
+- Optional **Adminer** web database manager with a built-in **OLS theme** on by default (switch back to the classic look anytime in **Customize Adminer**).
+- Added **Adminer** to **Dashboard**, **Services**, and **Settings → Startup** with **Start with OLS**, configurable port (default `18080`), and safe limits on **Rows/page** (`10000`) and **Port** (`65535`).
+- Renamed **Plugins & Drivers** to **Customize**, keeping theme, startup, port, default rows/page, plugins, and drivers in one dialog.
+- Added an automatic compatibility check that pauses the OLS theme with a clear notice if a future major Adminer release changes its layout.
+- Kept executed SQL queries, passwords, and login tokens out of Adminer URLs and browser history.
+- Compared with Adminer's default theme, the **OLS theme** adds live-synced frosted glass colors with an **OLS theme** badge, grouped icon tabs (**View data**, **Query**, **Show structure**, **Alter table**, **New item**), a scrollable filterable sidebar opening **View data** directly, viewport-fitted tables with pinned headers and drag-resizable columns, instant per-column search, a single-row query bar, **Double-click** inline editing with an **Unsaved changes** comparison dialog (JSON formatted), an in-place row **Edit** modal and inline SQL bar, a centered icon footer with disabled buttons when nothing is selected, and evenly spaced dropdown arrows.
 
 ### Changed
 - Redesigned **Databases** with a vertical sidebar default, unified engine cards, copyable connection strings, clearer `Port <number>` edit buttons, and a streamlined **External tools** manager.
 - Updated database tool menus to show app icons, hide unavailable tools, match the button width, and improve dark-mode icon contrast.
-- Improved **Adminer Plugins & Drivers** so only the plugin list scrolls while headers, filters, and search stay fixed.
+- Collapsed **Connect AI clients (1-click setup)** in **Settings → MCP** into one compact row with a status badge and **Configure clients** modal.
+- Added service icons next to every entry in **Settings → Startup** and improved **Customize Adminer** so only the plugin list scrolls while headers, filters, and search stay fixed.
 - Moved saved database credentials into a read-only **Credentials** dialog with per-field inline editing and replaced the legacy SQL header selector with the unified split launcher.
 - Aligned **Runtimes** bell and manage icons across rows, automatically collapsing action buttons to compact icons in narrow windows.
 - Increased minimum window dimensions and enabled mouse-wheel stepping on focused number inputs.
