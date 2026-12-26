@@ -624,7 +624,7 @@ export function DatabasesPage({ onOpenLogs }: { onOpenLogs?: (source?: string | 
           </div>
         </nav>
 
-        <div ref={contentScrollRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain ols-scroll pr-2.5">
+        <div ref={contentScrollRef} className="@container/db-content min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain ols-scroll pr-2.5">
           <div className="flex flex-col gap-6 pb-2">
             {(tab === 'mariadb' || tab === 'mysql' || tab === 'postgres') && <SqlEngine key={tab} engine={tab} service={services.find((s) => s.id === tab)} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
             {tab === 'mongodb' && <Mongo service={services.find((s) => s.id === 'mongodb')} onRefreshServices={refreshServices} onOpenLogs={onOpenLogs} dbTools={dbTools} externalTools={externalTools} defaultTools={defaultTools} setDefaultTool={setDefaultTool} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} confirmOpenDb={confirmOpenDb} setConfirmOpenDb={setConfirmOpenDb} />}
@@ -1314,7 +1314,7 @@ function SqlEngine({ engine, service, onRefreshServices, onOpenLogs, ...toolProp
       />
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
       {running && (
-        <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid items-start gap-4 @3xl/db-content:grid-cols-2">
           <Card>
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-5">
               <CardTitle className="text-sm">Databases</CardTitle>
@@ -1443,7 +1443,7 @@ function SqlEngine({ engine, service, onRefreshServices, onOpenLogs, ...toolProp
               {dbs.length === 0 && <p className="text-sm text-muted-foreground">No databases yet.</p>}
             </CardContent>
           </Card>
-          <Card className="lg:order-last lg:col-span-2">
+          <Card className="@3xl/db-content:order-last @3xl/db-content:col-span-2">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm">Backups</CardTitle>
               <CardDescription>SQL dumps kept by OLS. Restoring first saves the current database as a new backup, so it can be undone.</CardDescription>
@@ -1674,9 +1674,9 @@ function Sqlite(toolProps: DatabaseToolProps) {
       <Card>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-5">
           <CardTitle className="text-sm">SQLite databases</CardTitle>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <AdminerButton engine="sqlite" adminerStatus={toolProps.adminerStatus} refreshAdminer={toolProps.refreshAdminer} />
-            <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-48">
+            <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-44 min-w-0">
               <option value="">— project —</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>{p.name}</option>
@@ -1695,20 +1695,21 @@ function Sqlite(toolProps: DatabaseToolProps) {
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {dbs.map((d) => (
-            <div key={d.path} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2">
-              <div className="min-w-0">
-                <div className="text-sm font-medium">
-                  {d.name} {!d.exists && <Badge variant="destructive">missing</Badge>}
-                  {d.project_id && <span className="ml-2 text-xs text-muted-foreground">{projects.find((p) => p.id === d.project_id)?.name}</span>}
+            <div key={d.path} className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border px-3 py-2.5 min-w-0">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                  <span className="truncate">{d.name}</span>
+                  {!d.exists && <Badge variant="destructive">missing</Badge>}
+                  {d.project_id && <span className="text-xs text-muted-foreground">{projects.find((p) => p.id === d.project_id)?.name}</span>}
                 </div>
                 <div className="truncate font-mono text-xs text-muted-foreground">{d.path} · {formatBytes(d.size_bytes)} · {d.backups.length} backup(s)</div>
               </div>
-              <div className="flex flex-wrap shrink-0 items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
                 <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs" onClick={() => run('check', async () => { const r = await runCommand({ type: 'check_sqlite', path: d.path }); if (r.type === 'integrity') setMsg(r.result.ok ? `${d.name}: integrity check passed.` : `${d.name}: ${r.result.detail}`) })}>Integrity</Button>
                 <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs" onClick={() => run('backup', async () => { const r = await runCommand({ type: 'backup_sqlite', path: d.path }); if (r.type === 'text') setMsg(`Backed up to ${r.text}`); await refresh() })}>Backup</Button>
                 <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs" disabled={d.backups.length === 0} onClick={() => run('restore', async () => { if (!(await confirmAction('Restore the newest backup? The current file is backed up first.'))) return; const r = await runCommand({ type: 'restore_sqlite', path: d.path, backup: d.backups[0] }); if (r.type === 'text') setMsg(`Restored. Previous file saved as ${r.text || '(none)'}`); await refresh() })}>Restore</Button>
                 <span aria-hidden className="mx-0.5 hidden h-4 w-px bg-border sm:inline-block" />
-                <OpenDatabaseButton engine="sqlite" path={d.path} {...toolProps} />
+                <OpenDatabaseButton engine="sqlite" path={d.path} variant="split" {...toolProps} />
                 <Button size="sm" variant="ghost" className="size-8 shrink-0 p-0 text-muted-foreground hover:text-destructive" title="Forget (the file stays on disk)" onClick={() => confirmThen(`Forget ${d.name}? The file stays on disk.`, () => run('forget', async () => { await runCommand({ type: 'forget_sqlite', path: d.path }); await refresh() }))}>
                   <Trash2 className="size-3.5" />
                 </Button>
@@ -2095,15 +2096,16 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
       <AdminerPluginsDialog open={adminerPluginsOpen} onClose={() => setAdminerPluginsOpen(false)} />
 
       {/* Main 2-column Grid: Left = Presets Gallery, Right = Register/Edit Form */}
-      <div className="grid items-start gap-6 lg:grid-cols-12">
-        {/* Left Column: Quick Add Presets Gallery (5 cols) */}
-        <Card className="lg:col-span-5">
+      <div className="grid items-start gap-6 @4xl/db-content:grid-cols-12">
+        {/* Left Column: Quick Add Presets Gallery (5 cols on wide pane, full-width 2-col grid below) */}
+        <Card className="min-w-0 @4xl/db-content:col-span-5">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between gap-2">
-              <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <Sparkles className="size-4 text-primary" /> Quick Add Presets
+              <CardTitle className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+                <Sparkles className="size-4 shrink-0 text-primary" />
+                <span className="truncate">Quick Add Presets</span>
               </CardTitle>
-              <Badge variant="outline" className="text-xs">
+              <Badge variant="outline" className="shrink-0 whitespace-nowrap text-xs">
                 {presets.length} available
               </Badge>
             </div>
@@ -2117,7 +2119,7 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
               />
             </div>
           </CardHeader>
-          <CardContent className="flex flex-col gap-2 max-h-[580px] overflow-y-auto pr-1">
+          <CardContent className="grid grid-cols-1 @xl/db-content:grid-cols-2 @4xl/db-content:grid-cols-1 gap-2 max-h-[380px] @4xl/db-content:max-h-[580px] overflow-y-auto ols-scroll-thin pr-1">
             {filteredPresets.map((p) => {
               const isAdded = tools.some((t) => t.id === p.id)
               const detectedPath = dbTools.find((d) => d.id === p.id)?.found_path
@@ -2130,25 +2132,25 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
                   tabIndex={0}
                   onClick={() => applyPreset(p)}
                   onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && applyPreset(p)}
-                  className={`flex flex-col gap-1.5 rounded-lg border p-2.5 text-xs transition cursor-pointer select-none hover:border-primary/50 ${
+                  className={`flex min-w-0 flex-col gap-1.5 rounded-lg border p-2.5 text-xs transition cursor-pointer select-none hover:border-primary/50 ${
                     isSelected ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-border bg-card'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 font-medium text-sm">
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <span className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium">
                       <TechIcon id={p.id} className="size-4 shrink-0" />
-                      {p.name}
+                      <span className="truncate">{p.name}</span>
                     </span>
-                    <div className="flex items-center gap-1.5">
-                      <Badge variant="outline" className="text-[10px] h-4.5 px-1.5 capitalize">
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Badge variant="outline" className="h-4.5 px-1.5 text-[10px] capitalize">
                         {p.launchMode}
                       </Badge>
                       {isAdded ? (
-                        <Badge variant="secondary" className="text-[10px] h-4.5 px-1.5 text-emerald-600 dark:text-emerald-400">
+                        <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px] text-emerald-600 dark:text-emerald-400">
                           Added
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="text-[10px] h-4.5 px-1.5 text-muted-foreground">
+                        <Badge variant="outline" className="h-4.5 px-1.5 text-[10px] text-muted-foreground">
                           Not added
                         </Badge>
                       )}
@@ -2162,22 +2164,22 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
                     ))}
                   </div>
                   {detectedPath && (
-                    <div className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-                      <span>● Detected on system</span>
-                      <span className="truncate font-mono text-[10px] text-muted-foreground">({detectedPath})</span>
+                    <div className="flex min-w-0 items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                      <span className="shrink-0 whitespace-nowrap">● Detected on system</span>
+                      <span className="min-w-0 truncate font-mono text-[10px] text-muted-foreground">({detectedPath})</span>
                     </div>
                   )}
                 </div>
               )
             })}
             {filteredPresets.length === 0 && (
-              <p className="p-4 text-center text-xs text-muted-foreground">No presets matched your search.</p>
+              <p className="col-span-full p-4 text-center text-xs text-muted-foreground">No presets matched your search.</p>
             )}
           </CardContent>
         </Card>
 
         {/* Right Column: Register / Edit Form (7 cols) */}
-        <Card className="lg:col-span-7">
+        <Card className="min-w-0 @4xl/db-content:col-span-7">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
@@ -2400,7 +2402,7 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
                       ))
                     )}
                     {t.launchMode === 'args' && !argsAreEmpty(t.args) && (
-                      <span className="font-mono text-[11px] text-muted-foreground truncate max-w-sm">
+                      <span className="min-w-0 max-w-full truncate font-mono text-[11px] text-muted-foreground">
                         · args: {summarizeArgs(t.args)}
                       </span>
                     )}
