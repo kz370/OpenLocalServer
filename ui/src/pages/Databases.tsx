@@ -1855,6 +1855,7 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
   const [adminerPluginsOpen, setAdminerPluginsOpen] = useState(false)
   const [tools, setTools] = useState<ExternalTool[]>(externalTools)
   const [presetSearch, setPresetSearch] = useState('')
+  const [editorOpen, setEditorOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState({
     id: '',
@@ -1898,6 +1899,30 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
     })
   }
 
+  function closeEditor() {
+    resetDraft()
+    setEditorOpen(false)
+  }
+
+  function openNewEditor() {
+    resetDraft()
+    setEditorOpen(true)
+  }
+
+  function openEditEditor(t: ExternalTool) {
+    setEditingId(t.id)
+    setDraft({
+      id: t.id,
+      name: t.name,
+      engines: [...t.engines],
+      launchMode: t.launchMode ?? 'args',
+      args: t.args,
+      executable: t.executable,
+      isCustomId: true,
+    })
+    setEditorOpen(true)
+  }
+
   function handleNameChange(name: string) {
     if (!draft.isCustomId && !editingId) {
       setDraft((curr) => ({
@@ -1932,6 +1957,7 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
       executable: existing?.executable || detected,
       isCustomId: true,
     })
+    setEditorOpen(true)
   }
 
   async function handleBrowseExe() {
@@ -1966,7 +1992,7 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
         setTools(res.tools)
         onToolsUpdated(res.tools)
         notify.success(`Tool "${tool.name}" saved.`)
-        resetDraft()
+        closeEditor()
       }
     })
   }
@@ -2130,17 +2156,23 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
       p.engines.some((e) => e.toLowerCase().includes(presetSearch.toLowerCase())),
   )
 
+  const availableCount = tools.filter((t) => t.executable && t.available !== false).length
+  const needPathCount = tools.length - availableCount
+
   return (
-    <div className="flex flex-col gap-6">
-      {/* Page Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight">External Tools</h2>
+    <div className="flex flex-col gap-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold tracking-tight">External tools</h2>
           <p className="text-sm text-muted-foreground">
-            Connect GUI database clients (DBeaver, HeidiSQL, Letos, etc.). Each tool has one user-chosen executable path.
+            Desktop clients used by “Open in …” (HeidiSQL, DBeaver, pgAdmin, …). Add one, point it at its .exe, done.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" disabled={busy !== null} onClick={openNewEditor}>
+            <Plus className="size-4" /> Add tool
+          </Button>
           <Button
             size="sm"
             variant="outline"
@@ -2151,492 +2183,416 @@ function Tools({ dbTools, externalTools, adminerStatus, adminerEngine, refreshAd
               setImportPending(null)
             }}
           >
-            <Import className="size-4" /> Import JSON
+            <Import className="size-4" /> Import
           </Button>
           <Button size="sm" variant="outline" disabled={busy !== null || tools.length === 0} onClick={handleExport}>
-            <Download className="size-4" /> Export JSON
+            <Download className="size-4" /> Export
           </Button>
         </div>
       </div>
 
       <ErrorCard error={error} onDismiss={() => setError(null)} overlay />
 
-      {/* Built-in On-Demand Web Client (Adminer) */}
-      <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-              <TechIcon id="adminer" className="size-5" />
-            </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-semibold">Adminer (Built-in Web UI)</span>
-                {adminerStatus?.installed ? (
-                  <Badge variant="success">Installed {adminerStatus.version ?? ''}</Badge>
-                ) : (
-                  <Badge variant="outline">
-                    On-demand{adminerStatus?.available_version ? ` · ${adminerStatus.available_version}` : ''}
-                  </Badge>
-                )}
-                {!adminerStatus?.php_available && (
-                  <Badge variant="warning">Requires PHP</Badge>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Lightweight browser UI for MariaDB, MySQL, PostgreSQL, SQLite, Redis, and MongoDB (via driver plugins). Downloaded once on first use and served locally over loopback PHP.
-              </p>
+      {/* Built-in web client (Adminer): one slim row */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/60 px-3.5 py-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+            <TechIcon id="adminer" className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold">Adminer</span>
+              <Badge variant="secondary" className="text-[10px]">Built-in web UI</Badge>
+              {adminerStatus?.installed ? (
+                <Badge variant="success">Installed {adminerStatus.version ?? ''}</Badge>
+              ) : (
+                <Badge variant="outline">
+                  On-demand{adminerStatus?.available_version ? ` · ${adminerStatus.available_version}` : ''}
+                </Badge>
+              )}
+              {!adminerStatus?.php_available && <Badge variant="warning">Requires PHP</Badge>}
             </div>
+            <p className="truncate text-xs text-muted-foreground">
+              Opens any engine in your browser, served locally over loopback PHP. Downloaded once on first use.
+            </p>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              className="h-8 gap-1.5 px-2.5 text-xs"
-              onClick={() => setAdminerPluginsOpen(true)}
-              title="Install, enable, or import Adminer plugins and driver plugins"
-            >
-              <Puzzle className="size-3.5 opacity-70" /> Plugins &amp; drivers
-            </Button>
-            <AdminerButton engine={adminerEngine} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />
-          </div>
-        </CardContent>
-      </Card>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-8 gap-1.5 px-2.5 text-xs"
+            onClick={() => setAdminerPluginsOpen(true)}
+            title="Install, enable, or import Adminer plugins and driver plugins"
+          >
+            <Puzzle className="size-3.5 opacity-70" /> Plugins &amp; drivers
+          </Button>
+          <AdminerButton engine={adminerEngine} adminerStatus={adminerStatus} refreshAdminer={refreshAdminer} />
+        </div>
+      </div>
       <AdminerPluginsDialog open={adminerPluginsOpen} onClose={() => setAdminerPluginsOpen(false)} />
 
-      {/* Main 2-column Grid: Left = Presets Gallery, Right = Register/Edit Form */}
-      <div className="grid items-start gap-6 @4xl/db-content:grid-cols-12">
-        {/* Left Column: Quick Add Presets Gallery (5 cols on wide pane, full-width 2-col grid below) */}
-        <Card className="min-w-0 @4xl/db-content:col-span-5">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle className="flex min-w-0 items-center gap-2 text-sm font-semibold">
-                <Sparkles className="size-4 shrink-0 text-primary" />
-                <span className="truncate">Quick Add Presets</span>
-              </CardTitle>
-              <Badge variant="outline" className="shrink-0 whitespace-nowrap text-xs">
-                {presets.length} available
-              </Badge>
-            </div>
-            <CardDescription>Click a preset to pre-fill the form with verified arguments.</CardDescription>
-            <div className="pt-2">
-              <Input
-                value={presetSearch}
-                onChange={(e) => setPresetSearch(e.target.value)}
-                placeholder="Search presets by name or engine…"
-                className="h-8 text-xs"
-              />
-            </div>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 @xl/db-content:grid-cols-2 @4xl/db-content:grid-cols-1 gap-2 max-h-[380px] @4xl/db-content:max-h-[580px] overflow-y-auto ols-scroll-thin pr-1">
-            {filteredPresets.map((p) => {
-              const isAdded = tools.some((t) => t.id === p.id)
-              const detectedPath = dbTools.find((d) => d.id === p.id)?.found_path
-              const isSelected = draft.id === p.id
+      {/* Your tools */}
+      <section className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">
+            Your tools <span className="font-normal text-muted-foreground">({tools.length})</span>
+          </h3>
+          {needPathCount > 0 && (
+            <Badge variant="warning" className="gap-1">
+              <AlertCircle className="size-3" /> {needPathCount} need{needPathCount === 1 ? 's' : ''} a path
+            </Badge>
+          )}
+        </div>
 
+        {tools.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-4 py-8 text-center">
+            <Wrench className="size-6 text-muted-foreground" />
+            <div>
+              <p className="text-sm font-medium">No tools yet</p>
+              <p className="text-xs text-muted-foreground">Pick one from “Quick add” below, or register your own.</p>
+            </div>
+            <Button size="sm" onClick={openNewEditor}>
+              <Plus className="size-4" /> Add tool
+            </Button>
+          </div>
+        ) : (
+          <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card/40">
+            {tools.map((t) => {
+              const isUnavailable = !t.executable || t.available === false
               return (
                 <div
-                  key={p.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => applyPreset(p)}
-                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && applyPreset(p)}
-                  className={`flex min-w-0 flex-col gap-1.5 rounded-lg border p-2.5 text-xs transition cursor-pointer select-none hover:border-primary/50 ${
-                    isSelected ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-border bg-card'
-                  }`}
+                  key={t.id}
+                  className="flex min-w-0 flex-col gap-2.5 px-3.5 py-3 @2xl/db-content:flex-row @2xl/db-content:items-center"
                 >
-                  <div className="flex items-center justify-between gap-2 min-w-0">
-                    <span className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium">
-                      <TechIcon id={p.id} className="size-4 shrink-0" />
-                      <span className="truncate">{p.name}</span>
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+                      <TechIcon id={t.id} className="size-5" />
                     </span>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <Badge variant="outline" className="h-4.5 px-1.5 text-[10px] capitalize">
-                        {p.launchMode}
-                      </Badge>
-                      {isAdded ? (
-                        <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px] text-emerald-600 dark:text-emerald-400">
-                          Added
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="text-sm font-medium text-foreground">{t.name}</span>
+                        {isUnavailable ? (
+                          <Badge variant="destructive" className="gap-1 text-[10px]">
+                            <AlertCircle className="size-3" /> Path missing
+                          </Badge>
+                        ) : (
+                          <Badge variant="success" className="text-[10px]">Ready</Badge>
+                        )}
+                        <Badge variant="outline" className="text-[10px] capitalize">
+                          {t.launchMode === 'clipboard' ? 'Clipboard' : 'CLI args'}
                         </Badge>
-                      ) : (
-                        <Badge variant="outline" className="h-4.5 px-1.5 text-[10px] text-muted-foreground">
-                          Not added
-                        </Badge>
-                      )}
+                      </div>
+                      <div
+                        className="truncate font-mono text-[11px] text-muted-foreground"
+                        title={t.executable || undefined}
+                      >
+                        {t.executable ? t.executable : 'No executable chosen yet'}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        {t.engines.length === 0 ? (
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">every engine</span>
+                        ) : (
+                          t.engines.map((e) => (
+                            <span
+                              key={e}
+                              className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                            >
+                              <TechIcon id={e} className="size-2.5" /> {e}
+                            </span>
+                          ))
+                        )}
+                      </div>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {p.engines.map((eng) => (
-                      <span key={eng} className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                        {eng}
-                      </span>
-                    ))}
+
+                  <div className="flex shrink-0 flex-wrap items-center gap-1 @2xl/db-content:justify-end">
+                    {isUnavailable ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 border-destructive/40 px-2.5 text-xs text-destructive hover:bg-destructive/10"
+                        onClick={() => fixPath(t)}
+                        title="Locate the executable file on disk"
+                      >
+                        <FolderSearch className="size-3.5" /> Fix path
+                      </Button>
+                    ) : (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="h-8 px-2.5 text-xs"
+                          disabled={busy !== null}
+                          onClick={() =>
+                            run(`open:${t.id}`, async () => {
+                              await runCommand({ type: 'open_db_tool', id: t.id })
+                            })
+                          }
+                          title={`Open ${t.name}`}
+                        >
+                          <ExternalLink className="size-3.5" /> Open
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="size-8 p-0 text-muted-foreground hover:text-foreground"
+                          disabled={busy !== null}
+                          aria-label={`Test launch ${t.name}`}
+                          title="Test launch with sample connection arguments"
+                          onClick={() =>
+                            run(`test:${t.id}`, async () => {
+                              if (t.launchMode === 'clipboard') {
+                                try {
+                                  await navigator.clipboard.writeText('mysql://root@127.0.0.1:3306/test_db')
+                                } catch {
+                                  // ignore
+                                }
+                              }
+                              const res = await runCommand({ type: 'test_external_tool', id: t.id })
+                              if (res.type === 'text') {
+                                notify.success(res.text)
+                              }
+                            })
+                          }
+                        >
+                          <Play className="size-3.5" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="size-8 p-0 text-muted-foreground hover:text-foreground"
+                          disabled={busy !== null}
+                          aria-label={`Reveal ${t.name} folder`}
+                          title="Reveal program folder in Explorer"
+                          onClick={() =>
+                            run(`folder:${t.id}`, async () => {
+                              const folder = t.executable.replace(/[\\/][^\\/]*$/, '')
+                              await runCommand({ type: 'open_path', path: folder })
+                            })
+                          }
+                        >
+                          <FolderOpen className="size-3.5" />
+                        </Button>
+                      </>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="size-8 p-0 text-muted-foreground hover:text-foreground"
+                      aria-label={`Edit ${t.name}`}
+                      title="Edit tool"
+                      onClick={() => openEditEditor(t)}
+                    >
+                      <Pencil className="size-3.5" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="size-8 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      aria-label={`Remove ${t.name}`}
+                      title={`Remove ${t.name}`}
+                      onClick={() =>
+                        confirmThen(`Remove ${t.name} from external tools? The program is not uninstalled.`, () =>
+                          run('rm', async () => {
+                            const r = await runCommand({ type: 'remove_external_tool', id: t.id })
+                            if (r.type === 'external_tools') {
+                              setTools(r.tools)
+                              onToolsUpdated(r.tools)
+                              if (editingId === t.id) closeEditor()
+                            }
+                          }),
+                        )
+                      }
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
                   </div>
-                  {detectedPath && (
-                    <div className="flex min-w-0 items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                      <span className="shrink-0 whitespace-nowrap">● Detected on system</span>
-                      <span className="min-w-0 truncate font-mono text-[10px] text-muted-foreground">({detectedPath})</span>
-                    </div>
-                  )}
                 </div>
               )
             })}
-            {filteredPresets.length === 0 && (
-              <p className="col-span-full p-4 text-center text-xs text-muted-foreground">No presets matched your search.</p>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Right Column: Register / Edit Form (7 cols) */}
-        <Card className="min-w-0 @4xl/db-content:col-span-7">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <Wrench className="size-4 text-primary" />
-                {editingId ? `Edit ${draft.name || 'tool'}` : 'Register a database explorer'}
-              </CardTitle>
-              {editingId && (
-                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={resetDraft}>
-                  New tool
-                </Button>
-              )}
-            </div>
-            <CardDescription>
-              {editingId
-                ? 'Update settings or change the executable path.'
-                : 'Register an explorer of your own or customize a preset.'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <div className="grid gap-3 @md/db-content:grid-cols-2">
-              <Field label="Name" hint="Display name for menus and buttons">
-                <Input
-                  value={draft.name}
-                  onChange={(e) => handleNameChange(e.target.value)}
-                  placeholder="e.g. DBeaver"
-                />
-              </Field>
-              <Field label="ID" hint="Unique slug identifier (lowercase)">
-                <Input
-                  value={draft.id}
-                  onChange={(e) => handleIdChange(e.target.value)}
-                  placeholder="e.g. dbeaver"
-                />
-              </Field>
-            </div>
-
-            {/* Launch Mode Selection */}
-            <Field label="Launch Mode" hint="How connection parameters are passed to the program">
-              <div className="grid grid-cols-1 @md/db-content:grid-cols-2 gap-2 pt-1">
-                <label
-                  className={`flex cursor-pointer flex-col rounded-lg border p-2.5 transition text-xs ${
-                    draft.launchMode === 'args'
-                      ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                      : 'border-border bg-card hover:bg-muted/30'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 font-medium">
-                    <input
-                      type="radio"
-                      name="launchMode"
-                      value="args"
-                      checked={draft.launchMode === 'args'}
-                      onChange={() => setDraft((curr) => ({ ...curr, launchMode: 'args' }))}
-                      className="sr-only"
-                    />
-                    <span>CLI Arguments</span>
-                  </div>
-                  <span className="mt-1 text-[11px] text-muted-foreground">
-                    Pass arguments directly to the program on startup.
-                  </span>
-                </label>
-
-                <label
-                  className={`flex cursor-pointer flex-col rounded-lg border p-2.5 transition text-xs ${
-                    draft.launchMode === 'clipboard'
-                      ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                      : 'border-border bg-card hover:bg-muted/30'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 font-medium">
-                    <input
-                      type="radio"
-                      name="launchMode"
-                      value="clipboard"
-                      checked={draft.launchMode === 'clipboard'}
-                      onChange={() => setDraft((curr) => ({ ...curr, launchMode: 'clipboard' }))}
-                      className="sr-only"
-                    />
-                    <span>Clipboard mode</span>
-                  </div>
-                  <span className="mt-1 text-[11px] text-muted-foreground">
-                    Launch tool and copy URI to clipboard (safest for GUI tools).
-                  </span>
-                </label>
-              </div>
-            </Field>
-
-            {/* Engines Checkboxes */}
-            <Field
-              label="Engines it opens"
-              hint="Check the tabs it should appear on. None ticked offers it everywhere."
-            >
-              <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1">
-                {TOOL_ENGINES.map((e) => (
-                  <label key={e.id} className="inline-flex items-center gap-2 text-sm cursor-pointer select-none">
-                    <Checkbox
-                      checked={draft.engines.includes(e.id)}
-                      onChange={(on) =>
-                        setDraft((curr) => ({
-                          ...curr,
-                          engines: on ? [...curr.engines, e.id] : curr.engines.filter((x) => x !== e.id),
-                        }))
-                      }
-                      label={`${e.label}`}
-                    />
-                    <TechIcon id={e.id} className="size-3.5 opacity-80" />
-                    <span>{e.label}</span>
-                  </label>
-                ))}
-              </div>
-            </Field>
-
-            {/* Arguments: one box per argument, optionally different per engine (if args mode) */}
-            {draft.launchMode === 'args' && (
-              <div className="flex flex-col gap-2">
-                <ToolArgsEditor
-                  engines={draft.engines}
-                  value={draft.args}
-                  onChange={(args) => setDraft((curr) => ({ ...curr, args }))}
-                />
-
-                {/* Security Note */}
-                <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-2 text-[11px] text-amber-700 dark:text-amber-300">
-                  <strong>Security Note:</strong> Passwords in <code>{'{uri}'}</code> may be visible to other local processes
-                  via the OS process list. Prefer <em>Clipboard mode</em> if your tool supports pasting a connection URI.
-                </div>
-              </div>
-            )}
-            {/* Executable Path */}
-            <Field label="Program executable (.exe)" hint="Single local path. The file must exist on disk.">
-              <div className="flex gap-2">
-                <Input
-                  value={draft.executable}
-                  onChange={(e) => setDraft((curr) => ({ ...curr, executable: e.target.value }))}
-                  placeholder="C:\Program Files\..."
-                  className="font-mono text-xs"
-                />
-                <Button variant="secondary" onClick={handleBrowseExe} className="shrink-0">
-                  <FolderSearch className="size-4" /> Browse
-                </Button>
-              </div>
-            </Field>
-
-            {/* Form Actions */}
-            <div className="flex items-center justify-between pt-2">
-              {editingId ? (
-                <Button variant="ghost" size="sm" onClick={resetDraft}>
-                  Cancel
-                </Button>
-              ) : (
-                <div />
-              )}
-              <Button
-                disabled={busy !== null || !draft.id.trim() || !draft.name.trim()}
-                onClick={handleSave}
-              >
-                {busy === 'save' && <Spinner />}
-                {editingId ? 'Update tool' : 'Save tool'}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Bottom Section: Unified Registered Tools List */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <CardTitle className="text-sm font-semibold">Registered GUI tools ({tools.length})</CardTitle>
-              <CardDescription>
-                Tools configured for opening databases. Unavailable tools are highlighted with Fix path options.
-              </CardDescription>
-            </div>
           </div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {tools.map((t) => {
-            const isUnavailable = !t.executable || t.available === false
+        )}
+      </section>
 
+      {/* Quick add presets */}
+      <section className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <Sparkles className="size-4 text-primary" /> Quick add
+            <span className="font-normal text-muted-foreground">({presets.length} presets)</span>
+          </h3>
+          <Input
+            value={presetSearch}
+            onChange={(e) => setPresetSearch(e.target.value)}
+            placeholder="Filter presets…"
+            className="h-8 w-44 text-xs"
+          />
+        </div>
+        <div className="grid grid-cols-1 gap-2 @xl/db-content:grid-cols-2 @4xl/db-content:grid-cols-3">
+          {filteredPresets.map((p) => {
+            const isAdded = tools.some((t) => t.id === p.id)
+            const detectedPath = dbTools.find((d) => d.id === p.id)?.found_path
             return (
-              <div
-                key={t.id}
-                className={`flex flex-col gap-2.5 rounded-lg border p-3.5 text-sm transition ${
-                  isUnavailable ? 'border-dashed border-destructive/50 bg-destructive/5 opacity-80' : 'border-border bg-card'
-                }`}
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => applyPreset(p)}
+                title={detectedPath ? `Detected: ${detectedPath}` : `Add ${p.name}`}
+                className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-card/40 px-3 py-2 text-left transition-colors hover:border-primary/50 hover:bg-accent/30"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <TechIcon id={t.id} className="size-4.5 shrink-0" />
-                    <span className="font-medium text-foreground">{t.name}</span>
-                    <Badge variant="outline" className="font-mono text-[10px]">
-                      {t.id}
-                    </Badge>
-                    <Badge variant="outline" className="text-[10px] capitalize">
-                      {t.launchMode ?? 'args'}
-                    </Badge>
-                    {isUnavailable && (
-                      <Badge variant="destructive" className="flex items-center gap-1 text-[10px]">
-                        <AlertCircle className="size-3" /> Executable not found
-                      </Badge>
-                    )}
-                  </div>
-
-                  {/* Tool Actions */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                  {isUnavailable ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="border-destructive/40 text-destructive hover:bg-destructive/10"
-                      onClick={() => fixPath(t)}
-                      title="Locate the executable file on disk"
-                    >
-                      <FolderSearch className="size-3.5" /> Fix path
-                    </Button>
-                  ) : (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={busy !== null}
-                        onClick={() =>
-                          run(`open:${t.id}`, async () => {
-                            await runCommand({ type: 'open_db_tool', id: t.id })
-                          })
-                        }
-                        title={`Open ${t.name}`}
-                      >
-                        <ExternalLink className="size-3.5" /> Open
-                      </Button>
-
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy !== null}
-                        onClick={() =>
-                          run(`test:${t.id}`, async () => {
-                            if (t.launchMode === 'clipboard') {
-                              try {
-                                await navigator.clipboard.writeText('mysql://root@127.0.0.1:3306/test_db')
-                              } catch {
-                                // ignore
-                              }
-                            }
-                            const res = await runCommand({ type: 'test_external_tool', id: t.id })
-                            if (res.type === 'text') {
-                              notify.success(res.text)
-                            }
-                          })
-                        }
-                        title="Test launching with sample connection arguments"
-                      >
-                        <Play className="size-3.5" /> Test launch
-                      </Button>
-
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy !== null}
-                        onClick={() =>
-                          run(`folder:${t.id}`, async () => {
-                            const folder = t.executable.replace(/[\\/][^\\/]*$/, '')
-                            await runCommand({ type: 'open_path', path: folder })
-                          })
-                        }
-                        title="Reveal program folder in Explorer"
-                      >
-                        <FolderOpen className="size-3.5" /> Reveal folder
-                      </Button>
-                    </>
-                  )}
-
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      setEditingId(t.id)
-                      setDraft({
-                        id: t.id,
-                        name: t.name,
-                        engines: [...t.engines],
-                        launchMode: t.launchMode ?? 'args',
-                        args: t.args,
-                        executable: t.executable,
-                        isCustomId: true,
-                      })
-                      window.scrollTo({ top: 180, behavior: 'smooth' })
-                    }}
-                    title="Edit tool definition"
-                  >
-                    <Pencil className="size-3.5" />
-                  </Button>
-
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-destructive hover:bg-destructive/10"
-                    title={`Remove ${t.name}`}
-                    onClick={() =>
-                      confirmThen(`Remove ${t.name} from external tools? The program is not uninstalled.`, () =>
-                        run('rm', async () => {
-                          const r = await runCommand({ type: 'remove_external_tool', id: t.id })
-                          if (r.type === 'external_tools') {
-                            setTools(r.tools)
-                            onToolsUpdated(r.tools)
-                            if (editingId === t.id) resetDraft()
-                          }
-                        }),
-                      )
-                    }
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                  </div>
-                </div>
-
-                <div className="min-w-0 font-mono text-xs text-muted-foreground truncate" title={t.executable || undefined}>
-                  {t.executable ? t.executable : '(No executable path configured)'}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground min-w-0">
-                  <span>Engines:</span>
-                  {t.engines.length === 0 ? (
-                    <span className="rounded bg-muted px-1.5 py-0.2 text-[10px]">every engine</span>
-                  ) : (
-                    t.engines.map((e) => (
-                      <span key={e} className="rounded bg-muted px-1.5 py-0.2 text-[10px]">
-                        {e}
-                      </span>
-                    ))
-                  )}
-                  {t.launchMode === 'args' && !argsAreEmpty(t.args) && (
-                    <span className="min-w-0 max-w-full truncate font-mono text-[11px] text-muted-foreground">
-                      · args: {summarizeArgs(t.args)}
-                    </span>
-                  )}
-                </div>
-              </div>
+                <TechIcon id={p.id} className="size-5 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{p.name}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground">{p.engines.join(', ')}</span>
+                </span>
+                {isAdded ? (
+                  <Badge variant="secondary" className="shrink-0 gap-1 text-[10px] text-emerald-600 dark:text-emerald-400">
+                    <Check className="size-3" /> Added
+                  </Badge>
+                ) : detectedPath ? (
+                  <Badge variant="outline" className="shrink-0 gap-1 text-[10px] text-emerald-600 dark:text-emerald-400">
+                    <span className="size-1.5 rounded-full bg-emerald-500" /> Found
+                  </Badge>
+                ) : (
+                  <Plus className="size-4 shrink-0 text-muted-foreground" />
+                )}
+              </button>
             )
           })}
+          {filteredPresets.length === 0 && (
+            <p className="col-span-full p-4 text-center text-xs text-muted-foreground">No presets matched your search.</p>
+          )}
+        </div>
+      </section>
 
-          {tools.length === 0 && (
-            <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-              No external tools registered yet. Click any preset in the gallery above or register your own explorer.
+      {/* Add / edit dialog */}
+      <Dialog
+        open={editorOpen}
+        onClose={closeEditor}
+        title={editingId ? `Edit ${draft.name || 'tool'}` : 'Add a database tool'}
+        description={
+          editingId
+            ? 'Update how this tool is launched or change its executable.'
+            : 'Choose how the program is launched and where its .exe lives.'
+        }
+        size="form"
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeEditor}>
+              Cancel
+            </Button>
+            <Button disabled={busy !== null || !draft.id.trim() || !draft.name.trim()} onClick={handleSave}>
+              {busy === 'save' && <Spinner />}
+              {editingId ? 'Save changes' : 'Add tool'}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Name" hint="Shown in menus and buttons">
+              <Input value={draft.name} onChange={(e) => handleNameChange(e.target.value)} placeholder="e.g. DBeaver" />
+            </Field>
+            <Field label="ID" hint="Unique lowercase slug">
+              <Input
+                value={draft.id}
+                onChange={(e) => handleIdChange(e.target.value)}
+                placeholder="e.g. dbeaver"
+                disabled={Boolean(editingId)}
+              />
+            </Field>
+          </div>
+
+          <Field label="Program executable (.exe)" hint="The file must exist on disk.">
+            <div className="flex gap-2">
+              <Input
+                value={draft.executable}
+                onChange={(e) => setDraft((curr) => ({ ...curr, executable: e.target.value }))}
+                placeholder="C:\Program Files\…"
+                className="font-mono text-xs"
+              />
+              <Button variant="secondary" onClick={handleBrowseExe} className="shrink-0">
+                <FolderSearch className="size-4" /> Browse
+              </Button>
+            </div>
+          </Field>
+
+          <Field label="Opens these engines" hint="None ticked offers it everywhere.">
+            <div className="flex flex-wrap gap-2 pt-1">
+              {TOOL_ENGINES.map((e) => {
+                const on = draft.engines.includes(e.id)
+                return (
+                  <label
+                    key={e.id}
+                    className={`inline-flex cursor-pointer select-none items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                      on ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:bg-accent/40'
+                    }`}
+                  >
+                    <Checkbox
+                      checked={on}
+                      onChange={(next) =>
+                        setDraft((curr) => ({
+                          ...curr,
+                          engines: next ? [...curr.engines, e.id] : curr.engines.filter((x) => x !== e.id),
+                        }))
+                      }
+                      label={e.label}
+                    />
+                    <TechIcon id={e.id} className="size-3.5" />
+                    <span>{e.label}</span>
+                  </label>
+                )
+              })}
+            </div>
+          </Field>
+
+          <Field label="Launch mode" hint="How connection details reach the program">
+            <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+              {(
+                [
+                  { id: 'args', title: 'CLI arguments', text: 'Pass arguments directly to the program on startup.' },
+                  { id: 'clipboard', title: 'Clipboard', text: 'Open the tool and copy the URI (safest for GUI tools).' },
+                ] as const
+              ).map((m) => (
+                <label
+                  key={m.id}
+                  className={`flex cursor-pointer flex-col rounded-lg border p-2.5 text-xs transition ${
+                    draft.launchMode === m.id
+                      ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                      : 'border-border bg-card hover:bg-muted/30'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="launchMode"
+                    value={m.id}
+                    checked={draft.launchMode === m.id}
+                    onChange={() => setDraft((curr) => ({ ...curr, launchMode: m.id }))}
+                    className="sr-only"
+                  />
+                  <span className="font-medium">{m.title}</span>
+                  <span className="mt-1 text-[11px] text-muted-foreground">{m.text}</span>
+                </label>
+              ))}
+            </div>
+          </Field>
+
+          {draft.launchMode === 'args' && (
+            <div className="flex flex-col gap-2">
+              <ToolArgsEditor
+                engines={draft.engines}
+                value={draft.args}
+                onChange={(args) => setDraft((curr) => ({ ...curr, args }))}
+              />
+              <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-2 text-[11px] text-amber-700 dark:text-amber-300">
+                <strong>Security note:</strong> passwords in <code>{'{uri}'}</code> may be visible to other local
+                processes via the OS process list. Prefer <em>Clipboard</em> if your tool can paste a connection URI.
+              </div>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </Dialog>
 
       {/* Import Modal Dialog */}
       <Dialog
