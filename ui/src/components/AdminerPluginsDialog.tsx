@@ -25,6 +25,7 @@ export function AdminerPluginsDialog({
   onClose: () => void
 }) {
   const [report, setReport] = useState<AdminerPluginsReport | null>(null)
+  const [adminerTheme, setAdminerTheme] = useState<'ols-glassy' | 'classic'>('ols-glassy')
   const [kindFilter, setKindFilter] = useState<KindFilter>('all')
   const [search, setSearch] = useState('')
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
@@ -47,7 +48,28 @@ export function AdminerPluginsDialog({
         const d = err as Diagnostic
         setError(d.cause || d.problem)
       })
+    void runCommand({ type: 'get_setting', key: 'adminer.theme' })
+      .then((res) => {
+        if (res.type === 'setting' && res.value === 'classic') setAdminerTheme('classic')
+        else setAdminerTheme('ols-glassy')
+      })
+      .catch(() => undefined)
   }, [open])
+
+  async function updateAdminerTheme(next: 'ols-glassy' | 'classic') {
+    setAdminerTheme(next)
+    try {
+      await runCommand({ type: 'set_setting', key: 'adminer.theme', value: next })
+      setNotice(
+        next === 'ols-glassy'
+          ? 'OLS Glassy theme enabled. Reopen Adminer from Databases to apply your active app colors.'
+          : 'Classic Adminer theme enabled. Reopen Adminer from Databases to apply.',
+      )
+    } catch (err) {
+      const d = err as Diagnostic
+      setError([d.problem, d.cause, d.fix].filter(Boolean).join(' '))
+    }
+  }
 
   async function act(key: string, fn: () => ReturnType<typeof runCommand>, done?: string) {
     setBusy(key)
@@ -203,6 +225,32 @@ export function AdminerPluginsDialog({
             )}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-md border border-border bg-background/60 p-0.5" title="Choose Adminer appearance (applied when opening Adminer)">
+              <button
+                type="button"
+                onClick={() => void updateAdminerTheme('ols-glassy')}
+                className={cn(
+                  'cursor-pointer rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                  adminerTheme === 'ols-glassy'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                OLS Glassy
+              </button>
+              <button
+                type="button"
+                onClick={() => void updateAdminerTheme('classic')}
+                className={cn(
+                  'cursor-pointer rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                  adminerTheme === 'classic'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                Classic
+              </button>
+            </div>
             {report?.plugins_dir && (
               <Button
                 size="sm"

@@ -456,9 +456,617 @@ fn adminer_url_with_user(
     }
 }
 
+/// Strictly allow safe CSS color/dimension characters so persisted settings cannot inject CSS rules.
+fn sanitize_css_value(raw: Option<&str>, fallback: &str) -> String {
+    let Some(val) = raw
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= 64)
+    else {
+        return fallback.to_string();
+    };
+    let lower = val.to_ascii_lowercase();
+    if lower.contains("url(") || lower.contains("expression(") || lower.contains("var(") {
+        return fallback.to_string();
+    }
+    if val.chars().all(|c| {
+        c.is_ascii_alphanumeric() || matches!(c, '#' | '(' | ')' | ',' | '.' | '%' | ' ' | '-')
+    }) {
+        val.to_string()
+    } else {
+        fallback.to_string()
+    }
+}
+
+/// Active OLS theme token subset used to render the loopback Adminer glassy stylesheet.
+#[derive(Debug, Clone)]
+pub struct AdminerThemeTokens {
+    pub is_dark: bool,
+    pub background: String,
+    pub foreground: String,
+    pub card: String,
+    pub card_foreground: String,
+    pub popover: String,
+    pub primary: String,
+    pub primary_foreground: String,
+    pub secondary: String,
+    pub secondary_foreground: String,
+    pub muted: String,
+    pub muted_foreground: String,
+    pub accent: String,
+    pub border: String,
+    pub input: String,
+    pub ring: String,
+    pub sidebar: String,
+    pub sidebar_border: String,
+    pub destructive: String,
+    pub success: String,
+    pub warning: String,
+    pub radius: String,
+}
+
+impl Default for AdminerThemeTokens {
+    fn default() -> Self {
+        Self {
+            is_dark: true,
+            background: "#050B16".into(),
+            foreground: "#F8FAFC".into(),
+            card: "rgba(11, 20, 38, 0.72)".into(),
+            card_foreground: "#F1F5F9".into(),
+            popover: "rgba(10, 18, 36, 0.92)".into(),
+            primary: "#00E599".into(),
+            primary_foreground: "#04120C".into(),
+            secondary: "rgba(19, 32, 60, 0.72)".into(),
+            secondary_foreground: "#F8FAFC".into(),
+            muted: "rgba(18, 30, 56, 0.58)".into(),
+            muted_foreground: "#94A3B8".into(),
+            accent: "rgba(30, 58, 95, 0.45)".into(),
+            border: "rgba(148, 163, 184, 0.16)".into(),
+            input: "rgba(13, 23, 44, 0.72)".into(),
+            ring: "rgba(0, 229, 153, 0.42)".into(),
+            sidebar: "rgba(5, 11, 22, 0.78)".into(),
+            sidebar_border: "rgba(148, 163, 184, 0.14)".into(),
+            destructive: "#F87171".into(),
+            success: "#34D399".into(),
+            warning: "#FBBF24".into(),
+            radius: "0.5rem".into(),
+        }
+    }
+}
+
+impl AdminerThemeTokens {
+    fn from_json(value: &serde_json::Value) -> Self {
+        let d = Self::default();
+        let get = |k: &str| value.get(k).and_then(|v| v.as_str());
+        let is_dark = match get("mode") {
+            Some("light") => false,
+            Some("dark") => true,
+            _ => d.is_dark,
+        };
+        Self {
+            is_dark,
+            background: sanitize_css_value(get("background"), &d.background),
+            foreground: sanitize_css_value(get("foreground"), &d.foreground),
+            card: sanitize_css_value(get("card"), &d.card),
+            card_foreground: sanitize_css_value(get("cardForeground"), &d.card_foreground),
+            popover: sanitize_css_value(get("popover"), &d.popover),
+            primary: sanitize_css_value(get("primary"), &d.primary),
+            primary_foreground: sanitize_css_value(get("primaryForeground"), &d.primary_foreground),
+            secondary: sanitize_css_value(get("secondary"), &d.secondary),
+            secondary_foreground: sanitize_css_value(
+                get("secondaryForeground"),
+                &d.secondary_foreground,
+            ),
+            muted: sanitize_css_value(get("muted"), &d.muted),
+            muted_foreground: sanitize_css_value(get("mutedForeground"), &d.muted_foreground),
+            accent: sanitize_css_value(get("accent"), &d.accent),
+            border: sanitize_css_value(get("border"), &d.border),
+            input: sanitize_css_value(get("input"), &d.input),
+            ring: sanitize_css_value(get("ring"), &d.ring),
+            sidebar: sanitize_css_value(get("sidebar"), &d.sidebar),
+            sidebar_border: sanitize_css_value(get("sidebarBorder"), &d.sidebar_border),
+            destructive: sanitize_css_value(get("destructive"), &d.destructive),
+            success: sanitize_css_value(get("success"), &d.success),
+            warning: sanitize_css_value(get("warning"), &d.warning),
+            radius: sanitize_css_value(get("radius"), &d.radius),
+        }
+    }
+}
+
+/// Renders a modern glassy Adminer stylesheet derived from the active OLS theme tokens.
+pub fn render_glassy_css(t: &AdminerThemeTokens) -> String {
+    let scheme = if t.is_dark { "dark" } else { "light" };
+    let glow_a = if t.is_dark { "0.14" } else { "0.10" };
+    let glow_b = if t.is_dark { "0.08" } else { "0.06" };
+    let table_stripe = if t.is_dark {
+        "rgba(255, 255, 255, 0.025)"
+    } else {
+        "rgba(15, 23, 42, 0.025)"
+    };
+    let shadow_panel = if t.is_dark {
+        "0 12px 36px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05)"
+    } else {
+        "0 10px 30px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7)"
+    };
+    format!(
+        r#"/* Adminer design ols-glassy */
+:root {{
+  color-scheme: {scheme};
+  --bg: {bg};
+  --fg: {fg};
+  --ols-card: {card};
+  --ols-card-fg: {card_fg};
+  --ols-popover: {popover};
+  --ols-primary: {primary};
+  --ols-primary-fg: {primary_fg};
+  --ols-secondary: {secondary};
+  --ols-secondary-fg: {secondary_fg};
+  --ols-muted: {muted};
+  --ols-muted-fg: {muted_fg};
+  --ols-accent: {accent};
+  --ols-border: {border};
+  --ols-input: {input};
+  --ols-ring: {ring};
+  --ols-sidebar: {sidebar};
+  --ols-sidebar-border: {sidebar_border};
+  --ols-destructive: {destructive};
+  --ols-success: {success};
+  --ols-warning: {warning};
+  --ols-radius: {radius};
+}}
+
+* {{ box-sizing: border-box; }}
+
+html, body {{
+  min-height: 100%;
+  margin: 0;
+  color: var(--fg);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(60rem 36rem at 8% -8%, color-mix(in srgb, var(--ols-primary) 18%, transparent), transparent 62%),
+    radial-gradient(50rem 32rem at 92% 0%, color-mix(in srgb, var(--ols-muted-fg) 14%, transparent), transparent 60%),
+    radial-gradient(46rem 28rem at 55% 100%, color-mix(in srgb, var(--ols-primary) 10%, transparent), transparent 64%);
+  background-attachment: fixed;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}}
+
+/* Links */
+a, a:link, a:visited {{
+  color: var(--ols-primary);
+  text-decoration: none;
+  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+}}
+a:hover, a:focus-visible {{
+  text-decoration: none;
+  opacity: 0.9;
+}}
+
+/* Scrollbars */
+::-webkit-scrollbar {{ width: 9px; height: 9px; }}
+::-webkit-scrollbar-track {{ background: transparent; }}
+::-webkit-scrollbar-thumb {{
+  background: color-mix(in srgb, var(--ols-muted-fg) 35%, transparent);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}}
+::-webkit-scrollbar-thumb:hover {{
+  background: color-mix(in srgb, var(--ols-muted-fg) 55%, transparent);
+  background-clip: content-box;
+}}
+
+/* Frosted glass sidebar */
+#menu {{
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 248px;
+  margin: 0;
+  padding: 16px 12px 24px;
+  overflow-y: auto;
+  color: var(--fg);
+  background: var(--ols-sidebar);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  border-right: 1px solid var(--ols-sidebar-border);
+  box-shadow: 4px 0 28px rgba(0, 0, 0, {glow_a});
+  z-index: 20;
+}}
+
+#menu h1 {{
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--ols-radius);
+  background: color-mix(in srgb, var(--ols-card) 85%, transparent);
+  border: 1px solid var(--ols-border);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}}
+
+#menu h1 a {{
+  color: var(--fg) !important;
+  background: none !important;
+}}
+
+#menu .version {{
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ols-muted-fg);
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--ols-muted);
+}}
+
+#menu p, #menu .links {{
+  margin: 8px 0;
+}}
+
+#dbs, #tables, #logins {{
+  margin: 10px 0;
+  padding: 0;
+}}
+
+#tables {{
+  list-style: none;
+}}
+
+#tables li {{
+  margin: 2px 0;
+  padding: 0;
+  border-radius: calc(var(--ols-radius) - 2px);
+  display: flex;
+  align-items: center;
+}}
+
+#tables li a {{
+  display: block;
+  padding: 5px 10px;
+  border-radius: calc(var(--ols-radius) - 2px);
+  color: var(--ols-muted-fg);
+  font-size: 12.5px;
+  font-weight: 500;
+}}
+
+#tables li a:hover, #tables li a.active {{
+  color: var(--fg);
+  background: var(--ols-accent);
+}}
+
+#tables li a.active {{
+  color: var(--ols-primary);
+  box-shadow: inset 2px 0 0 var(--ols-primary);
+}}
+
+#tables li a.select {{
+  flex: 0 0 auto;
+  padding: 5px 6px;
+  opacity: 0.7;
+}}
+
+#tables li a.structure, #tables li a:last-child {{
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}}
+
+/* Main content area */
+#content {{
+  margin: 0 0 0 248px;
+  padding: 58px 28px 40px;
+  min-height: 100vh;
+  background: transparent;
+}}
+
+/* Login screen (no sidebar) */
+body.ltr:not(:has(#menu)) #content,
+body:has(#form table.layout) #content {{
+  margin-left: 248px;
+}}
+
+/* Sticky glass breadcrumb bar */
+#breadcrumb {{
+  position: fixed;
+  top: 0;
+  left: 248px;
+  right: 0;
+  height: 46px;
+  margin: 0;
+  padding: 0 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ols-muted-fg);
+  background: var(--ols-sidebar);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border-bottom: 1px solid var(--ols-sidebar-border);
+  z-index: 15;
+}}
+
+#breadcrumb a {{
+  color: var(--fg);
+  font-weight: 500;
+}}
+
+#lang {{
+  position: fixed;
+  top: 7px;
+  right: 18px;
+  left: auto;
+  margin: 0;
+  padding: 0;
+  font-size: 11.5px;
+  color: var(--ols-muted-fg);
+  z-index: 25;
+}}
+
+#content h2 {{
+  margin: 0 0 16px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+}}
+
+#content h3 {{
+  margin: 20px 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+}}
+
+/* Glass cards & containers */
+fieldset, #form table.layout, .scrollable, #content > p.links {{
+  background: var(--ols-card);
+  color: var(--ols-card-fg);
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  border: 1px solid var(--ols-border);
+  border-radius: var(--ols-radius);
+  box-shadow: {shadow_panel};
+}}
+
+fieldset {{
+  margin: 12px 0;
+  padding: 12px 14px;
+}}
+
+legend {{
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ols-muted-fg);
+}}
+
+#content > p.links, p.links {{
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin: 6px 0 14px;
+}}
+
+p.links a {{
+  padding: 4px 10px;
+  border-radius: calc(var(--ols-radius) - 2px);
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 500;
+}}
+
+p.links a:hover, p.links a.active {{
+  background: var(--ols-accent);
+  color: var(--ols-primary);
+}}
+
+/* Data tables */
+table {{
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--ols-card-fg);
+  background: var(--ols-card);
+  border: 1px solid var(--ols-border);
+  border-radius: var(--ols-radius);
+  overflow: hidden;
+  box-shadow: {shadow_panel};
+}}
+
+table.layout {{
+  padding: 14px 18px;
+}}
+
+table.layout th, table.layout td {{
+  border: none !important;
+  background: transparent !important;
+  padding: 6px 10px;
+}}
+
+thead th, thead td, th {{
+  background: color-mix(in srgb, var(--ols-muted) 92%, transparent);
+  color: var(--ols-muted-fg);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--ols-border);
+  padding: 8px 10px;
+  text-align: left;
+}}
+
+td {{
+  padding: 7px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ols-border) 65%, transparent);
+  border-right: none;
+  border-left: none;
+  background: transparent;
+}}
+
+tbody tr:last-child td {{
+  border-bottom: none;
+}}
+
+tbody tr.odd td {{
+  background: {table_stripe};
+}}
+
+tbody tr:hover td, tr.checked td {{
+  background: var(--ols-accent) !important;
+}}
+
+/* Inputs, selects, textareas */
+input, select, textarea {{
+  color: var(--fg);
+  background: var(--ols-input);
+  border: 1px solid var(--ols-border);
+  border-radius: calc(var(--ols-radius) - 2px);
+  padding: 6px 9px;
+  font-family: inherit;
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}}
+
+input:focus, select:focus, textarea:focus {{
+  border-color: var(--ols-primary);
+  box-shadow: 0 0 0 2px var(--ols-ring);
+}}
+
+textarea, code, pre, .jush {{
+  font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+}}
+
+pre, code {{
+  background: var(--ols-muted);
+  border: 1px solid var(--ols-border);
+  border-radius: calc(var(--ols-radius) - 2px);
+  padding: 2px 6px;
+  color: var(--fg);
+}}
+
+pre {{
+  padding: 10px 12px;
+  overflow: auto;
+}}
+
+/* Primary buttons */
+input[type="submit"], button {{
+  cursor: pointer;
+  padding: 6px 14px;
+  border-radius: calc(var(--ols-radius) - 2px);
+  border: 1px solid var(--ols-border);
+  background: var(--ols-secondary);
+  color: var(--ols-secondary-fg);
+  font-weight: 600;
+  font-size: 12.5px;
+  transition: transform 90ms ease, filter 120ms ease, background-color 120ms ease;
+}}
+
+input[type="submit"]:first-of-type,
+input[type="submit"].default,
+#form input[type="submit"] {{
+  background: var(--ols-primary);
+  color: var(--ols-primary-fg);
+  border-color: transparent;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--ols-primary) 26%, transparent);
+}}
+
+input[type="submit"]:hover, button:hover {{
+  filter: brightness(1.06);
+}}
+
+input[type="submit"]:active, button:active {{
+  transform: translateY(1px);
+}}
+
+/* Status messages */
+.message {{
+  padding: 10px 14px;
+  border-radius: var(--ols-radius);
+  background: color-mix(in srgb, var(--ols-success) 14%, var(--ols-card));
+  border: 1px solid color-mix(in srgb, var(--ols-success) 40%, transparent);
+  color: var(--fg);
+  backdrop-filter: blur(12px);
+}}
+
+.error {{
+  padding: 10px 14px;
+  border-radius: var(--ols-radius);
+  background: color-mix(in srgb, var(--ols-destructive) 14%, var(--ols-card));
+  border: 1px solid color-mix(in srgb, var(--ols-destructive) 42%, transparent);
+  color: var(--fg);
+  backdrop-filter: blur(12px);
+}}
+
+#foot, .logout {{
+  color: var(--ols-muted-fg);
+  font-size: 12px;
+}}
+
+.logout input[type="submit"] {{
+  background: var(--ols-secondary) !important;
+  color: var(--ols-secondary-fg) !important;
+  border-color: var(--ols-border) !important;
+  box-shadow: none !important;
+}}
+
+/* Small screens */
+@media (max-width: 768px) {{
+  #menu {{
+    position: static;
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--ols-sidebar-border);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, {glow_b});
+  }}
+  #breadcrumb {{
+    position: static;
+    left: 0;
+    padding: 0 16px;
+  }}
+  #content, body.ltr:not(:has(#menu)) #content, body:has(#form table.layout) #content {{
+    margin-left: 0;
+    padding: 16px;
+  }}
+}}
+"#,
+        bg = t.background,
+        fg = t.foreground,
+        card = t.card,
+        card_fg = t.card_foreground,
+        popover = t.popover,
+        primary = t.primary,
+        primary_fg = t.primary_foreground,
+        secondary = t.secondary,
+        secondary_fg = t.secondary_foreground,
+        muted = t.muted,
+        muted_fg = t.muted_foreground,
+        accent = t.accent,
+        border = t.border,
+        input = t.input,
+        ring = t.ring,
+        sidebar = t.sidebar,
+        sidebar_border = t.sidebar_border,
+        destructive = t.destructive,
+        success = t.success,
+        warning = t.warning,
+        radius = t.radius,
+    )
+}
+
 /// Renders the loopback-only PHP wrapper that loads the verified `adminer.php`,
-/// loads persisted `adminer-plugins/` (both plugins and driver plugins), and permits
-/// passwordless or keyring-backed loopback auto-login strictly for local databases.
+/// loads persisted `adminer-plugins/` (both plugins and driver plugins), applies the
+/// optional OLS glassy stylesheet, and permits passwordless or keyring-backed loopback
+/// auto-login strictly for local databases.
 pub fn render_wrapper_php(adminer_php_path: &Path) -> String {
     let escaped = adminer_php_path
         .display()
@@ -529,6 +1137,15 @@ if (
 
 function adminer_object() {{
     return new class(null) extends \Adminer\Plugins {{
+        public function css() {{
+            $res = parent::css();
+            $olsCss = __DIR__ . '/ols-glassy.css';
+            if (is_file($olsCss)) {{
+                $hash = crc32((string) file_get_contents($olsCss));
+                $res['ols-glassy.css?v=' . $hash] = '';
+            }}
+            return $res;
+        }}
         public function login($login, $password) {{
             $driver = (string) ($_POST['auth']['driver'] ?? '');
             $server = (string) ($_POST['auth']['server']
@@ -1408,6 +2025,30 @@ impl Inner {
             .unwrap_or_else(|| default_db_username(canonical).to_string())
     }
 
+    fn sync_adminer_theme_css(&self, serve_dir: &Path) {
+        let css_path = serve_dir.join("ols-glassy.css");
+        let theme_choice = self
+            .settings
+            .lock()
+            .unwrap()
+            .get("adminer.theme")
+            .and_then(|v| v.as_str())
+            .unwrap_or("ols-glassy")
+            .to_string();
+        if theme_choice.eq_ignore_ascii_case("classic") {
+            let _ = std::fs::remove_file(&css_path);
+            return;
+        }
+        let tokens = self
+            .settings
+            .lock()
+            .unwrap()
+            .get("adminer.theme_tokens")
+            .map(AdminerThemeTokens::from_json)
+            .unwrap_or_default();
+        let _ = std::fs::write(&css_path, render_glassy_css(&tokens));
+    }
+
     fn ensure_adminer_server(&self, adminer_php: &Path) -> Result<u16, CoreError> {
         let serve_dir = self.paths.services_dir().join("adminer");
         std::fs::create_dir_all(&serve_dir).map_err(|e| {
@@ -1428,6 +2069,7 @@ impl Inner {
                 "Check write permissions in the OLS services folder.",
             )
         })?;
+        self.sync_adminer_theme_css(&serve_dir);
 
         let (cred_env, env_hash) = self.build_adminer_credential_env();
         let old_pid_to_stop = {
@@ -1592,6 +2234,8 @@ mod tests {
         assert!(php.contains("HTTP_HOST"));
         assert!(php.contains("ols_auto"));
         assert!(php.contains("session_write_close();"));
+        assert!(php.contains("ols-glassy.css"));
+        assert!(php.contains("public function css()"));
         assert!(php.contains("OLS_DB_PW_"));
         assert!(php.contains(r"C:\\OLS\\runtimes\\adminer\\6.3.4\\adminer.php"));
         assert!(php.contains("function adminer_object()"));
@@ -1619,6 +2263,23 @@ mod tests {
             .unwrap(),
             "http://127.0.0.1:18080/?pgsql=127.0.0.1%3A5432&username=pgadmin_local&ols_auto=1&ols_engine=postgres"
         );
+    }
+
+    #[test]
+    fn glassy_css_uses_theme_tokens_and_rejects_css_injection() {
+        let tokens = AdminerThemeTokens::from_json(&serde_json::json!({
+            "mode": "dark",
+            "background": "#0A1020",
+            "primary": "red; } body { display: none",
+            "card": "rgba(10, 16, 32, 0.72)",
+            "radius": "url(https://evil.test/x)"
+        }));
+        let css = render_glassy_css(&tokens);
+        assert!(css.contains("/* Adminer design ols-glassy */"));
+        assert!(css.contains("--bg: #0A1020;"));
+        assert!(css.contains("backdrop-filter: blur("));
+        assert!(!css.contains("display: none"));
+        assert!(!css.contains("evil.test"));
     }
 
     #[test]
