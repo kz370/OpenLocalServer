@@ -1128,7 +1128,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   align-items: center;
   justify-content: space-between;
   gap: 8px 14px;
-  margin: 0 0 8px;
+  margin: 0 0 12px;
   padding: 6px 10px 6px 14px;
   background: var(--ols-card);
   border: 1px solid var(--ols-border);
@@ -1183,7 +1183,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
-  margin: 0 0 8px;
+  margin: 0 0 10px;
   padding: 6px 10px;
   border-radius: var(--ols-radius);
   background: var(--ols-card);
@@ -1237,7 +1237,7 @@ a.jush-help:hover, thead th a[href*="doc"]:hover, thead th a[href*="dev.mysql.co
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  margin: 6px 0 0;
+  margin: 10px 0 0;
   padding: 4px 10px;
   font-size: 12px;
   color: var(--ols-muted-fg);
@@ -1416,7 +1416,7 @@ thead tr:last-child > td.hover {{
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin: 10px 0 0;
+  margin: 10px 0 10px;
   padding: 6px 10px;
   border-radius: var(--ols-radius);
   background: var(--ols-card);
@@ -1424,8 +1424,10 @@ thead tr:last-child > td.hover {{
   flex-shrink: 0;
 }}
 .ols-table-toolbar + .scrollable,
-.ols-table-toolbar + table {{
-  margin-top: 8px;
+.ols-table-toolbar + table,
+.ols-toolbar-row + .scrollable,
+.ols-toolbar-row + table {{
+  margin-top: 0;
 }}
 .ols-table-toolbar input[type="search"] {{
   flex: 1 1 200px;
@@ -1676,6 +1678,101 @@ label + input[type="submit"] {{
 mark {{ background: {mark_bg}; color: var(--fg); padding: 0 3px; border-radius: 3px; }}
 :target {{ background: var(--ols-accent); color: var(--fg); }}
 
+/* Unified sleek select= query bar (Select / Search / Sort / Limit / Text length / Action) */
+.ols-select-bar {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  background: var(--ols-card);
+  border: 1px solid var(--ols-border);
+  border-radius: var(--ols-radius);
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  box-shadow: {shadow_panel};
+  flex-shrink: 0;
+}}
+.ols-select-bar > fieldset {{
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 !important;
+  padding: 0 12px 0 0 !important;
+  border: none !important;
+  border-right: 1px solid color-mix(in srgb, var(--ols-border) 70%, transparent) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  vertical-align: bottom;
+}}
+.ols-select-bar > fieldset:last-of-type {{
+  border-right: none !important;
+  padding-right: 0 !important;
+}}
+.ols-select-bar > fieldset > legend {{
+  float: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ols-muted-fg) !important;
+  line-height: 1.2;
+}}
+.ols-select-bar > fieldset > div {{
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+}}
+.ols-select-bar select,
+.ols-select-bar input[type="text"],
+.ols-select-bar input[type="search"],
+.ols-select-bar input[type="number"],
+.ols-select-bar input[type="submit"],
+.ols-select-bar button {{
+  height: 30px;
+  font-size: 12px;
+  box-sizing: border-box;
+}}
+.ols-select-bar label {{
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--ols-muted-fg);
+  white-space: nowrap;
+}}
+.ols-select-bar input[type="submit"] {{
+  background: var(--ols-primary) !important;
+  color: var(--ols-primary-fg) !important;
+  border-color: transparent !important;
+  font-weight: 600;
+  padding: 0 14px;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--ols-primary) 24%, transparent);
+}}
+.ols-select-bar input[type="submit"]:hover {{
+  filter: brightness(1.06);
+}}
+
+/* Prevent truncation in Limit (50/100/1000) and Text length (100) numeric inputs */
+input.size,
+input[name="limit"],
+input[name="text_length"] {{
+  width: 78px !important;
+  min-width: 78px !important;
+  padding: 4px 8px !important;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}}
+
 /* Inputs, selects, textareas */
 input, select, textarea {{
   color: var(--fg);
@@ -1827,24 +1924,32 @@ input[type="submit"][name="truncate"]:hover {{
     min-height: 0;
     display: flex;
     flex-direction: column;
+    gap: 10px;
   }}
   #content:has(.scrollable) > div:has(.scrollable) > form:has(.scrollable) {{
     flex: 1 1 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
+    gap: 10px;
   }}
   #content:has(.scrollable) .scrollable {{
     flex: 1 1 0;
     min-height: 140px;
     max-height: none;
-    margin-top: 0;
+    margin: 0;
     overflow: auto;
+  }}
+  #content:has(.scrollable) .ols-table-toolbar,
+  #content:has(.scrollable) .ols-toolbar-row,
+  #content:has(.scrollable) .ols-select-bar,
+  #content:has(.scrollable) .ols-db-create-bar,
+  #content:has(.scrollable) form > .footer {{
+    margin: 0 !important;
   }}
   #content:has(.scrollable) form > .footer {{
     flex-shrink: 0;
     position: static;
-    margin-top: 8px;
   }}
 }}
 
@@ -2341,8 +2446,32 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     }
   }
 
+  function compactSelectBar() {
+    var form = document.getElementById('form');
+    if (!form || form.querySelector(':scope > .ols-select-bar')) return;
+    var fieldsets = [];
+    for (var i = 0; i < form.children.length; i++) {
+      var ch = form.children[i];
+      if (ch.tagName === 'FIELDSET') {
+        fieldsets.push(ch);
+      } else if (ch.classList && ch.classList.contains('scrollable')) {
+        break;
+      } else if (ch.tagName === 'P' && fieldsets.length > 0) {
+        break;
+      }
+    }
+    if (fieldsets.length < 2) return;
+    var bar = document.createElement('div');
+    bar.className = 'ols-select-bar';
+    form.insertBefore(bar, fieldsets[0]);
+    for (var f = 0; f < fieldsets.length; f++) {
+      bar.appendChild(fieldsets[f]);
+    }
+  }
+
   function scan() {
     compactDatabaseChrome();
+    compactSelectBar();
     enhanceSidebarTablesFilter();
     var tables = document.querySelectorAll('#content table');
     for (var i = 0; i < tables.length; i++) enhanceTable(tables[i]);
@@ -2477,6 +2606,19 @@ function adminer_object() {{
                 echo \Adminer\script_src('ols-table-search.js?v=' . $hash, true);
             }}
             return $res;
+        }}
+        public function selectLimitProcess() {{
+            if (isset($_GET['limit'])) {{
+                return intval($_GET['limit']);
+            }}
+            $olsLimit = __DIR__ . '/ols-select-limit.txt';
+            if (is_file($olsLimit)) {{
+                $n = (int) trim((string) file_get_contents($olsLimit));
+                if ($n >= 1 && $n <= 10000) {{
+                    return $n;
+                }}
+            }}
+            return parent::selectLimitProcess();
         }}
         public function login($login, $password) {{
             $driver = (string) ($_POST['auth']['driver'] ?? '');
@@ -3357,6 +3499,32 @@ impl Inner {
             .unwrap_or_else(|| default_db_username(canonical).to_string())
     }
 
+    pub(crate) fn adminer_select_limit(&self) -> u32 {
+        self.settings
+            .lock()
+            .unwrap()
+            .get("adminer.select_limit")
+            .and_then(|v| v.as_u64())
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| (1..=10000).contains(n))
+            .unwrap_or(50)
+    }
+
+    pub(crate) fn sync_adminer_select_limit_if_present(&self) {
+        let serve_dir = self.paths.services_dir().join("adminer");
+        if serve_dir.join("index.php").is_file() {
+            self.sync_adminer_select_limit(&serve_dir);
+        }
+    }
+
+    pub(crate) fn sync_adminer_select_limit(&self, serve_dir: &Path) {
+        let limit_path = serve_dir.join("ols-select-limit.txt");
+        let limit = self.adminer_select_limit();
+        if let Err(err) = std::fs::write(&limit_path, limit.to_string()) {
+            tracing::warn!(error = %err, path = %limit_path.display(), "failed to write Adminer default select limit");
+        }
+    }
+
     pub(crate) fn adminer_configured_port(&self) -> u16 {
         self.settings
             .lock()
@@ -3445,6 +3613,7 @@ impl Inner {
         let serve_dir = self.paths.services_dir().join("adminer");
         if serve_dir.join("index.php").is_file() {
             self.sync_adminer_theme_css(&serve_dir);
+            self.sync_adminer_select_limit(&serve_dir);
         }
     }
 
@@ -3506,6 +3675,7 @@ impl Inner {
             )
         })?;
         self.sync_adminer_theme_css(&serve_dir);
+        self.sync_adminer_select_limit(&serve_dir);
 
         let desired_port = self.adminer_configured_port();
         let (cred_env, env_hash) = self.build_adminer_credential_env();
@@ -3687,6 +3857,8 @@ mod tests {
         assert!(php.contains("public function css()"));
         assert!(php.contains("ols-table-search.js"));
         assert!(php.contains("public function head($dark = null)"));
+        assert!(php.contains("public function selectLimitProcess()"));
+        assert!(php.contains("ols-select-limit.txt"));
         assert!(php.contains("OLS_DB_PW_"));
         assert!(php.contains(r"C:\\OLS\\runtimes\\adminer\\6.3.4\\adminer.php"));
         assert!(php.contains("function adminer_object()"));

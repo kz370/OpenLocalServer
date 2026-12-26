@@ -141,9 +141,25 @@ impl Core {
                             })?;
                         i.validate_adminer_port(port)?;
                     }
+                    if key == "adminer.select_limit" {
+                        let limit = value
+                            .as_u64()
+                            .filter(|n| (1..=10000).contains(n))
+                            .ok_or_else(|| {
+                                CoreError::failed_fix(
+                                    "Invalid Adminer rows per page",
+                                    "Default select limit must be a whole number between 1 and 10000.",
+                                    "Enter a limit like 25, 50, 100, or 500.",
+                                )
+                            })?;
+                        let _ = limit;
+                    }
                     i.settings.lock().unwrap().set(key.clone(), value.clone())?;
                     if key == "adminer.theme" || key == "adminer.theme_tokens" {
                         i.sync_adminer_theme_if_present();
+                    }
+                    if key == "adminer.select_limit" {
+                        i.sync_adminer_select_limit_if_present();
                     }
                     if key == "adminer.port" {
                         if let Err(err) = i.restart_adminer_if_running() {

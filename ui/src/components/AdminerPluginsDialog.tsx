@@ -29,6 +29,8 @@ export function AdminerPluginsDialog({
   const [adminerAutostart, setAdminerAutostart] = useState(false)
   const [savedPort, setSavedPort] = useState(18080)
   const [portDraft, setPortDraft] = useState<number | null>(18080)
+  const [savedLimit, setSavedLimit] = useState(50)
+  const [limitDraft, setLimitDraft] = useState<number | null>(50)
   const [kindFilter, setKindFilter] = useState<KindFilter>('all')
   const [search, setSearch] = useState('')
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
@@ -69,7 +71,35 @@ export function AdminerPluginsDialog({
         setPortDraft(p)
       })
       .catch(() => undefined)
+    void runCommand({ type: 'get_setting', key: 'adminer.select_limit' })
+      .then((res) => {
+        const n = res.type === 'setting' && typeof res.value === 'number' && res.value >= 1 && res.value <= 10000 ? Math.trunc(res.value) : 50
+        setSavedLimit(n)
+        setLimitDraft(n)
+      })
+      .catch(() => undefined)
   }, [open])
+
+  async function saveAdminerLimit(limitValue: number) {
+    if (!Number.isInteger(limitValue) || limitValue < 1 || limitValue > 10000) {
+      setError('Default rows per page must be a whole number between 1 and 10000.')
+      return
+    }
+    setBusy('limit')
+    setError(null)
+    setNotice(null)
+    try {
+      await runCommand({ type: 'set_setting', key: 'adminer.select_limit', value: limitValue })
+      setSavedLimit(limitValue)
+      setLimitDraft(limitValue)
+      setNotice(`Default rows per page set to ${limitValue}. Refresh Adminer (F5) to apply.`)
+    } catch (err) {
+      const d = err as Diagnostic
+      setError([d.problem, d.cause, d.fix].filter(Boolean).join(' '))
+    } finally {
+      setBusy(null)
+    }
+  }
 
   async function updateAdminerAutostart(enabled: boolean) {
     setAdminerAutostart(enabled)
@@ -330,38 +360,74 @@ export function AdminerPluginsDialog({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-medium text-muted-foreground">Port</span>
-            <NumberInput
-              label="Adminer port"
-              value={portDraft}
-              onChange={(n) => setPortDraft(n)}
-              min={1024}
-              max={65535}
-              step={1}
-              className="h-7 w-24 text-xs tabular-nums"
-            />
-            {portDraft !== null && portDraft !== savedPort && (
-              <Button
-                size="sm"
-                className="h-7 px-2.5 text-xs"
-                disabled={isBusy}
-                onClick={() => void saveAdminerPort(portDraft)}
-              >
-                {busy === 'port' ? <Loader2 className="size-3 animate-spin" /> : 'Save'}
-              </Button>
-            )}
-            {savedPort !== 18080 && (portDraft === null || portDraft === savedPort) && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-xs text-muted-foreground"
-                disabled={isBusy}
-                onClick={() => void saveAdminerPort(18080)}
-              >
-                Reset
-              </Button>
-            )}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-medium text-muted-foreground">Rows/page</span>
+              <NumberInput
+                label="Default rows per page"
+                value={limitDraft}
+                onChange={(n) => setLimitDraft(n)}
+                min={1}
+                max={10000}
+                step={25}
+                className="h-7 w-20 text-xs tabular-nums"
+              />
+              {limitDraft !== null && limitDraft !== savedLimit && (
+                <Button
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  disabled={isBusy}
+                  onClick={() => void saveAdminerLimit(limitDraft)}
+                >
+                  {busy === 'limit' ? <Loader2 className="size-3 animate-spin" /> : 'Save'}
+                </Button>
+              )}
+              {savedLimit !== 50 && (limitDraft === null || limitDraft === savedLimit) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-xs text-muted-foreground"
+                  disabled={isBusy}
+                  onClick={() => void saveAdminerLimit(50)}
+                >
+                  Reset
+                </Button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-medium text-muted-foreground">Port</span>
+              <NumberInput
+                label="Adminer port"
+                value={portDraft}
+                onChange={(n) => setPortDraft(n)}
+                min={1024}
+                max={65535}
+                step={1}
+                className="h-7 w-24 text-xs tabular-nums"
+              />
+              {portDraft !== null && portDraft !== savedPort && (
+                <Button
+                  size="sm"
+                  className="h-7 px-2.5 text-xs"
+                  disabled={isBusy}
+                  onClick={() => void saveAdminerPort(portDraft)}
+                >
+                  {busy === 'port' ? <Loader2 className="size-3 animate-spin" /> : 'Save'}
+                </Button>
+              )}
+              {savedPort !== 18080 && (portDraft === null || portDraft === savedPort) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-xs text-muted-foreground"
+                  disabled={isBusy}
+                  onClick={() => void saveAdminerPort(18080)}
+                >
+                  Reset
+                </Button>
+              )}
+            </div>
           </div>
         </div>
 
