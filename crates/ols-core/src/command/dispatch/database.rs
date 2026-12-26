@@ -552,7 +552,10 @@ impl Core {
                     let web = i.web.status(&cfg, &domains_list);
                     // One service list feeds both the Services card and the health chain, so
                     // the port probes and runtime scans behind it happen once per poll.
-                    let services = i.services.list();
+                    let mut services = i.services.list();
+                    if let Some(adminer) = i.adminer_service_status() {
+                        services.push(adminer);
+                    }
                     let service_aggregate = self.service_aggregate_from(services.clone());
                     let domains = i.domain_summaries();
                     let project_count = i.projects.lock().unwrap().list().len();

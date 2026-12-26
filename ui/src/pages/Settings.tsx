@@ -1119,7 +1119,7 @@ export function SettingsPage() {
                 <SwitchRow checked={currentStartup.notifications} onChange={(v) => set({ notifications: v })} title="Desktop notifications" hint="When a process crashes, an install finishes, or a Quick App completes." />
                 <SettingRow stacked title="Start these services automatically" hint="A web server listed here has its config applied before it starts, so your sites answer as soon as the app opens.">
                   <div className="flex flex-col gap-2.5">
-                    {services.filter((s) => s.installed).map((s) => (
+                    {services.filter((s) => s.installed && s.id !== 'adminer').map((s) => (
                       <Toggle key={s.id} checked={currentStartup.autostart_services.includes(s.id)} onChange={(v) => toggleService(s.id, v)} label={s.name} />
                     ))}
                     {adminerInstalled && (

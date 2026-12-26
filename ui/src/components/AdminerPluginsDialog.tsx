@@ -360,22 +360,24 @@ export function AdminerPluginsDialog({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Rows/page</span>
-              <NumberInput
-                label="Default rows per page"
-                value={limitDraft}
-                onChange={(n) => setLimitDraft(n)}
-                min={1}
-                max={10000}
-                step={25}
-                className="h-7 w-20 text-xs tabular-nums"
-              />
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-nowrap items-center gap-2">
+              <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground">Rows/page</span>
+              <div className="w-[108px] shrink-0">
+                <NumberInput
+                  label="Default rows per page"
+                  value={limitDraft}
+                  onChange={(n) => setLimitDraft(n)}
+                  min={1}
+                  max={10000}
+                  step={25}
+                  className="h-8 text-xs tabular-nums"
+                />
+              </div>
               {limitDraft !== null && limitDraft !== savedLimit && (
                 <Button
                   size="sm"
-                  className="h-7 px-2 text-xs"
+                  className="h-8 shrink-0 px-2.5 text-xs"
                   disabled={isBusy}
                   onClick={() => void saveAdminerLimit(limitDraft)}
                 >
@@ -386,7 +388,7 @@ export function AdminerPluginsDialog({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-7 px-2 text-xs text-muted-foreground"
+                  className="h-8 shrink-0 px-2 text-xs text-muted-foreground"
                   disabled={isBusy}
                   onClick={() => void saveAdminerLimit(50)}
                 >
@@ -395,21 +397,23 @@ export function AdminerPluginsDialog({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Port</span>
-              <NumberInput
-                label="Adminer port"
-                value={portDraft}
-                onChange={(n) => setPortDraft(n)}
-                min={1024}
-                max={65535}
-                step={1}
-                className="h-7 w-24 text-xs tabular-nums"
-              />
+            <div className="flex flex-nowrap items-center gap-2">
+              <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground">Port</span>
+              <div className="w-[116px] shrink-0">
+                <NumberInput
+                  label="Adminer port"
+                  value={portDraft}
+                  onChange={(n) => setPortDraft(n)}
+                  min={1024}
+                  max={65535}
+                  step={1}
+                  className="h-8 text-xs tabular-nums"
+                />
+              </div>
               {portDraft !== null && portDraft !== savedPort && (
                 <Button
                   size="sm"
-                  className="h-7 px-2.5 text-xs"
+                  className="h-8 shrink-0 px-2.5 text-xs"
                   disabled={isBusy}
                   onClick={() => void saveAdminerPort(portDraft)}
                 >
@@ -420,7 +424,7 @@ export function AdminerPluginsDialog({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-7 px-2 text-xs text-muted-foreground"
+                  className="h-8 shrink-0 px-2 text-xs text-muted-foreground"
                   disabled={isBusy}
                   onClick={() => void saveAdminerPort(18080)}
                 >

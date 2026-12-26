@@ -1909,7 +1909,13 @@ input[type="submit"][name="truncate"]:hover {{
     padding: 56px 18px 10px;
     display: flex;
     flex-direction: column;
+    gap: 10px;
     overflow-y: auto;
+  }}
+  #content:has(.scrollable) > h2,
+  #content:has(.scrollable) > .ols-page-header,
+  #content:has(.scrollable) > p.links {{
+    margin: 0 !important;
   }}
   #content:has(.scrollable) > * {{
     flex-shrink: 0;
@@ -3588,6 +3594,63 @@ impl Inner {
             ));
         }
         Ok(())
+    }
+
+    pub(crate) fn stop_adminer_server(&self) {
+        let pid = {
+            let mut guard = self.adminer_server.lock().unwrap();
+            let mut hash_guard = self.adminer_env_hash.lock().unwrap();
+            *hash_guard = None;
+            guard.take().map(|(pid, _)| pid)
+        };
+        if let Some(pid) = pid {
+            self.supervisor.stop(pid);
+        }
+    }
+
+    pub(crate) fn adminer_service_status(&self) -> Option<crate::service::ServiceStatus> {
+        let version = self
+            .runtimes
+            .installed_versions("adminer")
+            .into_iter()
+            .next()?;
+        self.runtimes.binary_path("adminer", &version)?;
+        let (running, active_port) = {
+            let guard = self.adminer_server.lock().unwrap();
+            match *guard {
+                Some((pid, port)) if self.supervisor.is_alive(pid) => (true, port),
+                _ => (false, self.adminer_configured_port()),
+            }
+        };
+        let state = if running {
+            crate::service::ServiceState::Running
+        } else {
+            crate::service::ServiceState::Stopped
+        };
+        let desired_state = if running || self.adminer_autostart_enabled() {
+            crate::service::DesiredState::Running
+        } else {
+            crate::service::DesiredState::Stopped
+        };
+        Some(crate::service::ServiceStatus {
+            id: "adminer".into(),
+            name: "Adminer".into(),
+            installed: true,
+            running,
+            state,
+            desired_state,
+            port: Some(active_port),
+            original_port: None,
+            port_status: None,
+            kind: "database".into(),
+            category: Some("database".into()),
+            connection: Some(format!("http://127.0.0.1:{active_port}/")),
+            healthy: running.then_some(true),
+            version: Some(version),
+            sites: None,
+            log_source: None,
+            sleeping: false,
+        })
     }
 
     pub(crate) fn start_adminer_if_installed(&self) -> Result<Option<u16>, CoreError> {
