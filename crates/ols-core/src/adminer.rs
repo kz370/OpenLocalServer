@@ -2513,13 +2513,16 @@ pub const OLS_TABLE_SEARCH_JS: &str = r#"(function () {
     // 1. Merge #title + immediately following p.links into one sleek horizontal header row.
     var title = document.getElementById('title');
     if (title && !title.parentElement.classList.contains('ols-page-header')) {
-      var next = title.nextElementSibling;
-      // Adminer puts #ajaxstatus right after h2 before p.links.
       var links = null;
-      var cursor = next;
-      while (cursor && cursor.id === 'ajaxstatus') cursor = cursor.nextElementSibling;
+      var cursor = title.nextElementSibling;
+      while (cursor && (cursor.id === 'ajaxstatus' || cursor.tagName === 'SCRIPT')) {
+        cursor = cursor.nextElementSibling;
+      }
       if (cursor && cursor.tagName === 'P' && cursor.classList.contains('links')) {
         links = cursor;
+      }
+      if (!links) {
+        links = content.querySelector(':scope > p.links');
       }
       if (links) {
         var header = document.createElement('div');
