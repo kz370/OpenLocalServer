@@ -140,8 +140,25 @@ export function RuntimesPage() {
   const [extVersion, setExtVersion] = useState<string | null>(null)
   const [xdebugVersion, setXdebugVersion] = useState<string | null>(null)
   const [addRuntimeOpen, setAddRuntimeOpen] = useState(false)
-  const [addRuntimeBusy, setAddRuntimeBusy] = useState<'scan-picking' | 'scanning' | 'locate-picking' | 'locating' | null>(null)
+  const [addRuntimeBusy, setAddRuntimeBusy] = useState<
+    'scan-picking' | 'scan-dialog-open' | 'scanning' | 'locate-picking' | 'locate-dialog-open' | 'locating' | null
+  >(null)
   const [adminerPluginsOpen, setAdminerPluginsOpen] = useState(false)
+
+  useEffect(() => {
+    if (addRuntimeBusy !== 'scan-picking' && addRuntimeBusy !== 'locate-picking') return
+    const onBlur = () => {
+      setAddRuntimeBusy((cur) =>
+        cur === 'scan-picking'
+          ? 'scan-dialog-open'
+          : cur === 'locate-picking'
+            ? 'locate-dialog-open'
+            : cur,
+      )
+    }
+    window.addEventListener('blur', onBlur)
+    return () => window.removeEventListener('blur', onBlur)
+  }, [addRuntimeBusy])
   const [hiddenUpdates, setHiddenUpdates] = useState<string[]>(hiddenUpdatesCache.get)
 
   useEffect(() => {
@@ -1613,9 +1630,11 @@ export function RuntimesPage() {
               <span>
                 {addRuntimeBusy === 'scan-picking'
                   ? 'Opening…'
-                  : addRuntimeBusy === 'scanning'
-                    ? 'Scanning…'
-                    : 'Scan folder'}
+                  : addRuntimeBusy === 'scan-dialog-open'
+                    ? 'Selecting…'
+                    : addRuntimeBusy === 'scanning'
+                      ? 'Scanning…'
+                      : 'Scan folder'}
               </span>
             </Button>
           </div>
@@ -1665,9 +1684,11 @@ export function RuntimesPage() {
                 <span>
                   {addRuntimeBusy === 'locate-picking'
                     ? 'Opening…'
-                    : addRuntimeBusy === 'locating'
-                      ? 'Adding…'
-                      : 'Locate'}
+                    : addRuntimeBusy === 'locate-dialog-open'
+                      ? 'Selecting…'
+                      : addRuntimeBusy === 'locating'
+                        ? 'Adding…'
+                        : 'Locate'}
                 </span>
               </Button>
             </div>
@@ -1675,15 +1696,23 @@ export function RuntimesPage() {
 
           {addRuntimeBusy && (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Spinner className="size-3.5 shrink-0" />
+              {(addRuntimeBusy === 'scan-dialog-open' || addRuntimeBusy === 'locate-dialog-open') ? (
+                <FolderSearch className="size-3.5 shrink-0 opacity-70" />
+              ) : (
+                <Spinner className="size-3.5 shrink-0" />
+              )}
               <span>
                 {addRuntimeBusy === 'scan-picking'
                   ? 'Opening folder picker…'
-                  : addRuntimeBusy === 'scanning'
-                    ? 'Scanning selected folder for PHP versions…'
-                    : addRuntimeBusy === 'locate-picking'
-                      ? 'Opening file picker…'
-                      : `Adding ${customId}${customLabel ? ` ${customLabel}` : ''}…`}
+                  : addRuntimeBusy === 'scan-dialog-open'
+                    ? 'Waiting for folder selection…'
+                    : addRuntimeBusy === 'scanning'
+                      ? 'Scanning selected folder for PHP versions…'
+                      : addRuntimeBusy === 'locate-picking'
+                        ? 'Opening file picker…'
+                        : addRuntimeBusy === 'locate-dialog-open'
+                          ? 'Waiting for file selection…'
+                          : `Adding ${customId}${customLabel ? ` ${customLabel}` : ''}…`}
               </span>
             </div>
           )}
