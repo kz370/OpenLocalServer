@@ -28,14 +28,18 @@ Feature release. Full notes: [`release-notes/v2.17.0.md`](./release-notes/v2.17.
 - Added **Adminer** to **Dashboard**, **Services**, and **Settings → Startup** with **Start with OLS**, configurable port (default `18080`), and safe limits on **Rows/page** (`10000`) and **Port** (`65535`).
 - Renamed **Plugins & Drivers** to **Customize**, keeping theme, startup, port, default rows/page, plugins, and drivers in one dialog.
 - Added an automatic compatibility check that pauses the OLS theme with a clear notice if a future major Adminer release changes its layout.
-- Kept executed SQL queries, passwords, and login tokens out of Adminer URLs and browser history.
-- Compared with Adminer's default theme, the **OLS theme** adds live-synced frosted glass colors with an **OLS theme** badge, grouped icon tabs (**View data**, **Query**, **Show structure**, **Alter table**, **New item**), a scrollable filterable sidebar opening **View data** directly, viewport-fitted tables with pinned headers and drag-resizable columns, instant per-column search, a single-row query bar, **Double-click** inline editing with an **Unsaved changes** comparison dialog (JSON formatted), an in-place row **Edit** modal and inline SQL bar, a centered icon footer with disabled buttons when nothing is selected, and evenly spaced dropdown arrows.
+- Added full RTL layout and **21-language** support (including Arabic, Persian, and Hebrew) for OLS-added Adminer controls, plus a centered login card with a dedicated **Port** field.
+- Added a grouped **Adminer ↗** titlebar shortcut alongside **Version Manager ↗** (toggleable in **Settings → Sidebar** and **Customize Adminer**).
+- Kept executed SQL queries, passwords, and login tokens out of Adminer URLs and browser history, and hid raw PHP warnings in the login sidebar.
+- Compared with Adminer's default theme, the **OLS theme** adds live-synced frosted glass colors with a subtle **OLS theme** caption, a centered login card with **Port**, grouped icon tabs (**View data**, **Query**, **Show structure**, **Alter table**, **New item**), a scrollable filterable sidebar opening **View data** directly, viewport-fitted tables with pinned headers and drag-resizable columns, instant per-column search, a single-row query bar, **Double-click** inline editing with an **Unsaved changes** comparison dialog (JSON formatted), an in-place row **Edit** modal and inline SQL bar, a centered icon footer with disabled buttons when nothing is selected, evenly spaced dropdown arrows, and **21-language** RTL-ready localization.
 
 ### Changed
-- Redesigned **Databases** with a vertical sidebar default, unified engine cards, copyable connection strings, clearer `Port <number>` edit buttons, and a streamlined **External tools** manager.
+- Redesigned **Databases** with a vertical sidebar default, instant **Filter databases…** search, unified engine cards, copyable connection strings, clearer `Port <number>` edit buttons, and a streamlined **External tools** manager.
+- Updated **Dashboard → Services** to show uniform 2-column tiles in stacked window widths and grouped titlebar quick-launch buttons into one pill.
 - Updated database tool menus to show app icons, hide unavailable tools, match the button width, and improve dark-mode icon contrast.
 - Collapsed **Connect AI clients (1-click setup)** in **Settings → MCP** into one compact row with a status badge and **Configure clients** modal.
 - Added service icons next to every entry in **Settings → Startup** and improved **Customize Adminer** so only the plugin list scrolls while headers, filters, and search stay fixed.
+- Fixed long plugin integrity error messages overflowing the missing-driver dialog.
 - Moved saved database credentials into a read-only **Credentials** dialog with per-field inline editing and replaced the legacy SQL header selector with the unified split launcher.
 - Aligned **Runtimes** bell and manage icons across rows, automatically collapsing action buttons to compact icons in narrow windows.
 - Increased minimum window dimensions and enabled mouse-wheel stepping on focused number inputs.
