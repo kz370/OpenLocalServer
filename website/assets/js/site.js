@@ -14,14 +14,6 @@
   var nav = document.getElementById("nav");
   var toggle = document.getElementById("nav-toggle");
   var links = document.getElementById("nav-links");
-  var projectsBtn = document.getElementById("projects-btn");
-  var projectsMenu = document.getElementById("projects-menu");
-
-  function setProjectsOpen(open) {
-    if (!projectsBtn || !projectsMenu) return;
-    projectsBtn.setAttribute("aria-expanded", String(open));
-    projectsMenu.hidden = !open;
-  }
 
   function onScroll() {
     nav.dataset.stuck = String(window.scrollY > 8);
@@ -30,12 +22,11 @@
   onScroll();
   window.addEventListener("scroll", onScroll, { passive: true });
 
-  /* ---------- mobile menu & projects dropdown ---------- */
+  /* ---------- mobile menu ---------- */
 
   function closeMenu() {
     links.dataset.open = "false";
     toggle.setAttribute("aria-expanded", "false");
-    setProjectsOpen(false);
   }
 
   toggle.addEventListener("click", function () {
@@ -43,17 +34,6 @@
     links.dataset.open = String(!open);
     toggle.setAttribute("aria-expanded", String(!open));
   });
-
-  if (projectsBtn && projectsMenu) {
-    projectsBtn.addEventListener("click", function (event) {
-      event.stopPropagation();
-      setProjectsOpen(projectsBtn.getAttribute("aria-expanded") !== "true");
-    });
-
-    document.addEventListener("click", function (event) {
-      if (!event.target.closest("#nav-projects")) setProjectsOpen(false);
-    });
-  }
 
   links.addEventListener("click", function (event) {
     if (event.target.closest("a")) closeMenu();

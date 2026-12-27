@@ -280,93 +280,41 @@ p {
   background: var(--primary-wash);
 }
 
-.nav__dropdown {
-  position: relative;
-}
-
-.nav__dropbtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.nav__links .omp-menu__btn {
   padding: 7px 9px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--fg-muted);
-  font: inherit;
   font-size: 13.5px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    color 0.18s var(--ease),
-    background 0.18s var(--ease);
+  font-weight: 400;
 }
 
-.nav__dropbtn:hover {
-  color: var(--fg);
+.nav__links .omp-menu__btn:hover,
+.nav__links .omp-menu__btn[aria-expanded="true"] {
   background: oklch(1 0 0 / 5%);
 }
 
-.nav__dropbtn[aria-expanded="true"] {
-  color: var(--fg);
-  background: oklch(1 0 0 / 6%);
-}
-
-.nav__dropbtn:focus {
-  outline: none;
-}
-
-.nav__dropbtn svg {
-  width: 14px;
-  height: 14px;
-  transition: transform 0.18s var(--ease);
-}
-
-.nav__dropbtn[aria-expanded="true"] svg {
-  transform: rotate(180deg);
-}
-
-.nav__menu {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
-  z-index: 60;
-  display: grid;
-  gap: 4px;
-  min-width: 240px;
-  padding: 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
+.nav__links .omp-menu__panel {
+  border-color: var(--line-strong);
   box-shadow: 0 24px 60px -12px oklch(0 0 0 / 0.78);
 }
 
-.nav__menu[hidden] {
-  display: none;
-}
-
-.nav__menu a {
+.nav__links .omp-menu__item {
   display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 9px 11px;
-  border-radius: 9px;
-  color: var(--fg);
+  padding: 8px 10px;
   font-size: 14px;
   font-weight: 560;
-  white-space: nowrap;
+  color: var(--fg);
 }
 
-.nav__menu a:hover {
+.nav__links .omp-menu__item:hover {
   background: oklch(1 0 0 / 6%);
+  color: var(--fg);
 }
 
-.nav__menu img {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  object-fit: cover;
-  flex: none;
+.nav__links .omp-menu__icon {
+  border-radius: 7px;
+}
+
+#more {
+  border-top: 1px solid var(--line);
 }
 
 .nav__cta {
@@ -1570,17 +1518,22 @@ p {
     font-size: 15px;
   }
 
-  .nav__dropbtn {
+  .nav__links .omp-menu {
+    display: block;
+  }
+
+  .nav__links .omp-menu__btn {
     width: 100%;
     justify-content: space-between;
     padding: 11px 12px;
     font-size: 15px;
   }
 
-  .nav__menu {
+  .nav__links .omp-menu__panel {
     position: static;
     margin-top: 4px;
     box-shadow: none;
+    min-width: 0;
   }
 
   .footer__grid {
