@@ -25,7 +25,7 @@
 
   --radius: 10px;
   --radius-lg: 16px;
-  --nav-h: 60px;
+  --nav-h: 64px;
   --maxw: 1180px;
   --ease: cubic-bezier(0.22, 0.68, 0.32, 1);
 
@@ -191,7 +191,10 @@ p {
   height: var(--nav-h);
   display: flex;
   align-items: center;
-  border-bottom: 1px solid transparent;
+  background: oklch(0.15 0.008 200 / 0.84);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border-bottom: 1px solid var(--line);
   transition:
     background 0.25s var(--ease),
     border-color 0.25s var(--ease),
@@ -199,35 +202,38 @@ p {
 }
 
 .nav[data-stuck="true"] {
-  background: oklch(0.15 0.008 200 / 0.72);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  border-bottom-color: var(--line);
+  background: oklch(0.15 0.008 200 / 0.92);
 }
 
 .nav__inner {
   display: flex;
   align-items: center;
   gap: 20px;
-  width: 100%;
-  max-width: var(--maxw);
+  width: min(100% - 48px, var(--maxw));
   margin-inline: auto;
-  padding-inline: 24px;
 }
 
 .brand {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
   color: var(--fg);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  text-decoration: none;
   white-space: nowrap;
 }
 
+.brand:hover {
+  color: var(--fg);
+}
+
 .brand img {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  align-self: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  flex: none;
 }
 
 .brand b {
@@ -236,8 +242,7 @@ p {
   letter-spacing: -0.02em;
 }
 
-/* The acronym and its expansion, set as one lockup: the mark already carries
-   "OLS", so the wordmark beside it is the product's own titlebar name. */
+/* The acronym and its expansion, set as one lockup in the footer. */
 .brand em {
   font-style: normal;
   font-size: 13px;
@@ -253,42 +258,35 @@ p {
 .nav__links {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   list-style: none;
+  margin: 0;
   padding: 0;
 }
 
 .nav__links a {
   display: block;
-  padding: 7px 9px;
+  padding: 7px 10px;
   border-radius: 7px;
-  font-size: 13.5px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
   white-space: nowrap;
   color: var(--fg-muted);
+  text-decoration: none;
   transition:
-    color 0.18s var(--ease),
-    background 0.18s var(--ease);
+    color 0.16s ease,
+    background-color 0.16s ease;
 }
 
 .nav__links a:hover {
   color: var(--fg);
-  background: oklch(1 0 0 / 5%);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
 }
 
 .nav__links a[aria-current="true"] {
   color: var(--fg);
   background: var(--primary-wash);
-}
-
-.nav__links .omp-menu__btn {
-  padding: 7px 9px;
-  font-size: 13.5px;
-  font-weight: 400;
-}
-
-.nav__links .omp-menu__btn:hover,
-.nav__links .omp-menu__btn[aria-expanded="true"] {
-  background: oklch(1 0 0 / 5%);
 }
 
 .nav__links .omp-menu__panel {
@@ -305,7 +303,7 @@ p {
 }
 
 .nav__links .omp-menu__item:hover {
-  background: oklch(1 0 0 / 6%);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
   color: var(--fg);
 }
 
@@ -401,9 +399,11 @@ p {
 }
 
 .btn--sm {
-  padding: 8px 13px;
-  font-size: 13.5px;
-  border-radius: 8px;
+  height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 9px;
 }
 
 /* ---------- sections ---------- */
