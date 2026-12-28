@@ -9,7 +9,14 @@
       name="description"
       content="Open Local Server (OLS) is a local development environment manager for Windows. It installs and supervises runtimes, gives every project its own .test domain with trusted HTTPS, and runs databases, mail and caches behind one core — from a desktop app, the olsc command line, a local HTTP API, or an MCP server."
     />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
+    <script>
+      (function () {
+        var saved = localStorage.getItem("ols-site-theme");
+        var theme = saved === "light" || saved === "dark" ? saved : "dark";
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>
     <!--
       Bump the version in the download URLs and the copy with every release.
       scripts/upload-release.bat publishes OLS-<version>-setup.exe,
@@ -53,6 +60,21 @@
           </ul>
         </nav>
         <div class="nav__cta">
+          <button
+            type="button"
+            id="theme-toggle"
+            class="nav-theme"
+            aria-label="Switch to light mode"
+            title="Toggle light/dark theme"
+          >
+            <svg class="icon-sun" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="3" />
+              <path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" />
+            </svg>
+            <svg class="icon-moon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13.2 9.8A5.5 5.5 0 016.2 2.8a5.5 5.5 0 107 7z" />
+            </svg>
+          </button>
           <a
             class="nav-gh"
             href="https://github.com/kz370/OpenLocalServer"

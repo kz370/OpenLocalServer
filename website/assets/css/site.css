@@ -5,6 +5,7 @@
    developer tool reads as marketing. */
 
 :root {
+  color-scheme: dark;
   --bg: oklch(0.15 0.008 200);
   --bg-deep: oklch(0.12 0.008 200);
   --surface: oklch(0.19 0.009 200);
@@ -33,6 +34,27 @@
     Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "SF Mono", Menlo, Consolas,
     "Liberation Mono", monospace;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f7f6;
+  --bg-deep: #e8efef;
+  --surface: #ffffff;
+  --surface-2: #eaf1f0;
+  --fg: #102124;
+  --fg-muted: #4b6166;
+  --fg-dim: #647b80;
+
+  --primary: oklch(0.52 0.125 168);
+  --primary-dim: oklch(0.44 0.12 168);
+  --primary-wash: oklch(0.92 0.04 168);
+  --success: oklch(0.52 0.15 145);
+  --warning: oklch(0.58 0.14 75);
+  --destructive: oklch(0.52 0.19 27);
+
+  --line: oklch(0.2 0.02 200 / 11%);
+  --line-strong: oklch(0.2 0.02 200 / 18%);
 }
 
 * {
@@ -342,10 +364,41 @@ p {
   flex: none;
 }
 
+.nav-theme {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+
+.nav-theme:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+
+.nav-theme svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+:root:not([data-theme="light"]) .nav-theme .icon-moon,
+[data-theme="light"] .nav-theme .icon-sun {
+  display: none;
+}
+
 .nav__cta {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
 }
 
 .nav__toggle {
@@ -1566,6 +1619,108 @@ p {
   .footer__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 28px;
+  }
+}
+
+/* ---------- light theme overrides ---------- */
+
+[data-theme="light"] a:hover {
+  color: oklch(0.42 0.125 168);
+}
+
+[data-theme="light"] .backdrop::before {
+  background-image:
+    linear-gradient(oklch(0.2 0.02 200 / 4.5%) 1px, transparent 1px),
+    linear-gradient(90deg, oklch(0.2 0.02 200 / 4.5%) 1px, transparent 1px);
+}
+
+[data-theme="light"] .nav {
+  background: rgba(243, 247, 246, 0.84);
+}
+
+[data-theme="light"] .nav[data-stuck="true"] {
+  background: rgba(243, 247, 246, 0.94);
+}
+
+[data-theme="light"] .nav__links .omp-menu__panel {
+  border-color: var(--line-strong);
+  box-shadow: 0 18px 44px rgba(16, 33, 36, 0.14);
+}
+
+[data-theme="light"] .btn--primary {
+  color: #ffffff;
+  box-shadow: 0 4px 16px oklch(0.52 0.125 168 / 0.24);
+}
+
+[data-theme="light"] .btn--primary:hover {
+  background: oklch(0.45 0.125 168);
+  color: #ffffff;
+}
+
+[data-theme="light"] .btn--ghost {
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--fg);
+}
+
+[data-theme="light"] .btn--ghost:hover {
+  background: #ffffff;
+  border-color: var(--line-strong);
+}
+
+[data-theme="light"] .hero__facts li,
+[data-theme="light"] .code__copy,
+[data-theme="light"] .feat,
+[data-theme="light"] .step,
+[data-theme="light"] .linkcard {
+  background: rgba(255, 255, 255, 0.78);
+}
+
+[data-theme="light"] .shot,
+[data-theme="light"] .code,
+[data-theme="light"] .panel {
+  box-shadow: 0 20px 50px -24px rgba(16, 33, 36, 0.18), 0 0 0 1px var(--line);
+}
+
+[data-theme="light"] .shot__bar {
+  background: #e7efef;
+}
+
+[data-theme="light"] .code pre {
+  background: #f8fbfa;
+  color: #152b2f;
+}
+
+[data-theme="light"] .code pre .c {
+  color: #5e7478;
+}
+
+[data-theme="light"] .code pre .k {
+  color: oklch(0.44 0.12 168);
+}
+
+[data-theme="light"] .code pre .s {
+  color: oklch(0.44 0.13 145);
+}
+
+[data-theme="light"] .footer {
+  background: #e8efef;
+}
+
+[data-theme="light"] .diag,
+[data-theme="light"] .spec-list div,
+[data-theme="light"] .dev-card,
+[data-theme="light"] .card {
+  background: rgba(255, 255, 255, 0.78);
+}
+
+[data-theme="light"] .linkcard:hover,
+[data-theme="light"] .feat:hover {
+  background: #ffffff;
+}
+
+@media (max-width: 1060px) {
+  [data-theme="light"] .nav__links {
+    background: rgba(243, 247, 246, 0.98);
   }
 }
 
