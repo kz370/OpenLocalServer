@@ -58,7 +58,7 @@
       name: "Open Cargo Manager",
       tagline: "Inspect and clean Rust disk usage",
       icon: "open-cargo-manager.webp",
-      site: "",
+      site: "https://kz370.github.io/OpenCargoManager/",
       github: "https://github.com/kz370/OpenCargoManager",
     },
   ];
